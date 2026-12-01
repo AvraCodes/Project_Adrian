@@ -1,7 +1,7 @@
 # ADR-0016: CI checks and a protected `main`
 
 - Date: 2026-12-02
-- Status: Accepted
+- Status: Accepted (amended by ADR-0017: more required checks, up-to-date rule, AI reviewers)
 - Asked Avra? Yes. He asked for `main` to be protected and for checks and workflows before merging.
 
 ## Context
