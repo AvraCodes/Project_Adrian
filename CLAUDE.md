@@ -181,8 +181,13 @@ an ADR.
 - Conventional commits, small and focused: `feat(scanner): record requests made before consent`.
 - One PR per task group. PR body uses `.github/pull_request_template.md`: stage, done, left,
   next steps, how to test, decisions, risks.
-- Open PRs with `gh pr create`, assign to `AvraCodes`, post the link to Avra, and wait for
-  his merge unless he has said otherwise.
+- Open PRs with `gh pr create`, assign to `AvraCodes`, post the link to Avra. Stack PRs
+  (base = the PR below) instead of waiting; merge base updates into stacked branches, never
+  force-push a branch that has a PR.
+- **Only Avra merges.** Agents never merge, never enable auto-merge, never bypass the
+  ruleset. Every PR is reviewed by the architect and QA agents (in CI) and CodeRabbit (ADR-0017);
+  fix real findings with new commits. Required checks must pass and the branch must be up to
+  date with `main` (`gh pr update-branch` after each merge).
 - **Do not create or edit anything under `.github/workflows/` without asking first.**
 
 ---

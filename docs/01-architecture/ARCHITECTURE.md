@@ -129,10 +129,12 @@ bruno/                              # Bruno API collection
 **Dependency direction (enforced by review):**
 `api → db, worker.queue, storage, checks.base (metadata only), scanner.urls + scanner.net_guard (URL validation and canonical origin only — the API never crawls)` ·
 `worker → scanner, ai, checks, reporting, storage, db` ·
-`ai → scanner.evidence` · `checks → scanner.evidence, ai.enrich (types only)` ·
+`ai → scanner.evidence` · `checks → scanner.evidence` ·
 `scanner → (nothing internal)`.
 `checks` never touches the database, the network or the AI client. That keeps every check
-a pure, fast, easily tested function (ADR-0011).
+a pure, fast, easily tested function (ADR-0011). `EnrichedSiteEvidence` and its AI
+annotation types are plain data models that live in `scanner/evidence.py`: `ai` fills them
+in, `checks` reads them, and neither imports the other.
 
 ## 4. Data model
 
@@ -179,7 +181,11 @@ real schema.
 
 1. `POST /api/scans {url}` → validate the URL (§11) → work out the **canonical origin**:
    follow redirects (each hop checked by the network guard), keep the final `https` origin,
-   treat `www.` and the apex domain as the same site → upsert `site`.
+   treat `www.` and the apex domain as the same site → upsert `site`. Because this runs
+   inside an API request and contacts a stranger's server, it is tightly capped: HEAD
+   requests only, **at most 3 redirects and 5 seconds in total**; if the site is slower, we
+   answer with a friendly "couldn't reach this site" error. (The crawler follows the site's
+   own redirects again later, so nothing is lost.)
 2. **Abuse and duplicate guards** (§11): if this site has a scan that finished in the last
    15 minutes, return it; if it has a scan queued or running, return that one (the partial
    unique index makes this race-safe); apply the per-IP rate limit.
@@ -206,8 +212,10 @@ real schema.
 8. **Stage 4 — score.** Compute fingerprints and the score (ADR-0006). Write all findings,
    the score and `stage_timings` **in one transaction**, then mark the scan `done`.
 9. Any error → job retried (max 3 attempts, backoff 30 s, 2 min); on the last failure the
-   scan becomes `failed` with a friendly `error`. Hard limit: a scan is stopped after
-   `SCAN_HARD_TIMEOUT_SECONDS`.
+   scan becomes `failed` with a friendly `error`. Hard limit: when capture reaches
+   `SCAN_HARD_TIMEOUT_SECONDS`, it **stops and keeps the pages already captured**; enrich,
+   check and score still run on those pages, and the report says the scan is partial
+   ("scanned 18 of 30 pages before the time limit"), using `pages_found` / `pages_scanned`.
 
 Evidence is designed for later consent passes: `PageEvidence.consent_state` is `"none"` in
 v1; v1.1 adds a second pass after clicking "Reject" (`"rejected"`) to prove that rejecting
@@ -308,9 +316,10 @@ The backend reads the root `.env`; Next.js reads `apps/web/.env.local`. Each has
 | Checks | Unit tests with hand-built `SiteEvidence` objects. No browser, no DB. Fast. |
 | Scanner | Integration tests against `fixtures/sites/*` served on localhost. Tracker requests are recorded even if they fail offline, so tests need no internet. |
 | API | FastAPI `TestClient` + a throwaway test database. |
-| End to end | QA runs a real scan of the fixture sites through the UI before each milestone review. |
+| Contract | CI regenerates `api-types.ts` from the API and fails if it differs (`contract` job). |
+| End to end | CI starts Postgres, API and worker and runs the whole Bruno collection (`e2e` job). QA also runs a real scan of the fixture sites through the UI before each milestone review. |
 | AI | Mock the AI client in tests; one opt-in test (`-m live_ai`) hits the real API. |
-| Safety | Net-guard tests: localhost, 10.x, 169.254.169.254, IPv6 loopback, a redirect to a private IP, a page whose subresource points at a private IP — all blocked. |
+| Safety | Net-guard tests: localhost, 10.x, 169.254.169.254, IPv6 loopback, a redirect to a private IP, a page whose subresource points at a private IP, a hostname that answers public then private (DNS rebinding), a WebSocket and a service worker reaching a private IP — all blocked. |
 | Queue | Two workers never run one job; an expired lease is re-queued; a retried scan has no duplicate rows. |
 
 ## 11. Security and safety
@@ -320,8 +329,17 @@ so a URL must never reach our private network.
 - Only `http`/`https`, ports 80/443, no usernames in URLs, max length 2,048.
 - Resolve the hostname; refuse if *any* resolved IP is private, loopback, link-local
   (incl. `169.254.169.254`), multicast, reserved or a carrier-grade NAT range (IPv4 and IPv6).
-- Re-check on **every redirect** and on **every request the browser makes** (Playwright
-  `route` handler aborts requests to blocked IPs). This also defeats DNS-rebinding tricks.
+- Re-check on **every redirect** and on **every request the browser makes**.
+- **The browser never resolves names itself (ADR-0018).** Checking an address in Python
+  and then letting Chromium look it up again leaves a gap: a hostile DNS server can answer
+  "public" to us and "private" to the browser a moment later (DNS rebinding). So all browser
+  traffic goes through a small forward proxy inside the worker (`--proxy-server`): the
+  proxy resolves each host once, checks the IP with the network guard, and connects to
+  exactly that IP. Service workers are blocked, WebSockets go through the same proxy or are
+  refused, and WebRTC is limited to the proxy (no direct UDP). A Playwright `route` handler
+  stays as a second layer.
+- **At deploy time, egress firewall rules are mandatory** (deny private ranges and the
+  cloud metadata address from the worker host): defence in depth if the code ever has a bug.
 - `ALLOW_PRIVATE_TARGETS=true` exists only so tests can scan fixture sites on localhost.
 
 **Being a good citizen.** Robots.txt respected; max pages per scan; 1 active scan per site;
@@ -329,6 +347,11 @@ recent scans reused; rate limit per IP; honest user agent; polite delay between 
 
 **Cost control.** AI daily budget cap; `ai_cache`; enrich stage sends only page text we
 collected — never cookies or headers.
+
+**What we send to Anthropic.** Only what an AI judgement needs: the privacy-notice text and
+form-field labels/placeholders, not the full visible text of every page (which can contain
+names, e.g. testimonials). Adrian's own privacy notice says that this text is processed by
+an AI provider.
 
 **Our own data duties (we sell DPDP compliance, so we comply first).** We store public page
 content and screenshots, not personal data — but screenshots can contain names (e.g.
