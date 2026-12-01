@@ -1,0 +1,70 @@
+/*
+ * Design tokens — the one file to edit to restyle Adrian (ADR-0009, ARCHITECTURE §9).
+ *
+ * Big picture: every colour, spacing step, corner radius and font the app uses is
+ * defined here as a CSS variable. Tailwind v4 reads this @theme block and turns each
+ * token into utility classes, e.g. --color-surface → `bg-surface`, --color-muted →
+ * `text-muted`, --color-border → `border-border`, --radius-base → `rounded-base`.
+ *
+ * "static" means every variable is always written to :root, even if no class uses it
+ * yet, so plain CSS (globals.css) can rely on them too.
+ *
+ * Components must never hard-code a colour. To enforce that, we wipe Tailwind's
+ * built-in palette (`--color-*: initial`): classes like `bg-red-500` simply don't exist.
+ */
+@theme static {
+  /* ---- Colours: page and text ------------------------------------------------
+   * Calm, paper-like: off-white page, white cards, near-black text, one grey for
+   * secondary text (about 6:1 contrast on the page colour, above WCAG AA). */
+  --color-*: initial;
+  --color-background: #fafaf8;
+  --color-surface: #ffffff;
+  --color-text: #1b1b1a;
+  --color-muted: #5b5b57;
+  --color-border: #e3e3de;
+
+  /* ---- Colour: the single accent ----------------------------------------------
+   * Used for links, primary buttons and the keyboard focus ring. One accent only. */
+  --color-accent: #1f4f8f;
+  --color-accent-hover: #173d70;
+  --color-on-accent: #ffffff;
+
+  /* ---- Colours: finding severity ----------------------------------------------
+   * Critical red, high orange, medium amber, low slate. All dark enough to be
+   * used as text on white. */
+  --color-critical: #b42318;
+  --color-high: #c2410c;
+  --color-medium: #a15c07;
+  --color-low: #475467;
+
+  /* ---- Colours: system states -------------------------------------------------
+   * Healthy / warning / error, e.g. the API status dot on the home page. */
+  --color-success: #067647;
+  --color-warning: #a15c07;
+  --color-error: #b42318;
+
+  /* ---- Spacing -----------------------------------------------------------------
+   * One base unit; Tailwind's p-2, gap-4, mt-6 … are multiples of it (p-4 = 16px).
+   * Changing this one number makes the whole app tighter or roomier. */
+  --spacing: 0.25rem;
+
+  /* ---- Layout widths -----------------------------------------------------------
+   * Reading width for the main column (`max-w-content`). Reports read like a document. */
+  --container-content: 48rem;
+
+  /* ---- Corner radius -----------------------------------------------------------
+   * One 8px radius for cards, inputs and buttons; `full` for dots and pills. */
+  --radius-*: initial;
+  --radius-base: 8px;
+  --radius-full: 9999px;
+
+  /* ---- Fonts ---------------------------------------------------------------------
+   * System fonts load instantly and look native on every device. Monospace is for
+   * URLs and code. */
+  --font-*: initial;
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Noto Sans", sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
