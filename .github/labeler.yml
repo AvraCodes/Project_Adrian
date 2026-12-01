@@ -1,0 +1,45 @@
+# Which "area/…" label a PR gets, based on the files it touches (used by labels.yml).
+# One label per pillar (ARCHITECTURE §3), so a glance at the PR list shows what each touches.
+
+area/api:
+  - changed-files:
+      - any-glob-to-any-file: backend/src/adrian/api/**
+area/db:
+  - changed-files:
+      - any-glob-to-any-file: [backend/src/adrian/db/**, backend/migrations/**]
+area/worker:
+  - changed-files:
+      - any-glob-to-any-file: backend/src/adrian/worker/**
+area/scanner:
+  - changed-files:
+      - any-glob-to-any-file: backend/src/adrian/scanner/**
+area/security:
+  - changed-files:
+      - any-glob-to-any-file: [backend/src/adrian/scanner/net_guard.py, backend/src/adrian/scanner/urls.py]
+area/checks:
+  - changed-files:
+      - any-glob-to-any-file: [backend/src/adrian/checks/**, docs/03-compliance/**]
+area/ai:
+  - changed-files:
+      - any-glob-to-any-file: backend/src/adrian/ai/**
+area/reporting:
+  - changed-files:
+      - any-glob-to-any-file: [backend/src/adrian/reporting/**, backend/src/adrian/storage/**]
+area/web:
+  - changed-files:
+      - any-glob-to-any-file: apps/web/**
+area/fixtures:
+  - changed-files:
+      - any-glob-to-any-file: fixtures/**
+area/bruno:
+  - changed-files:
+      - any-glob-to-any-file: bruno/**
+area/tests:
+  - changed-files:
+      - any-glob-to-any-file: backend/tests/**
+area/docs:
+  - changed-files:
+      - any-glob-to-any-file: [docs/**, "*.md", .claude/**]
+area/ci:
+  - changed-files:
+      - any-glob-to-any-file: [.github/**, Makefile, docker-compose.yml]
