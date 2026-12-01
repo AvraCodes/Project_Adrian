@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M0 — Bootstrap (done, PR open) → next: M1 Data model, scan API, queue
+**Current milestone:** M1 — Data model, scan API, queue (in progress)
 **Last review:** [Architecture review, 2026-12-02](05-reviews/review-architecture-2026-12-02.md)
 
 ## Milestones
@@ -10,7 +10,7 @@
 | Milestone | Status | PR |
 | --- | --- | --- |
 | M0 Bootstrap | Done — PR open | #2 |
-| M1 Data model, scan API, queue | Not started | |
+| M1 Data model, scan API, queue | In progress (1.1–1.4 done) | |
 | M2 Scanner | Not started | |
 | M3 Checks engine | Not started | |
 | M4 AI assist | Not started | |
@@ -20,6 +20,12 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- GitHub: `main` protected by a ruleset; CI (backend, web, contract, e2e, conventions,
+  dependency-review) required and PRs must be up to date with `main`; review board of
+  architect + QA AI reviewers + Avra's `avra-approved` gate (ADR-0016, ADR-0017); auto-merge,
+  area/size labels, CodeQL, Dependabot. Merge queue is unavailable on personal-account repos.
+- M1 1.1–1.4: data model + initial migration (partial unique index), job queue with leases
+  and retries, worker loop with stub pipeline, network guard + canonical origin (152 tests).
 - M0 bootstrap: Makefile, Postgres in Docker, FastAPI `/api/health` (200 ok / 503 degraded),
   Alembic skeleton, Next.js 15 + Tailwind v4 skeleton with `tokens.css`, home page shows
   "API: healthy", Bruno collection + health request (3/3 assertions pass), `make types`
@@ -32,7 +38,8 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- M0 PR (stacked on the planning-pack PR #1), waiting for Avra's merge
+- M1 1.5–1.7: scan routes, Bruno + types, QA tests
+- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 (stacked)
 - Planning-pack PR #1 (waiting for Avra's merge)
 
 ## Next
@@ -40,17 +47,20 @@
   network guard + canonical URLs, scan routes, Bruno + types, tests.
 
 ## Blockers / waiting on Avra
-- None blocking. Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
+- Q7 (bot account) and Q8 (AI reviewer token) open; defaults in use.
+- Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
 - **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- CodeQL default setup found no languages (main had no code); re-run its setup after #2 merges.
+- Between retries (during backoff) a scan stays `running`; fine for the UI, revisit in M7.
+- `SCAN_HARD_TIMEOUT_SECONDS` not enforced yet (M2 pipeline).
+- `scans.site_id` / `scans.monitor_id` have no ON DELETE rule; decide with retention (M7) / monitors (M6).
 - `make setup` does not install the Playwright browser yet (CLAUDE.md §9 says it should); add it in M2 when Playwright becomes a dependency.
 - Starlette warns that `TestClient` with `httpx` is deprecated (wants `httpx2`). Tests pass; revisit when it breaks or when we next touch test deps.
 - `MEDIA_DIR=./data/media` is relative to wherever the process starts (`backend/` under `make dev`). Resolve against the repo root in M2 (storage).
 - `LOG_FORMAT` is read but no logging setup exists yet; add with the worker (M1/M7).
 - `make test` needs Postgres running (`make db` first) — the health test uses the real DB on purpose.
 - Web uses ESLint 9 / TypeScript 5.9 because Next 15 and openapi-typescript require them; upgrading means moving to Next 16 later.
-- Working rule while PRs wait for merge: the next branch is cut from the unmerged one
-  (stacked) so work doesn't stall; each PR's base is set to the branch below it.

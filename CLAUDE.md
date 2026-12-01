@@ -181,8 +181,14 @@ an ADR.
 - Conventional commits, small and focused: `feat(scanner): record requests made before consent`.
 - One PR per task group. PR body uses `.github/pull_request_template.md`: stage, done, left,
   next steps, how to test, decisions, risks.
-- Open PRs with `gh pr create`, assign to `AvraCodes`, post the link to Avra, and wait for
-  his merge unless he has said otherwise.
+- Open PRs with `gh pr create`, assign to `AvraCodes`, turn on auto-merge
+  (`gh pr merge --auto --merge`), and post the link to Avra.
+- **Review board (ADR-0017):** a PR merges only when CI is green, both AI reviewers
+  (`review-architect`, `review-qa`) approve, and Avra adds the `avra-approved` label.
+  Fix every REQUEST_CHANGES finding with a new commit. When `main` moves, run
+  `gh pr update-branch` so the PR is tested against the latest `main`.
+- **Agents NEVER add the `avra-approved` label, never remove a required check, and never
+  merge by hand or bypass the ruleset.** Avra's approval is his alone.
 - **Do not create or edit anything under `.github/workflows/` without asking first.**
 
 ---

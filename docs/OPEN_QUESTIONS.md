@@ -63,3 +63,31 @@ only with their permission.
 **Context:** The repo was public; planning docs (PRD, pricing hypothesis, architecture) would be visible.
 **Options:** A) Make it private · B) Keep it public.
 **Answer (2026-12-02):** B — keep it public (Avra).
+
+## Q7 — A separate GitHub account for the agents? *(asked 2026-12-02, open)*
+
+**Context:** Claude Code uses Avra's GitHub account, so GitHub sees Avra as the author of every
+PR and won't let him formally approve them. ADR-0017 works around this with the
+`avra-approved` label. That works, but it's a rule agents must obey rather than something
+GitHub enforces, since an agent holding Avra's token *could* add the label.
+**Options:**
+- A) Keep the label gate. Nothing to set up. Enforcement relies on the rule + the audit trail.
+- B) Create a free "machine user" account (e.g. `adrian-bot`) with write access; Claude Code
+  pushes and opens PRs as it. Avra then gives a real GitHub approval, and the ruleset requires
+  1 approval natively. Costs one extra account and a token stored on Avra's machine.
+**Recommendation:** B before any second contributor or public launch; A is fine for now.
+**Default if no answer:** A.
+**Answer:** _pending_
+
+## Q8 — Token for the AI reviewers in GitHub Actions *(asked 2026-12-02, open)*
+
+**Context:** `review-architect` and `review-qa` run Claude Code inside GitHub Actions. They
+need the repo secret `CLAUDE_CODE_OAUTH_TOKEN`, created by Avra with `claude setup-token`.
+This uses his Claude plan's limits, with no API bill. Until it exists, both reviewers skip
+with a warning and aren't required checks.
+**Options:** A) Add the token now · B) Use an Anthropic API key instead (pay per use, needs the
+Console key from Q3) · C) No AI reviewers in CI; Claude Code runs them locally and posts
+their comments.
+**Recommendation:** A.
+**Default if no answer:** C. Local reviews posted as PR comments, until a token exists.
+**Answer:** _pending_

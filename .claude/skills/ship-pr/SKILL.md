@@ -21,7 +21,11 @@ description: Use when a task group is finished and ready for review in Project_A
      --body-file <filled copy of .github/pull_request_template.md>
    ```
    Fill every template section: stage, done, left, next steps, how to test, decisions, risks.
-6. **Tell Avra** in chat: PR link + three lines (what it does, how to test, anything he must
-   decide). Wait for his merge unless he has said you may merge.
-7. If this PR completes a milestone or is the ~5th since the last review, run the
+   Then turn on auto-merge: `gh pr merge <n> --auto --merge`.
+6. **Watch the board** (`gh pr checks <n> --watch`). Fix every failing check and every
+   REQUEST_CHANGES finding from `review-architect` / `review-qa` with a new commit, and
+   answer their inline comments. Never add `avra-approved` yourself; never bypass a check.
+7. **Tell Avra** in chat: PR link + three lines (what it does, how to test, anything he must
+   decide) + the board's state. Once he adds `avra-approved`, it merges by itself.
+8. If this PR completes a milestone or is the ~5th since the last review, run the
    `zoom-out-review` skill next.

@@ -20,6 +20,8 @@ write a new ADR that supersedes it and link both ways.
 | 0013 | [Ruleset versions and finding fingerprints](ADR-0013-ruleset-version-fingerprints.md) | Accepted |
 | 0014 | [Separate sites (targets) from monitors (owners)](ADR-0014-sites-vs-monitors.md) | Accepted |
 | 0015 | [Per-IP scan rate limit kept in memory](ADR-0015-in-memory-rate-limit.md) | Accepted |
+| 0016 | [CI checks and a protected `main`](ADR-0016-ci-and-branch-protection.md) | Accepted |
+| 0017 | [Three-member review board; PRs up to date with `main`](ADR-0017-review-board.md) | Accepted (extends 0016) |
 
 ## Template
 
