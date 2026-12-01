@@ -68,9 +68,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/board"
           for f in "$PERSONA" CLAUDE.md .github/scripts/ai_review.py; do
             out="$RUNNER_TEMP/board/$(basename "$f")"
-            if ! git show "origin/$BASE_REF:$f" > "$out" 2>/dev/null; then
+            if git show "origin/$BASE_REF:$f" > "$out" 2>/dev/null; then
+              continue
+            elif [ -f "$f" ]; then
               echo "::warning::$f not on $BASE_REF yet; using the PR's copy."
               cp "$f" "$out"
+            else
+              # Very early PRs have no personas or CLAUDE.md anywhere yet; review anyway.
+              echo "::warning::$f doesn't exist yet; reviewing with the built-in focus only."
+              echo "(not available yet)" > "$out"
             fi
           done
           gh pr diff "$PR" -R "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/board/pr.diff"
