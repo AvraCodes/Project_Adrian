@@ -1,0 +1,26 @@
+meta {
+  name: Health
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/health
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq ok
+  res.body.db: eq ok
+}
+
+docs {
+  Is the API alive, and can it reach the database?
+
+  - 200 `{"status": "ok", "db": "ok"}`: all good.
+  - 503 `{"status": "degraded", "db": "unreachable"}`: the API runs but Postgres is down
+    (start it with `make db`).
+  - No response at all: the API isn't running (`make dev`).
+}
