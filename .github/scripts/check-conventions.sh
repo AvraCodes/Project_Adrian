@@ -8,7 +8,7 @@
 #   3. If check logic or the tracker list changed, RULESET_VERSION was bumped (ADR-0013).
 # Each failure prints a plain message saying how to fix it. Exit code 1 = at least one failed.
 #
-# Inputs (environment): BASE_SHA, HEAD_SHA, PR_AUTHOR (may be empty on pushes to main),
+# Inputs (environment): BASE_SHA, HEAD_SHA, EVENT_NAME, PR_AUTHOR (empty on pushes to main),
 # PR_LABELS (comma-separated; "skip-status" waives rule 2 for tiny fixes).
 
 set -uo pipefail
@@ -39,9 +39,9 @@ while IFS= read -r line; do
 done < <(git log --no-merges --format='%H %s' "$merge_base..$HEAD_SHA")
 
 # --- 2. STATUS.md updated --------------------------------------------------------------------
-# Only once STATUS.md exists on the base branch; Dependabot PRs and PRs labelled
-# "skip-status" are exempt.
-if git cat-file -e "$merge_base:docs/STATUS.md" 2>/dev/null; then
+# Only for pull requests (on main the PR already passed this), only once STATUS.md exists
+# on the base branch; Dependabot PRs and PRs labelled "skip-status" are exempt.
+if [ "${EVENT_NAME:-pull_request}" = "pull_request" ] && git cat-file -e "$merge_base:docs/STATUS.md" 2>/dev/null; then
   if [ "${PR_AUTHOR:-}" != "dependabot[bot]" ] && [[ ",${PR_LABELS:-}," != *",skip-status,"* ]]; then
     if ! grep -qx 'docs/STATUS.md' <<<"$changed_files"; then
       fail "docs/STATUS.md was not updated. Every PR updates the status board (CLAUDE.md rule 7), or add the 'skip-status' label for a tiny fix."
@@ -51,11 +51,23 @@ fi
 
 # --- 3. RULESET_VERSION bumped when checks or trackers change ----------------------------------
 # Changing what a check does, or which trackers we know, changes scan results, so the
-# version stored on each scan must change too, or "what changed" diffs would lie.
-if grep -qE '^backend/src/adrian/checks/|^backend/src/adrian/scanner/trackers' <<<"$changed_files"; then
-  if ! git diff "$merge_base" "$HEAD_SHA" -- .env.example backend/src/adrian/config.py | grep -qE '^\+.*(RULESET_VERSION|ruleset_version)'; then
-    fail "Check logic or the tracker list changed but RULESET_VERSION was not bumped (.env.example and backend/src/adrian/config.py, ADR-0013)."
+# version stored on each scan must change too, or "what changed" diffs would lie. We compare
+# the actual value (not just "a line mentioning it changed"), and the two places that
+# hold it must agree.
+ruleset_in_config() { git show "$1:backend/src/adrian/config.py" 2>/dev/null | sed -nE 's/.*ruleset_version: str = "([^"]+)".*/\1/p'; }
+ruleset_in_env()    { git show "$1:.env.example" 2>/dev/null | sed -nE 's/^RULESET_VERSION=([^ #]+).*/\1/p'; }
+
+if grep -qE '^backend/src/adrian/(checks/|scanner/.*tracker)' <<<"$changed_files"; then
+  old_version=$(ruleset_in_config "$merge_base")
+  new_version=$(ruleset_in_config "$HEAD_SHA")
+  if [ -z "$new_version" ] || [ "$old_version" = "$new_version" ]; then
+    fail "Check logic or the tracker list changed but RULESET_VERSION was not bumped (still '$new_version' in backend/src/adrian/config.py, ADR-0013)."
   fi
+fi
+env_version=$(ruleset_in_env "$HEAD_SHA")
+config_version=$(ruleset_in_config "$HEAD_SHA")
+if [ -n "$env_version" ] && [ -n "$config_version" ] && [ "$env_version" != "$config_version" ]; then
+  fail "RULESET_VERSION differs: .env.example says '$env_version', config.py says '$config_version'. Keep them the same."
 fi
 
 if [ "$failed" -eq 0 ]; then
