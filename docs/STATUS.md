@@ -20,11 +20,15 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Kickoff (2026-12-02): repo set up on GitHub (root commit on `main`); planning pack committed
+  on `docs/planning-pack`; doc contradictions found at kickoff fixed (API may use
+  `scanner.urls`/`net_guard` for URL validation; findings may override a check's default
+  severity; review file names are dated; web env vars live in `apps/web/.env.local`).
 - Architecture review (18 findings weighted; 16 fixed in the plan, 2 designed for later); ADRs 0010–0014 added.
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
--
+- Planning-pack PR (waiting for Avra's merge)
 
 ## Next
 - M0 tasks 0.1–0.7
@@ -33,4 +37,5 @@
 - Q1–Q4 in OPEN_QUESTIONS.md
 
 ## Noticed, not fixed
--
+- Working rule while PRs wait for merge: the next branch is cut from the unmerged one
+  (stacked) so work doesn't stall; each PR's base is set to the branch below it.
