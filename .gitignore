@@ -1,0 +1,29 @@
+# Secrets — never commit (CLAUDE.md rule 8). .env.example IS committed.
+.env
+.env.*
+!.env.example
+
+# OS / editor clutter
+.DS_Store
+.idea/
+.vscode/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Runtime data: screenshots and media from scans (WORKFLOW §2)
+data/
+
+# Local Claude Code settings (personal, may hold secrets)
+.claude/settings.local.json
