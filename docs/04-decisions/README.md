@@ -1,0 +1,44 @@
+# Decisions (ADRs)
+
+One file per decision: `ADR-<number>-<short-name>.md`. Never edit an accepted ADR's decision;
+write a new ADR that supersedes it and link both ways.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| 0001 | [Monorepo split into pillars](ADR-0001-monorepo-pillars.md) | Accepted |
+| 0002 | [Python backend, Next.js frontend](ADR-0002-stack.md) | Accepted |
+| 0003 | [Postgres table as the job queue](ADR-0003-postgres-job-queue.md) | Accepted |
+| 0004 | [Synchronous Python code](ADR-0004-sync-code.md) | Accepted |
+| 0005 | [AI is optional and never the only judge](ADR-0005-ai-optional.md) | Accepted |
+| 0006 | [Simple weighted score](ADR-0006-scoring.md) | Accepted |
+| 0007 | [Bruno for the API collection](ADR-0007-bruno.md) | Proposed — confirm with Avra (Q1) |
+| 0008 | [No login in v1](ADR-0008-no-auth-v1.md) | Proposed — confirm with Avra (Q2) |
+| 0009 | [Hand-written UI with design tokens](ADR-0009-ui-tokens.md) | Accepted |
+| 0010 | [Network guard against SSRF](ADR-0010-ssrf-network-guard.md) | Accepted |
+| 0011 | [Pipeline: capture → enrich → check → score](ADR-0011-pipeline-enrich-then-check.md) | Accepted (refines 0005) |
+| 0012 | [Media store interface for screenshots](ADR-0012-media-store.md) | Accepted |
+| 0013 | [Ruleset versions and finding fingerprints](ADR-0013-ruleset-version-fingerprints.md) | Accepted |
+| 0014 | [Separate sites (targets) from monitors (owners)](ADR-0014-sites-vs-monitors.md) | Accepted |
+
+## Template
+
+```markdown
+# ADR-XXXX: <decision in a few words>
+
+- Date: YYYY-MM-DD
+- Status: Proposed | Accepted | Superseded by ADR-YYYY
+- Asked Avra? yes/no (link to OPEN_QUESTIONS entry)
+
+## Context
+What problem were we facing? What forced a choice?
+
+## Decision
+What we chose, in one or two sentences.
+
+## Options considered
+| Option | Advantages | Trade-offs |
+| --- | --- | --- |
+
+## Consequences
+What gets easier, what gets harder, and when we'd revisit this.
+```
