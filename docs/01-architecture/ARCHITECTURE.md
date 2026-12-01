@@ -127,7 +127,7 @@ bruno/                              # Bruno API collection
 ```
 
 **Dependency direction (enforced by review):**
-`api → db, worker.queue, storage, checks.base (metadata only)` ·
+`api → db, worker.queue, storage, checks.base (metadata only), scanner.urls + scanner.net_guard (URL validation and canonical origin only — the API never crawls)` ·
 `worker → scanner, ai, checks, reporting, storage, db` ·
 `ai → scanner.evidence` · `checks → scanner.evidence, ai.enrich (types only)` ·
 `scanner → (nothing internal)`.
@@ -244,7 +244,8 @@ class CheckMeta(BaseModel):
     title: str           # "Trackers load before consent" (user-facing)
     what_we_check: str   # one plain sentence, shown on the home page
     certainty: Literal["deterministic", "interpretive"]
-    severity: Severity   # default severity
+    severity: Severity   # default severity; a Finding may override it (e.g. C05: high for
+                         # advertising trackers, medium for analytics)
 
 class Check(Protocol):
     meta: CheckMeta
@@ -280,8 +281,11 @@ LOG_FORMAT=json                    # json in production, pretty in dev
 SCAN_USER_AGENT="AdrianBot/0.1 (+https://<site>/bot)"
 MEDIA_DIR=./data/media             # folder used by LocalMediaStore (MEDIA_BACKEND=local)
 WEB_ORIGIN=http://localhost:3000   # CORS
-NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_API_URL=http://localhost:8000   # read by the web app: lives in apps/web/.env.local
 ```
+
+The backend reads the root `.env`; Next.js reads `apps/web/.env.local`. Each has its own
+`.env.example`.
 
 ## 9. Frontend design rules (v1 = simple, clean, easy to restyle)
 

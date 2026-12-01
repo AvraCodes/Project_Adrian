@@ -191,7 +191,7 @@ an ADR.
 
 At the end of every milestone, and after every ~5 merged PRs, stop building and run the
 `zoom-out-review` skill: CTO, user, QA and backend perspectives, written to
-`docs/05-reviews/review-<milestone>.md`. Surface the top 3 risks to Avra in chat. Adjust the
+`docs/05-reviews/review-<milestone>-<YYYY-MM-DD>.md`. Surface the top 3 risks to Avra in chat. Adjust the
 plan only with his OK.
 
 ---
