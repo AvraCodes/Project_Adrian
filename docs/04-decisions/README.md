@@ -19,6 +19,7 @@ write a new ADR that supersedes it and link both ways.
 | 0012 | [Media store interface for screenshots](ADR-0012-media-store.md) | Accepted |
 | 0013 | [Ruleset versions and finding fingerprints](ADR-0013-ruleset-version-fingerprints.md) | Accepted |
 | 0014 | [Separate sites (targets) from monitors (owners)](ADR-0014-sites-vs-monitors.md) | Accepted |
+| 0015 | [Per-IP scan rate limit kept in memory](ADR-0015-in-memory-rate-limit.md) | Accepted |
 
 ## Template
 
