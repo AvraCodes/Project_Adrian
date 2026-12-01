@@ -1,0 +1,117 @@
+# AI review board: two reviewer agents read every PR and comment on it (ADR-0017).
+#
+# Big picture: the same reviewer personas we use locally (.claude/agents/) run here on each
+# PR through Claude Code's GitHub Action:
+#   review-architect   the cto-reviewer persona: architecture, pillars, security, scope, CLAUDE.md rules
+#   review-qa          the qa-engineer persona in review-only mode: correctness, tests, regressions
+# Each one posts inline comments on the lines it has concerns about, plus one summary
+# comment, then gives a verdict. "REQUEST_CHANGES" fails its check, which blocks the merge
+# until fixed. Together with Avra's approval gate they form the three-person review board.
+#
+# Needs the repo secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, uses Avra's
+# Claude plan). Without it, the jobs pass with a warning so nothing is blocked by setup.
+
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+# A new push replaces the review of the previous one.
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: review-${{ matrix.reviewer }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - reviewer: architect
+            persona: .claude/agents/cto-reviewer.md
+            focus: >-
+              architecture and pillar boundaries (ARCHITECTURE.md §3), security (network guard,
+              secrets, input validation), scope against the PRD and plan, over-engineering,
+              and CLAUDE.md's golden rules
+          - reviewer: qa
+            persona: .claude/agents/qa-engineer.md
+            focus: >-
+              correctness bugs, edge cases, whether tests really prove the behaviour (not just
+              pass), missing tests for new behaviour, and anything that could break code
+              already on main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Skip (green, with a warning) when the reviewer can't run: no token yet, a draft PR,
+      # or a PR from a fork/Dependabot, which never receive secrets.
+      - name: Can the reviewer run?
+        id: gate
+        env:
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::warning::AI reviewer not configured (secret CLAUDE_CODE_OAUTH_TOKEN missing); skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$IS_DRAFT" = "true" ] || [ "$SAME_REPO" != "true" ]; then
+            echo "Draft or fork PR; skipping review."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Review
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            You are the "${{ matrix.reviewer }}" reviewer on Adrian's review board for
+            PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+
+            1. Read your persona in ${{ matrix.persona }} and the rules in CLAUDE.md.
+               You are REVIEWING ONLY: never edit, commit or push anything.
+            2. Read the change: `gh pr view ${{ github.event.pull_request.number }}` and
+               `gh pr diff ${{ github.event.pull_request.number }}`. Open any file you need for context.
+            3. Your focus: ${{ matrix.focus }}.
+            4. For each real problem, leave an inline comment on the exact line with
+               mcp__github_inline_comment__create_inline_comment: what is wrong, why it matters,
+               and a concrete fix. At most 10 inline comments; skip pure style nits that ruff,
+               eslint or prettier would catch.
+            5. Post ONE summary comment with `gh pr comment ${{ github.event.pull_request.number }} --body "..."`:
+               heading "Review board: ${{ matrix.reviewer }}", then the verdict, the 1-5 most
+               important points, and what is good. Plain English, no emoji.
+            6. Verdict: REQUEST_CHANGES only for a bug, a security problem, a broken CLAUDE.md
+               golden rule, new behaviour without tests, or an invented legal reference.
+               Everything else is APPROVE (with comments if useful).
+            7. Last step: write exactly one word, APPROVE or REQUEST_CHANGES, to the file
+               review-verdict.txt in the repository root.
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Read,Grep,Glob,Write"
+
+      # Turn the written verdict into the check's result.
+      - name: Verdict
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          verdict=$(tr -d '[:space:]' < review-verdict.txt 2>/dev/null || true)
+          echo "Verdict from the ${{ matrix.reviewer }} reviewer: ${verdict:-none}"
+          case "$verdict" in
+            APPROVE) exit 0 ;;
+            REQUEST_CHANGES) echo "::error::The ${{ matrix.reviewer }} reviewer requested changes; see its comments on the PR."; exit 1 ;;
+            *) echo "::error::The ${{ matrix.reviewer }} reviewer did not finish (no verdict). Re-run the job."; exit 1 ;;
+          esac
