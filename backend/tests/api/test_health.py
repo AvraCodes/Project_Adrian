@@ -36,8 +36,11 @@ def test_health_degraded_when_database_unreachable(client: TestClient) -> None:
 
     app.dependency_overrides[get_session] = dead_session
 
-    response = client.get("/api/health")
-
-    assert response.status_code == 503
-    assert response.json() == {"status": "degraded", "db": "unreachable"}
-    dead_engine.dispose()
+    # The `client` fixture removes the override afterwards; we always close the dead
+    # engine, even if an assertion fails.
+    try:
+        response = client.get("/api/health")
+        assert response.status_code == 503
+        assert response.json() == {"status": "degraded", "db": "unreachable"}
+    finally:
+        dead_engine.dispose()

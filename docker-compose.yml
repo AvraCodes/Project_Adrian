@@ -12,7 +12,8 @@ services:
       POSTGRES_PASSWORD: adrian   # local-only password; production uses a real secret
       POSTGRES_DB: adrian
     ports:
-      - "5432:5432"
+      # Only this machine can connect (not others on the same Wi-Fi): the password is public.
+      - "127.0.0.1:5432:5432"
     volumes:
       # Keep data between restarts. `docker compose down -v` wipes it.
       - adrian-db:/var/lib/postgresql/data

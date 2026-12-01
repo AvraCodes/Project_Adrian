@@ -14,14 +14,15 @@ write a new ADR that supersedes it and link both ways.
 | 0007 | [Bruno for the API collection](ADR-0007-bruno.md) | Accepted (Q1) |
 | 0008 | [No login in v1](ADR-0008-no-auth-v1.md) | Accepted (Q2) |
 | 0009 | [Hand-written UI with design tokens](ADR-0009-ui-tokens.md) | Accepted |
-| 0010 | [Network guard against SSRF](ADR-0010-ssrf-network-guard.md) | Accepted |
+| 0010 | [Network guard against SSRF](ADR-0010-ssrf-network-guard.md) | Accepted (refined by 0018) |
 | 0011 | [Pipeline: capture → enrich → check → score](ADR-0011-pipeline-enrich-then-check.md) | Accepted (refines 0005) |
 | 0012 | [Media store interface for screenshots](ADR-0012-media-store.md) | Accepted |
 | 0013 | [Ruleset versions and finding fingerprints](ADR-0013-ruleset-version-fingerprints.md) | Accepted |
 | 0014 | [Separate sites (targets) from monitors (owners)](ADR-0014-sites-vs-monitors.md) | Accepted |
 | 0015 | [Per-IP scan rate limit kept in memory](ADR-0015-in-memory-rate-limit.md) | Accepted |
-| 0016 | [CI checks and a protected `main`](ADR-0016-ci-and-branch-protection.md) | Accepted |
-| 0017 | [Three-member review board; PRs up to date with `main`](ADR-0017-review-board.md) | Accepted (extends 0016) |
+| 0016 | [CI checks and a protected `main`](ADR-0016-ci-and-branch-protection.md) | Accepted (amended by 0017) |
+| 0017 | [Review board, AI reviewers, "nothing breaks main"](ADR-0017-review-board.md) | Accepted |
+| 0018 | [Browser reaches the internet only through a checking proxy](ADR-0018-browser-egress-proxy.md) | Accepted (refines 0010) |
 
 ## Template
 

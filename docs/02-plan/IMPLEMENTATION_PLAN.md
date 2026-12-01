@@ -42,7 +42,7 @@ and see a home page that talks to a healthy API.
 | 1.4 | `scanner/net_guard.py` + `scanner/urls.py`: URL validation, private-IP blocking (IPv4 + IPv6), canonical origin with redirect following (ADR-0010) | backend-engineer |
 | 1.5 | Routes: `POST /api/scans` (validate → canonical origin → reuse recent/active scan → per-IP rate limit → enqueue), `GET /api/scans/{id}`, `GET /api/sites/{id}`, `GET /api/sites/{id}/scans` | backend-engineer |
 | 1.6 | Bruno requests for each route; regenerate TS types | integration-engineer |
-| 1.7 | Tests: two workers never claim one job; expired lease is re-queued; retry leaves no duplicates; net-guard cases (localhost, 10.x, 169.254.169.254, `::1`, redirect to private IP); API happy path, bad URL, reuse of a recent scan | qa-engineer |
+| 1.7 | Tests (against a throwaway `adrian_test` database created and migrated by `conftest.py`, never the dev DB): two workers never claim one job; expired lease is re-queued; retry leaves no duplicates; net-guard cases (localhost, 10.x, 169.254.169.254, `::1`, redirect to private IP, non-http schemes); API happy path, bad URL, reuse of a recent scan, return of the active scan, per-IP rate limit; canonical origin gives up after 3 redirects / 5 s | qa-engineer |
 
 **Branch:** `feat/m1-scan-api`
 **Acceptance:** creating a scan via Bruno returns `queued`; with the worker running it turns
@@ -58,11 +58,11 @@ and see a home page that talks to a healthy API.
 | 2.1 | Fixture sites `fixtures/sites/bad-shop` and `good-shop`: 5–6 pages each (home, product, signup, contact, privacy, kids-club); bad-shop plants one violation per check | qa-engineer |
 | 2.2 | `scanner/evidence.py`: `PageEvidence`, `FormEvidence`, `FieldEvidence`, `RequestRecord`, `CookieRecord`, `BannerEvidence`, `SiteEvidence` | backend-engineer |
 | 2.3 | `scanner/crawler.py`: robots.txt, same-origin link discovery, priority ordering (privacy/terms/contact/forms first), max pages, per-page timeout, polite delay | backend-engineer |
-| 2.4 | `scanner/page_capture.py`: new browser per scan; fresh context per page; **every browser request passes the net guard** (Playwright `route`); record requests + cookies before interaction; wait for network idle (with cap); extract forms/fields/checkbox defaults/footer links/banner buttons/visible text; `consent_state="none"`; full-page screenshot via the media store | backend-engineer |
+| 2.4 | `scanner/page_capture.py`: new browser per scan; fresh context per page; **every browser connection goes through the checking forward proxy** (ADR-0018: resolve once, check, connect to that IP; service workers blocked, WebRTC proxied only; Playwright `route` as a second layer); record requests + cookies before interaction; wait for network idle (with cap); extract forms/fields/checkbox defaults/footer links/banner buttons/visible text; `consent_state="none"`; full-page screenshot via the media store | backend-engineer |
 | 2.5 | `scanner/trackers.py` + data file of tracker domains | backend-engineer |
 | 2.6 | `storage/media.py`: `MediaStore` interface + `LocalMediaStore`; API serves `/media/{key}` (ADR-0012) | backend-engineer |
 | 2.7 | Wire capture into `pipeline.run_scan`: save pages + evidence, renew lease per page, update progress, enforce `SCAN_HARD_TIMEOUT_SECONDS`, record `stage_timings.capture` | backend-engineer |
-| 2.8 | Tests against fixture sites served on localhost (`ALLOW_PRIVATE_TARGETS=true` in the test env only); a fixture page that loads an image from a private IP must have that request blocked when the flag is off | qa-engineer |
+| 2.8 | Tests against fixture sites served on localhost (`ALLOW_PRIVATE_TARGETS=true` in the test env only); a fixture page that loads an image from a private IP must have that request blocked when the flag is off; DNS-rebinding host (public then private answer), a WebSocket and a service worker aimed at a private IP are all blocked | qa-engineer |
 
 **Branch:** `feat/m2-scanner`
 **Acceptance:** scanning bad-shop records the planted Meta Pixel request as before-consent,
@@ -84,8 +84,9 @@ crawler never leaves the origin and respects a robots.txt disallow in the fixtur
 | 3.7 | Unit test per check (fail + pass) + full fixture-site test (bad-shop finds all planted issues, good-shop zero `fail`) + `test_catalog_in_sync.py` (code IDs = DPDP_CHECKS.md IDs) + fingerprint stability test | qa-engineer |
 
 **Branch:** `feat/m3-checks`
-**Acceptance:** fixture expectations above pass; each finding has plain-language summary, fix
-steps and evidence.
+**Acceptance:** bad-shop produces **exactly** the planted findings listed in
+`fixtures/sites/README.md` (none missing, no extras); good-shop produces zero `fail`; each
+finding has plain-language summary, fix steps and evidence.
 
 ---
 
@@ -121,8 +122,9 @@ site makes zero new AI calls. **Ask Avra for the API key
 | 5.6 | user-advocate reviews the report as an agency owner and as a non-technical founder | user-advocate |
 
 **Branch:** `feat/m5-report-ui`
-**Acceptance:** full flow works on desktop and a 375px phone; a person who has never seen
-Adrian can say what to fix first; no AI-slop tells (ARCHITECTURE §9).
+**Acceptance:** full flow works on desktop and a 375px phone (screenshots of both in the PR);
+the user-advocate walkthrough (task 5.6) records each persona naming the first thing to fix,
+and it matches the top finding; no AI-slop tells (ARCHITECTURE §9 checklist, ticked in the PR).
 
 ---
 
@@ -153,7 +155,10 @@ shows the tracker under "new issues".
 | 7.5 | Adrian's own privacy notice page (what we store, how long, contact) | frontend-engineer + compliance-analyst |
 | 7.6 | README: setup, architecture link, demo script | lead |
 
-**Acceptance:** false-positive rate ≤ 10%; no scan crashes the worker; killing a worker
+**Acceptance:** false-positive rate ≤ 10%, where FP rate = findings QA judged wrong ÷ all
+findings, judged per finding in a labelled table in `real-world-run.md`, on sites approved in
+OPEN_QUESTIONS Q5 only; false negatives are measured on bad-shop's planted table (target 0);
+no scan crashes the worker; killing a worker
 mid-scan results in the scan finishing on another worker after the lease expires; average
 scan time and peak worker memory recorded in the review (input for hosting, Q4).
 

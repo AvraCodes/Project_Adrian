@@ -23,10 +23,11 @@ on:
   push:
     branches: [main]
 
-# A new push to the same PR cancels the older, now pointless run.
+# A new push to the same PR cancels the older, now pointless run. Runs on main are never
+# cancelled: each merge must be checked, even when two land close together.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only token: CI never writes to the repo.
 permissions:
@@ -53,7 +54,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Skip note (no backend yet)
         if: hashFiles('backend/pyproject.toml') == ''
@@ -61,7 +62,7 @@ jobs:
         run: echo "No backend/ yet; nothing to check."
 
       # uv installs the pinned Python (backend/.python-version) and the locked deps.
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         if: hashFiles('backend/pyproject.toml') != ''
         with:
           enable-cache: true
@@ -96,19 +97,19 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Skip note (no web app yet)
         if: hashFiles('apps/web/package.json') == ''
         working-directory: .
         run: echo "No apps/web/ yet; nothing to check."
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         if: hashFiles('apps/web/package.json') != ''
         with:
           version: 11
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: hashFiles('apps/web/package.json') != ''
         with:
           node-version: 24
@@ -138,24 +139,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Skip note (no API or web app yet)
         if: hashFiles('backend/pyproject.toml') == '' || hashFiles('apps/web/package.json') == ''
         run: echo "Needs both backend/ and apps/web/; nothing to check yet."
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         if: hashFiles('backend/pyproject.toml') != '' && hashFiles('apps/web/package.json') != ''
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         if: hashFiles('backend/pyproject.toml') != '' && hashFiles('apps/web/package.json') != ''
         with:
           version: 11
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: hashFiles('backend/pyproject.toml') != '' && hashFiles('apps/web/package.json') != ''
         with:
           node-version: 24
@@ -190,19 +191,19 @@ jobs:
           --health-cmd "pg_isready -U adrian -d adrian"
           --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Skip note (no API or Bruno collection yet)
         if: hashFiles('backend/pyproject.toml') == '' || hashFiles('bruno/bruno.json') == ''
         run: echo "Needs backend/ and bruno/; nothing to check yet."
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         if: hashFiles('backend/pyproject.toml') != '' && hashFiles('bruno/bruno.json') != ''
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: hashFiles('backend/pyproject.toml') != '' && hashFiles('bruno/bruno.json') != ''
         with:
           node-version: 24
@@ -239,7 +240,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0   # full history, so we can compare the PR against its base
       - name: Check commit messages, STATUS.md and RULESET_VERSION
@@ -248,6 +249,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          EVENT_NAME: ${{ github.event_name }}
         run: bash .github/scripts/check-conventions.sh
 
   # GitHub's own check: does this PR add a dependency with a known vulnerability?
@@ -256,7 +258,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/dependency-review-action@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
           fail-on-severity: high

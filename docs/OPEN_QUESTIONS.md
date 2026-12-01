@@ -64,20 +64,13 @@ only with their permission.
 **Options:** A) Make it private · B) Keep it public.
 **Answer (2026-12-02):** B — keep it public (Avra).
 
-## Q7 — A separate GitHub account for the agents? *(asked 2026-12-02, open)*
+## Q7 — How does Avra approve PRs? *(asked 2026-12-02, answered)*
 
-**Context:** Claude Code uses Avra's GitHub account, so GitHub sees Avra as the author of every
-PR and won't let him formally approve them. ADR-0017 works around this with the
-`avra-approved` label. That works, but it's a rule agents must obey rather than something
-GitHub enforces, since an agent holding Avra's token *could* add the label.
-**Options:**
-- A) Keep the label gate. Nothing to set up. Enforcement relies on the rule + the audit trail.
-- B) Create a free "machine user" account (e.g. `adrian-bot`) with write access; Claude Code
-  pushes and opens PRs as it. Avra then gives a real GitHub approval, and the ruleset requires
-  1 approval natively. Costs one extra account and a token stored on Avra's machine.
-**Recommendation:** B before any second contributor or public launch; A is fine for now.
-**Default if no answer:** A.
-**Answer:** _pending_
+**Context:** Claude Code uses Avra's GitHub account, so GitHub won't let him formally approve
+the PRs. Options were an `avra-approved` label as a required check, or a separate machine-user
+account for the agents.
+**Answer (2026-12-02):** Neither. Avra merges every PR himself; the merge is his approval.
+The label gate and auto-merge were removed (ADR-0017).
 
 ## Q8 — Token for the AI reviewers in GitHub Actions *(asked 2026-12-02, open)*
 

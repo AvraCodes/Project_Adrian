@@ -20,12 +20,19 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
-- GitHub: `main` protected by a ruleset; CI (backend, web, contract, e2e, conventions,
-  dependency-review) required and PRs must be up to date with `main`; review board of
-  architect + QA AI reviewers + Avra's `avra-approved` gate (ADR-0016, ADR-0017); auto-merge,
-  area/size labels, CodeQL, Dependabot. Merge queue is unavailable on personal-account repos.
+- GitHub: `main` protected by a ruleset; required checks backend, web, contract, e2e,
+  conventions, dependency-review; PRs must be up to date with `main`; architect + QA AI
+  reviewers (in CI, need Q8 token) and CodeRabbit on every PR and commit; **only Avra merges**
+  (ADR-0016, ADR-0017); area/size labels, CodeQL, Dependabot; actions pinned to SHAs.
+  Merge queue is unavailable on personal-account repos.
+- Reviews of #1–#3 by the architect and QA agents: fixes landed (reviewer hardening,
+  conventions false failures, ADR-0018 browser egress proxy, C06 interpretive, testable plan
+  criteria, M0 hygiene).
 - M1 1.1–1.4: data model + initial migration (partial unique index), job queue with leases
   and retries, worker loop with stub pipeline, network guard + canonical origin (152 tests).
+- Review fixes on the M0 PR (architect + QA reviewers): Postgres bound to 127.0.0.1;
+  pnpm/Node pinned (`packageManager`, `engines`); `openapi.json` git-ignored; health test
+  always disposes its dead engine; postcss forced to a patched version (dependency-review).
 - M0 bootstrap: Makefile, Postgres in Docker, FastAPI `/api/health` (200 ok / 503 degraded),
   Alembic skeleton, Next.js 15 + Tailwind v4 skeleton with `tokens.css`, home page shows
   "API: healthy", Bruno collection + health request (3/3 assertions pass), `make types`
@@ -39,15 +46,14 @@
 
 ## In progress
 - M1 1.5–1.7: scan routes, Bruno + types, QA tests
-- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 (stacked)
-- Planning-pack PR #1 (waiting for Avra's merge)
+- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 (stacked); Avra merges
 
 ## Next
-- M1 tasks 1.1–1.7 on `feat/m1-scan-api`: models + migration, job queue with leases, worker loop,
-  network guard + canonical URLs, scan routes, Bruno + types, tests.
+- M1 1.5: scan routes with canonical origin capped at 3 redirects / 5 s (ARCHITECTURE §5);
+  tests stop reading the developer's `.env` (set ALLOW_PRIVATE_TARGETS / API key explicitly).
 
 ## Blockers / waiting on Avra
-- Q7 (bot account) and Q8 (AI reviewer token) open; defaults in use.
+- Q8 (AI reviewer token) open: reviewers skip until it exists. Q7 answered: Avra merges by hand, no approval label.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
 - **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
