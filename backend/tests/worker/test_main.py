@@ -1,0 +1,65 @@
+"""
+Tests for the worker loop (worker/main.py).
+
+Big picture: one loop round should take a queued scan job, run the pipeline and leave the
+scan `done` and the job `done`. When the pipeline keeps crashing, the job is retried and,
+on the last attempt, the scan is failed with a plain-language message.
+"""
+
+from collections.abc import Callable
+
+import pytest
+from sqlalchemy import update
+from sqlalchemy.orm import Session, sessionmaker
+
+from adrian.db.models import Job, JobKind, JobStatus, Scan, ScanStatus
+from adrian.worker import main, pipeline, queue
+
+
+@pytest.fixture(autouse=True)
+def no_stub_delay(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stub pretends to work for a second; tests don't need to wait."""
+    monkeypatch.setattr(pipeline, "STUB_SECONDS", 0)
+
+
+def test_one_round_processes_one_job_end_to_end(
+    session: Session, session_factory: sessionmaker[Session], make_scan: Callable[..., Scan]
+) -> None:
+    scan = make_scan()
+    job = queue.enqueue(session, JobKind.SCAN, {"scan_id": str(scan.id)})
+
+    assert main.run_once(session_factory) is True
+    # Nothing left to do on the next round.
+    assert main.run_once(session_factory) is False
+
+    session.expire_all()
+    assert session.get_one(Scan, scan.id).status == ScanStatus.DONE
+    assert session.get_one(Job, job.id).status == JobStatus.DONE
+
+
+def test_crashing_scan_is_retried_then_failed_with_friendly_error(
+    session: Session,
+    session_factory: sessionmaker[Session],
+    make_scan: Callable[..., Scan],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def explode(*_args: object) -> None:
+        raise RuntimeError("browser crashed")
+
+    monkeypatch.setattr(pipeline, "run_scan", explode)
+    scan = make_scan()
+    job = queue.enqueue(session, JobKind.SCAN, {"scan_id": str(scan.id)})
+
+    # Run three rounds, making the retry due immediately each time instead of waiting.
+    for _ in range(3):
+        assert main.run_once(session_factory) is True
+        session.execute(update(Job).where(Job.id == job.id).values(run_after=Job.created_at))
+        session.commit()
+
+    session.expire_all()
+    failed_job = session.get_one(Job, job.id)
+    failed_scan = session.get_one(Scan, scan.id)
+    assert failed_job.status == JobStatus.FAILED
+    assert "browser crashed" in (failed_job.last_error or "")
+    assert failed_scan.status == ScanStatus.FAILED
+    assert failed_scan.error == pipeline.SCAN_FAILED_MESSAGE
