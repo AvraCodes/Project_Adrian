@@ -2,14 +2,14 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M0 — Bootstrap (not started)
+**Current milestone:** M0 — Bootstrap (in progress)
 **Last review:** [Architecture review, 2026-12-02](05-reviews/review-architecture-2026-12-02.md)
 
 ## Milestones
 
 | Milestone | Status | PR |
 | --- | --- | --- |
-| M0 Bootstrap | Not started | |
+| M0 Bootstrap | In progress | |
 | M1 Data model, scan API, queue | Not started | |
 | M2 Scanner | Not started | |
 | M3 Checks engine | Not started | |
@@ -28,13 +28,17 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- Planning-pack PR (waiting for Avra's merge)
+- M0 bootstrap on `chore/m0-bootstrap` (stacked on the planning pack): root files done; backend + web skeletons in progress
+- Planning-pack PR #1 (waiting for Avra's merge)
 
 ## Next
 - M0 tasks 0.1–0.7
 
 ## Blockers / waiting on Avra
-- Q1–Q4 in OPEN_QUESTIONS.md
+- None blocking. Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
+- **End of M3: remind Avra to add the Anthropic API key** (Q3).
+- **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
+- Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
 - Working rule while PRs wait for merge: the next branch is cut from the unmerged one

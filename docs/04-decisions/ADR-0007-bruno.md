@@ -1,7 +1,7 @@
 # ADR-0007: Bruno for the API collection
 
 - Date: 2026-12-02
-- Status: Proposed — waiting for Avra's confirmation (OPEN_QUESTIONS Q1)
+- Status: Accepted (Avra confirmed 2026-12-02, OPEN_QUESTIONS Q1)
 - Asked Avra? Yes — he asked to "create a new db as required in bruno". Bruno is an API
   client, not a database, so we read this as: Postgres is the database, and a Bruno collection
   documents and tests every API endpoint.
