@@ -42,9 +42,10 @@ jobs:
           elif [ "$lines" -lt 1000 ]; then size=L
           else size=XL; fi
           echo "Changed lines (excluding generated files): $lines → size/$size"
+          # Plain REST calls (not `gh pr edit`) so a gh CLI quirk can't break labelling.
           for old in XS S M L XL; do
             if [ "$old" != "$size" ]; then
-              gh pr edit "$PR" -R "$REPO" --remove-label "size/$old" >/dev/null 2>&1 || true
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/size%2F$old" >/dev/null 2>&1 || true
             fi
           done
-          gh pr edit "$PR" -R "$REPO" --add-label "size/$size"
+          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=size/$size" >/dev/null
