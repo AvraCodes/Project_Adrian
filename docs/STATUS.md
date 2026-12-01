@@ -53,13 +53,17 @@
   tests stop reading the developer's `.env` (set ALLOW_PRIVATE_TARGETS / API key explicitly).
 
 ## Blockers / waiting on Avra
-- Q8 (AI reviewer token) open: reviewers skip until it exists. Q7 answered: Avra merges by hand, no approval label.
+- Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
 - **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- **AI reviewer workflow is a no-op** (parked by Avra): `review-architect` / `review-qa`
+  pass without reviewing because GitHub Models answers "OK" to everything. They are not
+  required checks. Fix or remove later (Q8).
+- `actions/checkout` v4 warns about Node 20 deprecation; Dependabot will offer v5+.
 - CodeQL default setup found no languages (main had no code); re-run its setup after #2 merges.
 - Between retries (during backoff) a scan stays `running`; fine for the UI, revisit in M7.
 - `SCAN_HARD_TIMEOUT_SECONDS` not enforced yet (M2 pipeline).
