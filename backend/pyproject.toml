@@ -1,0 +1,39 @@
+# Adrian backend: Python project definition (managed by uv).
+# Runtime deps power the API, config and database; dev deps are for tests and lint.
+# Code lives in src/adrian (src layout) so tests always import the installed package.
+
+[project]
+name = "adrian"
+version = "0.1.0"
+description = "Adrian backend: DPDP website compliance scanner (API, worker, scanner, checks)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.4",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.13",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
