@@ -1,0 +1,50 @@
+# Labels: tag every PR with the areas it touches and how big it is.
+#
+# Big picture: "area/…" labels come from file paths (.github/labeler.yml). One "size/…"
+# label comes from the number of changed lines, not counting generated files (lockfiles,
+# api-types.ts). WORKFLOW.md asks for PRs under ~400 lines; size/L and size/XL flag the
+# ones that should probably be split. Labels are informational only; they never block a merge.
+
+name: Labels
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # PRs from forks get a read-only token and can't label; skip them quietly.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/labeler@v5
+        with:
+          sync-labels: true   # remove area labels the PR no longer earns
+
+      # Count added + deleted lines, skipping generated files, then swap in one size label.
+      - name: Size label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          lines=$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
+            --jq '.[] | select(.filename | test("(uv\\.lock|pnpm-lock\\.yaml|api-types\\.ts)$") | not) | .additions + .deletions' \
+            | awk '{s+=$1} END {print s+0}')
+          if   [ "$lines" -lt 50 ];   then size=XS
+          elif [ "$lines" -lt 150 ];  then size=S
+          elif [ "$lines" -lt 400 ];  then size=M
+          elif [ "$lines" -lt 1000 ]; then size=L
+          else size=XL; fi
+          echo "Changed lines (excluding generated files): $lines → size/$size"
+          for old in XS S M L XL; do
+            if [ "$old" != "$size" ]; then
+              gh pr edit "$PR" -R "$REPO" --remove-label "size/$old" >/dev/null 2>&1 || true
+            fi
+          done
+          gh pr edit "$PR" -R "$REPO" --add-label "size/$size"
