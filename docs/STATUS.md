@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Review fixes on the M0 PR (architect + QA reviewers): Postgres bound to 127.0.0.1;
+  pnpm/Node pinned (`packageManager`, `engines`); `openapi.json` git-ignored; health test
+  always disposes its dead engine; postcss forced to a patched version (dependency-review).
 - M0 bootstrap: Makefile, Postgres in Docker, FastAPI `/api/health` (200 ok / 503 degraded),
   Alembic skeleton, Next.js 15 + Tailwind v4 skeleton with `tokens.css`, home page shows
   "API: healthy", Bruno collection + health request (3/3 assertions pass), `make types`
