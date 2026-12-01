@@ -2,14 +2,14 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M0 — Bootstrap (in progress)
+**Current milestone:** M0 — Bootstrap (done, PR open) → next: M1 Data model, scan API, queue
 **Last review:** [Architecture review, 2026-12-02](05-reviews/review-architecture-2026-12-02.md)
 
 ## Milestones
 
 | Milestone | Status | PR |
 | --- | --- | --- |
-| M0 Bootstrap | In progress | |
+| M0 Bootstrap | Done — PR open | #2 |
 | M1 Data model, scan API, queue | Not started | |
 | M2 Scanner | Not started | |
 | M3 Checks engine | Not started | |
@@ -20,6 +20,10 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M0 bootstrap: Makefile, Postgres in Docker, FastAPI `/api/health` (200 ok / 503 degraded),
+  Alembic skeleton, Next.js 15 + Tailwind v4 skeleton with `tokens.css`, home page shows
+  "API: healthy", Bruno collection + health request (3/3 assertions pass), `make types`
+  generates `api-types.ts`. `make lint` and `make test` green.
 - Kickoff (2026-12-02): repo set up on GitHub (root commit on `main`); planning pack committed
   on `docs/planning-pack`; doc contradictions found at kickoff fixed (API may use
   `scanner.urls`/`net_guard` for URL validation; findings may override a check's default
@@ -28,11 +32,12 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- M0 bootstrap on `chore/m0-bootstrap` (stacked on the planning pack): root files done; backend + web skeletons in progress
+- M0 PR (stacked on the planning-pack PR #1), waiting for Avra's merge
 - Planning-pack PR #1 (waiting for Avra's merge)
 
 ## Next
-- M0 tasks 0.1–0.7
+- M1 tasks 1.1–1.7 on `feat/m1-scan-api`: models + migration, job queue with leases, worker loop,
+  network guard + canonical URLs, scan routes, Bruno + types, tests.
 
 ## Blockers / waiting on Avra
 - None blocking. Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
@@ -41,5 +46,11 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- `make setup` does not install the Playwright browser yet (CLAUDE.md §9 says it should); add it in M2 when Playwright becomes a dependency.
+- Starlette warns that `TestClient` with `httpx` is deprecated (wants `httpx2`). Tests pass; revisit when it breaks or when we next touch test deps.
+- `MEDIA_DIR=./data/media` is relative to wherever the process starts (`backend/` under `make dev`). Resolve against the repo root in M2 (storage).
+- `LOG_FORMAT` is read but no logging setup exists yet; add with the worker (M1/M7).
+- `make test` needs Postgres running (`make db` first) — the health test uses the real DB on purpose.
+- Web uses ESLint 9 / TypeScript 5.9 because Next 15 and openapi-typescript require them; upgrading means moving to Next 16 later.
 - Working rule while PRs wait for merge: the next branch is cut from the unmerged one
   (stacked) so work doesn't stall; each PR's base is set to the branch below it.
