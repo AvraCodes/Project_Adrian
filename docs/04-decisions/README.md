@@ -11,8 +11,8 @@ write a new ADR that supersedes it and link both ways.
 | 0004 | [Synchronous Python code](ADR-0004-sync-code.md) | Accepted |
 | 0005 | [AI is optional and never the only judge](ADR-0005-ai-optional.md) | Accepted |
 | 0006 | [Simple weighted score](ADR-0006-scoring.md) | Accepted |
-| 0007 | [Bruno for the API collection](ADR-0007-bruno.md) | Proposed — confirm with Avra (Q1) |
-| 0008 | [No login in v1](ADR-0008-no-auth-v1.md) | Proposed — confirm with Avra (Q2) |
+| 0007 | [Bruno for the API collection](ADR-0007-bruno.md) | Accepted (Q1) |
+| 0008 | [No login in v1](ADR-0008-no-auth-v1.md) | Accepted (Q2) |
 | 0009 | [Hand-written UI with design tokens](ADR-0009-ui-tokens.md) | Accepted |
 | 0010 | [Network guard against SSRF](ADR-0010-ssrf-network-guard.md) | Accepted |
 | 0011 | [Pipeline: capture → enrich → check → score](ADR-0011-pipeline-enrich-then-check.md) | Accepted (refines 0005) |

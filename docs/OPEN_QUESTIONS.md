@@ -5,7 +5,7 @@ Ask Q1–Q4 at the start of M0 (in one message). Keep building with the defaults
 
 ---
 
-## Q1 — What did "create a new db in Bruno" mean? *(M0, open)*
+## Q1 — What did "create a new db in Bruno" mean? *(M0, answered)*
 
 **Context:** Bruno (usebruno.com) is an API client like Postman; it doesn't host databases.
 **Options:**
@@ -16,26 +16,26 @@ Ask Q1–Q4 at the start of M0 (in one message). Keep building with the defaults
 - C) Something else.
 **Recommendation:** A now; choose a hosted Postgres at deploy time (Q4).
 **Default if no answer:** A.
-**Answer:** _pending_
+**Answer (2026-12-02):** A — Postgres 16 in Docker locally, plus a Bruno collection for the API. The hosted database is part of Q4. → ADR-0007 Accepted.
 
-## Q2 — Do we need login in v1? *(M0, open)*
+## Q2 — Do we need login in v1? *(M0, answered)*
 
 **Context:** Accounts add days of work and security risk. ADR-0008 proposes no login; reports
 are reachable by unguessable links; monitoring needs site verification.
 **Options:** A) No login in v1 (recommended) · B) Hosted auth (Clerk/Supabase) now.
 **Default:** A.
-**Answer:** _pending_
+**Answer (2026-12-02):** A — no login in v1. Add hosted auth before any public launch. → ADR-0008 Accepted.
 
-## Q3 — Anthropic API key for AI features *(needed by M4)*
+## Q3 — Anthropic API key for AI features *(answered; key needed by M4)*
 
 **Context:** A Claude Pro plan covers Claude Code but not API calls made by our app. The
 notice grading/drafting needs an API key with credits from the Anthropic Console. Without it,
 everything still works using rule-based fallbacks (ADR-0005).
 **Options:** A) You add a key to your local `.env` (never committed) · B) Ship v1 without AI.
 **Default:** B until a key exists.
-**Answer:** _pending_
+**Answer (2026-12-02):** A, but later. Avra adds a Console API key to the repo-root `.env` (that's the file `backend/src/adrian/config.py` reads) before M4, with `AI_DAILY_BUDGET_USD=5`. Until then everything is built on keyword fallbacks and works without AI. **Remind Avra at the end of M3.**
 
-## Q4 — Hosting and domain *(needed by M8)*
+## Q4 — Hosting and domain *(answered; decide at M7)*
 
 **Context:** We need: a Next.js host, a Python API + worker host that can run Chromium, and
 Postgres. Candidates: Vercel (web) + Railway/Render/Fly.io (API + worker) + Neon/Supabase
@@ -46,7 +46,10 @@ scanning from the US/EU would give wrong results. Screenshots will need S3-compa
 storage (e.g. Cloudflare R2) once API and worker run on separate machines.
 **Recommendation:** decide at M7 after measuring scan time and memory.
 **Default:** local only until asked.
-**Answer:** _pending_
+**Answer (2026-12-02):** Decide at M7. Hard requirement: the worker runs in an actual **India region (Mumbai)**; Singapore does not count, because the point is seeing what Indian visitors see. At M7 compare, with **measured scan time, peak memory and monthly cost**:
+- **B)** one Mumbai VM with Docker Compose (e.g. AWS Lightsail ap-south-1)
+- **C)** Vercel (web) + Supabase in Mumbai (Postgres + Storage, replacing Neon + R2) + a Mumbai VM or container for the API and worker. Avra already uses Vercel and Supabase, so fewer new accounts than A.
+Option A is dropped from the comparison.
 
 ## Q5 — Real-site test list *(needed by M7)*
 
@@ -54,3 +57,9 @@ storage (e.g. Cloudflare R2) once API and worker run on separate machines.
 only with their permission.
 **Ask:** which client sites may we include?
 **Answer:** _pending_
+
+## Q6 — Keep the GitHub repo public? *(kickoff, answered)*
+
+**Context:** The repo was public; planning docs (PRD, pricing hypothesis, architecture) would be visible.
+**Options:** A) Make it private · B) Keep it public.
+**Answer (2026-12-02):** B — keep it public (Avra).
