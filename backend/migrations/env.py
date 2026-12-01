@@ -12,6 +12,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from adrian.config import get_settings
+from adrian.db.models import Base
 
 config = context.config
 
@@ -19,9 +20,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Table definitions Alembic compares against for autogenerate. No models exist yet:
-# M1 sets this to `adrian.db.models.Base.metadata`.
-target_metadata = None
+# Table definitions Alembic compares against for autogenerate (`alembic revision
+# --autogenerate`): every table declared in adrian/db/models.py.
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
