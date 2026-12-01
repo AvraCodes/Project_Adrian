@@ -45,7 +45,7 @@ jobs:
           APPROVERS: ${{ vars.HUMAN_APPROVERS || 'AvraCodes' }}
         run: |
           has_label() {
-            gh pr view "$PR" -R "$REPO" --json labels --jq '.labels[].name' | grep -qx 'avra-approved'
+            gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name' | grep -qx 'avra-approved'
           }
 
           # 1. New commits make an earlier approval stale, unless the push only merged
@@ -58,7 +58,7 @@ jobs:
                && [[ "$subject" == "Merge branch '$BASE_REF'"* || "$subject" == "Merge remote-tracking branch 'origin/$BASE_REF'"* ]]; then
               echo "Push only merged '$BASE_REF' into the branch; approval stays."
             else
-              gh pr edit "$PR" -R "$REPO" --remove-label avra-approved
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/avra-approved" >/dev/null
               echo "::error::New commits since Avra approved. Approval removed; Avra re-reviews and re-adds 'avra-approved'."
               exit 1
             fi
