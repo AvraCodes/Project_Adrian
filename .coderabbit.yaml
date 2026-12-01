@@ -2,9 +2,10 @@
 #
 # CodeRabbit: an AI reviewer that comments on every pull request (free for public repos).
 #
-# Big picture: by default CodeRabbit only reviews PRs that target the default branch
-# (main). We stack PRs (a PR may target another feature branch), so we allow every base
-# branch, and we ask for a fresh incremental review on every new commit. Reviews are
+# Big picture: CodeRabbit reviews PRs that target main (its default), once when opened.
+# Its free reviews are limited, so stacked PRs into other branches wait until their base
+# becomes main, and re-reviews are on request ("@coderabbitai review"). Our own two AI
+# reviewers (ai-review.yml, free via GitHub Models) review every PR and commit. Reviews are
 # advisory: they never block a merge. Avra reads them and merges by hand.
 
 language: en-US
@@ -19,10 +20,10 @@ reviews:
 
   auto_review:
     enabled: true
-    drafts: true                  # review drafts too, so feedback arrives early
-    auto_incremental_review: true # re-review on every new commit
-    base_branches:
-      - ".*"                      # every target branch, not only main
+    drafts: false
+    # Reviews are limited on the free plan, so only PRs into main get an automatic review,
+    # once when opened. For a re-review after new commits, comment "@coderabbitai review".
+    auto_incremental_review: false
 
   # House rules CodeRabbit should hold each area to (from CLAUDE.md and ARCHITECTURE.md).
   path_instructions:
