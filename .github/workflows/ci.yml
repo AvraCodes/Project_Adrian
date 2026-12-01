@@ -1,0 +1,120 @@
+# CI: the same checks as `make lint` and `make test`, run on every pull request.
+#
+# Big picture: two jobs run side by side. "backend" lints the Python code and runs pytest
+# against a real Postgres (started as a service container, like `make db` locally). "web"
+# lints, type-checks and builds the Next.js app. The ruleset on `main` requires both to pass
+# before a PR can merge (ADR-0016).
+#
+# Each step only runs if its project exists yet (`hashFiles(...)`), so docs-only PRs
+# still get a green result instead of a check that never reports.
+
+name: CI
+
+on:
+  pull_request:
+    # "edited" re-runs checks when a stacked PR's base branch changes to main.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+# A new push to the same PR cancels the older, now pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only token: CI never writes to the repo.
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Postgres 16 with the same user/password/db as docker-compose.yml, so the
+    # backend's default DATABASE_URL works without a .env file.
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: adrian
+          POSTGRES_PASSWORD: adrian
+          POSTGRES_DB: adrian
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adrian -d adrian"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip note (no backend yet)
+        if: hashFiles('backend/pyproject.toml') == ''
+        working-directory: .
+        run: echo "No backend/ yet; nothing to check."
+
+      # uv installs the pinned Python (backend/.python-version) and the locked deps.
+      - uses: astral-sh/setup-uv@v6
+        if: hashFiles('backend/pyproject.toml') != ''
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: uv sync --locked
+
+      - name: Lint (ruff)
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: uv run ruff check . && uv run ruff format --check .
+
+      - name: Migrations apply cleanly
+        if: hashFiles('backend/alembic.ini') != ''
+        run: uv run alembic upgrade head
+
+      - name: Tests (pytest)
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: uv run pytest
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip note (no web app yet)
+        if: hashFiles('apps/web/package.json') == ''
+        working-directory: .
+        run: echo "No apps/web/ yet; nothing to check."
+
+      - uses: pnpm/action-setup@v4
+        if: hashFiles('apps/web/package.json') != ''
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('apps/web/package.json') != ''
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        if: hashFiles('apps/web/package.json') != ''
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (eslint)
+        if: hashFiles('apps/web/package.json') != ''
+        run: pnpm lint
+
+      - name: Type check (tsc)
+        if: hashFiles('apps/web/package.json') != ''
+        run: pnpm typecheck
+
+      - name: Build
+        if: hashFiles('apps/web/package.json') != ''
+        run: pnpm build
