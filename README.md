@@ -20,7 +20,7 @@ Planning complete; building v1. See [docs/STATUS.md](docs/STATUS.md).
 
 ## Run it locally
 
-You need: Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 20+ and pnpm.
+You need: Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 24+ and pnpm 11.
 
 ```bash
 make setup     # install dependencies; creates .env and apps/web/.env.local from the examples
