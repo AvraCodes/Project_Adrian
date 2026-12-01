@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit: an AI reviewer that comments on every pull request (free for public repos).
+#
+# Big picture: by default CodeRabbit only reviews PRs that target the default branch
+# (main). We stack PRs (a PR may target another feature branch), so we allow every base
+# branch, and we ask for a fresh incremental review on every new commit. Reviews are
+# advisory: they never block a merge. Avra reads them and merges by hand.
+
+language: en-US
+
+reviews:
+  profile: chill                  # flag real problems, not style nits (ruff/eslint do those)
+  request_changes_workflow: false # advisory only; required checks are in ci.yml
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+
+  auto_review:
+    enabled: true
+    drafts: true                  # review drafts too, so feedback arrives early
+    auto_incremental_review: true # re-review on every new commit
+    base_branches:
+      - ".*"                      # every target branch, not only main
+
+  # House rules CodeRabbit should hold each area to (from CLAUDE.md and ARCHITECTURE.md).
+  path_instructions:
+    - path: "backend/src/adrian/checks/**"
+      instructions: >-
+        Checks must be pure (ADR-0011): no database, network or AI calls. Any change to
+        check logic, severities or the tracker list must bump RULESET_VERSION (ADR-0013).
+        Interpretive checks return needs_review, never fail. Legal references must match
+        docs/03-compliance/DPDP_CHECKS.md; flag any section or rule number not found there.
+    - path: "backend/src/adrian/scanner/net_guard.py"
+      instructions: >-
+        Security-critical SSRF guard (ADR-0010). Flag anything that weakens it: new
+        bypasses, allowing private/reserved IP ranges, skipping checks on redirects or
+        browser requests. ALLOW_PRIVATE_TARGETS must stay test-only.
+    - path: "backend/src/adrian/**"
+      instructions: >-
+        Every file starts with a header docstring explaining its place in the flow; blocks
+        have short plain-English comments. Sync code only (ADR-0004). Respect the pillar
+        dependency direction in docs/01-architecture/ARCHITECTURE.md §3.
+    - path: "apps/web/**"
+      instructions: >-
+        Colours, spacing, radii and fonts only from src/styles/tokens.css; no hard-coded
+        colours. TypeScript strict, no `any`. API types only from the generated
+        src/lib/api-types.ts. No gradients, glassmorphism, emoji or "Powered by AI" badges.
+    - path: ".github/workflows/**"
+      instructions: >-
+        Public repo: check for untrusted PR data used in run scripts or prompts,
+        over-broad permissions, pull_request_target misuse, and unpinned third-party actions.
+
+chat:
+  auto_reply: true
