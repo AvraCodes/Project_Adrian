@@ -1,10 +1,9 @@
 """
 The scan pipeline: what the worker does with one scan job.
 
-THIS IS A STUB (milestone M1). It proves the plumbing (queue → worker → scan row turns
-`done`) without visiting any website. Milestones M2–M3 replace the fake "work" step with
-the real stages: capture (scanner) → enrich (ai) → check (checks) → score (reporting),
-as described in docs/01-architecture/ARCHITECTURE.md §5.
+The worker clears an earlier attempt, discovers and captures same-origin pages, stores each
+page evidence and screenshot, then marks the scan done. Later milestones add enrichment, checks
+and scoring as described in docs/01-architecture/ARCHITECTURE.md §5.
 
 What already behaves like the real thing:
 - A retried scan starts by deleting the pages and findings an earlier attempt left behind,
@@ -22,28 +21,78 @@ from sqlalchemy import cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
-from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus
-
-# How long the stub pretends to work. Tests set this to 0 so they run instantly.
-STUB_SECONDS = 1.0
+from adrian.config import get_settings
+from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
+from adrian.scanner.crawler import crawl_site
+from adrian.scanner.egress_proxy import EgressProxy
+from adrian.scanner.page_capture import capture_pages
+from adrian.storage.media import LocalMediaStore
 
 # What a user sees when a scan could not be finished. Technical detail goes to the logs.
 SCAN_FAILED_MESSAGE = "We couldn't finish scanning this site. Please try again later."
 
 
 def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], None]) -> None:
-    """Run (for now: pretend to run) one scan from start to finish."""
+    """Capture a bounded set of pages and finish with the evidence collected so far."""
     _start_fresh(session, scan_id)
+    settings = get_settings()
+    scan = session.get_one(Scan, scan_id)
+    origin = session.get_one(Site, scan.site_id).origin
+    started = time.monotonic()
+    deadline = started + settings.scan_hard_timeout_seconds
+    scanned = 0
+    media = LocalMediaStore(settings.media_dir)
+    with EgressProxy(allow_private=settings.allow_private_targets) as proxy:
+        plan = crawl_site(
+            origin,
+            proxy_url=proxy.url,
+            user_agent=settings.scan_user_agent,
+            max_pages=settings.scan_max_pages,
+            page_timeout_s=settings.scan_page_timeout_seconds,
+            deadline=deadline,
+        )
 
-    # Stub "capture" stage. The real one visits pages and calls renew_lease after each page
-    # so the queue knows this worker is still alive.
-    capture_started = time.monotonic()
-    time.sleep(STUB_SECONDS)
-    renew_lease()
-    capture_seconds = round(time.monotonic() - capture_started, 3)
+        def save_page(evidence, screenshot: bytes) -> None:
+            nonlocal scanned
+            key = f"scans/{scan_id}/pages/{scanned + 1}.png" if screenshot else None
+            if key:
+                media.put(key, screenshot, "image/png")
+            session.add(
+                Page(
+                    scan_id=scan_id,
+                    url=evidence.url,
+                    http_status=evidence.http_status,
+                    title=evidence.title,
+                    screenshot_key=key,
+                    evidence=evidence.model_dump(mode="json"),
+                )
+            )
+            scanned += 1
+            session.execute(
+                update(Scan)
+                .where(Scan.id == scan_id)
+                .values(pages_found=plan.pages_found, pages_scanned=scanned)
+            )
+            session.commit()
+            renew_lease()
 
-    # Write the results and mark the scan done in a single transaction, so a crash can
-    # never leave a half-finished report behind.
+        capture_pages(
+            origin,
+            plan.urls,
+            pages_found=plan.pages_found,
+            proxy_url=proxy.url,
+            user_agent=settings.scan_user_agent,
+            allow_private=settings.allow_private_targets,
+            page_timeout_s=settings.scan_page_timeout_seconds,
+            deadline=deadline,
+            initially_partial=plan.partial,
+            on_page=save_page,
+        )
+        # Keep page discovery progress even if the deadline expires before Chromium starts.
+        session.execute(update(Scan).where(Scan.id == scan_id).values(pages_found=plan.pages_found))
+        session.commit()
+    capture_seconds = round(time.monotonic() - started, 3)
+
     session.execute(
         update(Scan)
         .where(Scan.id == scan_id)
@@ -51,6 +100,8 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             status=ScanStatus.DONE,
             finished_at=func.now(),
             stage_timings={"capture": capture_seconds},
+            pages_found=plan.pages_found,
+            pages_scanned=scanned,
         )
     )
     session.commit()

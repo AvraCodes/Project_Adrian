@@ -13,13 +13,23 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
 from adrian.db.models import Job, JobKind, JobStatus, Scan, ScanStatus
+from adrian.scanner.crawler import CrawlPlan
+from adrian.scanner.evidence import SiteEvidence
+from adrian.scanner.page_capture import CaptureResult
 from adrian.worker import main, pipeline, queue
 
 
 @pytest.fixture(autouse=True)
 def no_stub_delay(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The stub pretends to work for a second; tests don't need to wait."""
-    monkeypatch.setattr(pipeline, "STUB_SECONDS", 0)
+    """Keep the worker loop test offline; browser behavior has dedicated integration tests."""
+    monkeypatch.setattr(pipeline, "crawl_site", lambda *_args, **_kwargs: CrawlPlan((), 0))
+    monkeypatch.setattr(
+        pipeline,
+        "capture_pages",
+        lambda origin, _urls, *, pages_found, **_kwargs: CaptureResult(
+            SiteEvidence(origin=origin, pages_found=pages_found), False
+        ),
+    )
 
 
 def test_one_round_processes_one_job_end_to_end(

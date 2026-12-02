@@ -1,5 +1,5 @@
 """
-Tests for the (stub) scan pipeline in worker/pipeline.py.
+Tests for the M2 scan pipeline in worker/pipeline.py.
 
 Big picture: a scan may be retried after a crash half-way through. The retry must start by
 removing what the earlier attempt wrote, so the report never shows duplicate pages or
@@ -24,13 +24,27 @@ from adrian.db.models import (
     ScanStatus,
     Severity,
 )
+from adrian.scanner.crawler import CrawlPlan
+from adrian.scanner.evidence import PageEvidence, SiteEvidence
+from adrian.scanner.page_capture import CaptureResult
 from adrian.worker import pipeline
 
 
 @pytest.fixture(autouse=True)
 def no_stub_delay(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The stub pretends to work for a second; tests don't need to wait."""
-    monkeypatch.setattr(pipeline, "STUB_SECONDS", 0)
+    """Keep unit tests offline; crawler and browser details have their own integration tests."""
+    monkeypatch.setattr(
+        pipeline, "crawl_site", lambda origin, **_kwargs: CrawlPlan((origin + "/",), 1)
+    )
+
+    def capture(origin, urls, *, pages_found, on_page, **_kwargs):
+        on_page(PageEvidence(url=urls[0], title="Fresh capture"), b"")
+        return CaptureResult(
+            SiteEvidence(origin=origin, pages_found=pages_found, pages=[PageEvidence(url=urls[0])]),
+            False,
+        )
+
+    monkeypatch.setattr(pipeline, "capture_pages", capture)
 
 
 def _count(session: Session, model: type[Page] | type[Finding], scan: Scan) -> int:
@@ -64,11 +78,11 @@ def test_retried_scan_clears_leftover_rows_and_finishes(
 
     session.expire_all()
     finished = session.get_one(Scan, scan.id)
-    assert _count(session, Page, scan) == 0
+    assert _count(session, Page, scan) == 1
     assert _count(session, Finding, scan) == 0
     assert finished.status == ScanStatus.DONE
     assert finished.started_at is not None and finished.finished_at is not None
-    assert finished.pages_found == 0 and finished.pages_scanned == 0
+    assert finished.pages_found == 1 and finished.pages_scanned == 1
     assert "capture" in finished.stage_timings
     assert renewals, "the pipeline should renew its lease while working"
 
