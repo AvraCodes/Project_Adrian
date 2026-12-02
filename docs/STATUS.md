@@ -3,7 +3,7 @@
 *Update in every PR. Newest information at the top of each section.*
 
 **Current milestone:** M2 — Scanner (done, PR open) → next: M3 checks engine
-**Last review:** [M1 review, 2026-12-02](05-reviews/review-m1-2026-12-02.md)
+**Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
 
