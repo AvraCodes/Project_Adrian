@@ -9,6 +9,7 @@ problems at all. Needs Chromium (skipped locally without it, a failure in CI).
 """
 
 import ipaddress
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -79,11 +80,14 @@ def scan_fixture(name: str, serve_fixture_site, monkeypatch: pytest.MonkeyPatch)
         )
     run = run_all(EnrichedSiteEvidence(evidence=captured.evidence))
     assert run.crashed_checks == []
-    return {
+    problems = Counter(
         (f.check_id, f.page_url.removeprefix(origin) if f.page_url else None, f.result.value)
         for f in run.findings
         if f.result.value != "pass"
-    }
+    )
+    # A check reporting the same problem twice would count it twice in the score.
+    assert [key for key, count in problems.items() if count > 1] == [], "duplicate findings"
+    return set(problems)
 
 
 def test_bad_shop_produces_exactly_the_planted_findings(

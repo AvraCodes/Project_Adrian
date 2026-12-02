@@ -66,7 +66,12 @@ class NoticeContents:
         # Prefer the AI's reading when M4 provided one; otherwise use the keyword rules.
         annotation = site.notice_annotation
         if annotation is not None and annotation.complete is not None:
-            missing = annotation.missing_items
+            # An "incomplete" verdict is never a pass, even if the AI named no item.
+            missing = (
+                []
+                if annotation.complete
+                else annotation.missing_items or ["items the AI reader could not name"]
+            )
             reasoning = annotation.reasoning or "Graded by the AI notice reader."
         else:
             missing = [item for item, pattern in REQUIRED_ITEMS.items() if not pattern.search(text)]

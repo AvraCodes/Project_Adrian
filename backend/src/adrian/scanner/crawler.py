@@ -45,6 +45,9 @@ class CrawlPlan:
     # Set when robots.txt stopped us from visiting even the home page: "disallowed" when the
     # site asks crawlers to stay out, "unreachable" when robots.txt could not be read.
     robots_block: Literal["disallowed", "unreachable"] | None = None
+    # Links we followed that answered with an error (4xx/5xx), as (url, status). They are
+    # never captured, but a check needs to know, e.g. that the privacy notice link is broken.
+    error_pages: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +138,7 @@ def _discover(
     queue: list[tuple[int, int, str]] = []
     found: set[str] = set()
     not_pages: set[str] = set()
+    error_pages: list[tuple[str, int]] = []
     page_order = 0
     _enqueue(queue, found, origin_root, origin_root, "home", False, page_order)
     html_pages: list[str] = []
@@ -183,8 +187,11 @@ def _discover(
                     page_order,
                 )
         else:
-            # Errors and non-HTML files (PDFs, images) are never captured as pages.
+            # Errors and non-HTML files (PDFs, images) are never captured as pages. Errors
+            # are remembered, so checks can report a broken link (e.g. to the notice).
             not_pages.add(url)
+            if document.status >= 400:
+                error_pages.append((url, document.status))
         if queue and polite_delay_s > 0:
             remaining_s = _remaining_timeout(polite_delay_s, deadline)
             if remaining_s > 0:
@@ -198,7 +205,9 @@ def _discover(
         html_pages.remove(origin_root)
         html_pages.insert(0, origin_root)
     crawlable_found = sum(_robots_allows(robots, url) for url in found - not_pages)
-    return CrawlPlan(tuple(html_pages), crawlable_found, partial=partial)
+    return CrawlPlan(
+        tuple(html_pages), crawlable_found, partial=partial, error_pages=tuple(error_pages)
+    )
 
 
 def _fetch_robots(

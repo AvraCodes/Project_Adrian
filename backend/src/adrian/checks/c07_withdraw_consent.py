@@ -1,10 +1,12 @@
 """
 C07: there is a way to withdraw consent.
 
-Big picture: people who said yes must be able to change their mind, and be told how. We
-read the privacy notice (and, if needed, every other page we captured) for wording about
-withdrawing consent, unsubscribing or opting out. If we find none, a human should confirm,
-because the instructions might sit somewhere we didn't scan.
+Big picture: people who said yes must be able to change their mind, and be told how. This
+only applies where the site asks for consent (a consent box, a newsletter or subscription,
+or a consent banner). We then read every page we captured for wording about withdrawing
+consent, unsubscribing or opting out, ignoring negations ("you cannot withdraw"). If we
+find none, a human should confirm, because the instructions might sit somewhere we
+didn't scan.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C07.
 
 Input:  EnrichedSiteEvidence (notice text and the text of every page)
@@ -24,12 +26,23 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
+from adrian.checks.consent_request import asks_for_consent
 from adrian.checks.notice_text import notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 WITHDRAWAL_WORDS = re.compile(
     r"withdraw|revoke|opt[- ]?out|unsubscribe|change your (mind|consent|choices)", re.IGNORECASE
 )
+# "You cannot withdraw", "not possible to opt out": the opposite of instructions.
+NEGATION_BEFORE = re.compile(r"(cannot|can't|can not|unable to|not|no|never)\W+(\w+\W+)?$", re.I)
+
+
+def _withdrawal_wording(text: str) -> str | None:
+    """The first withdrawal wording that isn't negated, if any."""
+    for match in WITHDRAWAL_WORDS.finditer(text):
+        if not NEGATION_BEFORE.search(text[max(0, match.start() - 25) : match.start()]):
+            return match.group(0)
+    return None
 
 
 @register
@@ -44,10 +57,23 @@ class WithdrawConsent:
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
         pages = checked_pages(site)
+        asks = any(page.banner.detected for page in pages) or any(
+            asks_for_consent(form) for page in pages for form in page.forms
+        )
+        if not asks:
+            return [
+                finding_for(
+                    self.meta,
+                    Result.PASS,
+                    summary="We didn't see the site ask for consent, so there was nothing to "
+                    "withdraw.",
+                    fix="",
+                )
+            ]
         notice = notice_of(pages)
         for page in pages:
-            match = WITHDRAWAL_WORDS.search(page.visible_text)
-            if match:
+            wording = _withdrawal_wording(page.visible_text)
+            if wording:
                 return [
                     finding_for(
                         self.meta,
@@ -55,7 +81,7 @@ class WithdrawConsent:
                         summary="Your site explains how to withdraw consent.",
                         fix="",
                         page_url=page.url,
-                        evidence={"wording_found": match.group(0)},
+                        evidence={"wording_found": wording},
                     )
                 ]
         return [

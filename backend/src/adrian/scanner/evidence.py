@@ -38,6 +38,10 @@ class FormEvidence(EvidenceModel):
     method: str
     fields: list[FieldEvidence] = Field(default_factory=list)
     notice_links: list[str] = Field(default_factory=list)
+    # Text and links of the form's nearest container (or of the form itself when that
+    # container is the whole page), so a notice placed next to the form is seen (C03).
+    context_text: str = ""
+    context_links: list[str] = Field(default_factory=list)
 
 
 class RequestRecord(EvidenceModel):
@@ -96,6 +100,8 @@ class SiteEvidence(EvidenceModel):
     pages: list[PageEvidence] = Field(default_factory=list)
     pages_found: int = 0
     partial: bool = False
+    # Same-site links that answered with an error (url -> HTTP status), from the crawler.
+    error_pages: dict[str, int] = Field(default_factory=dict)
 
 
 class FieldAnnotation(EvidenceModel):

@@ -4,8 +4,9 @@ C08: a contact for privacy questions is published.
 Big picture: visitors need someone to write to about their data: a privacy or grievance
 email, a phone number or a form. We search the text of every page we read for an email
 address or phone number that sits close to words like "privacy", "grievance" or "data
-protection". Finding one anywhere on the site is enough. This checks that a contact is
-*published*, not that anyone answers it.
+protection", and we also accept a form whose page or address is about privacy or
+grievances (e.g. /privacy-request). Finding one anywhere on the site is enough. This
+checks that a contact is *published*, not that anyone answers it.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C08.
 
 Input:  EnrichedSiteEvidence (visible text of each page)
@@ -24,7 +25,9 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.scanner.evidence import EnrichedSiteEvidence
+from adrian.checks.links import path_of
+from adrian.checks.personal_data import personal_fields
+from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
 
 PRIVACY_WORDS = re.compile(
     r"privacy|grievance|data protection|(?<![a-z])dpo(?![a-z])|nodal officer|personal data",
@@ -32,6 +35,9 @@ PRIVACY_WORDS = re.compile(
 )
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"(\+91[\s-]?)?(?<!\d)[6-9]\d{4}[\s-]?\d{5}(?!\d)")
+
+# A form whose page or address is about privacy requests or grievances.
+PRIVACY_ROUTE = re.compile(r"privacy|grievance|data-?(request|rights)|dsar|(?<![a-z])dpo", re.I)
 
 # How close (in characters) a contact must be to the privacy words to count as theirs.
 NEARBY_CHARS = 200
@@ -49,7 +55,7 @@ class PrivacyContact:
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
         for page in checked_pages(site):
-            contact = _privacy_contact_in(page.visible_text)
+            contact = privacy_contact_in(page.visible_text) or _privacy_form_on(page)
             if contact:
                 return [
                     finding_for(
@@ -74,7 +80,16 @@ class PrivacyContact:
         ]
 
 
-def _privacy_contact_in(text: str) -> str | None:
+def _privacy_form_on(page: PageEvidence) -> str | None:
+    """'form at <url>' when the page has a personal-data form for privacy questions."""
+    for form in page.forms:
+        route = f"{path_of(page.url)} {path_of(form.action)}"
+        if personal_fields(form) and PRIVACY_ROUTE.search(route):
+            return f"form at {page.url}"
+    return None
+
+
+def privacy_contact_in(text: str) -> str | None:
     """The first email or phone number within NEARBY_CHARS of a privacy word, if any."""
     for word in PRIVACY_WORDS.finditer(text):
         start = max(0, word.start() - NEARBY_CHARS)

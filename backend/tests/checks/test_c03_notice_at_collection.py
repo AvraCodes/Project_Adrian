@@ -49,3 +49,19 @@ def test_fingerprint_identity_names_the_fields_not_their_order() -> None:
     one = check.run(site(page("/", forms=[form(field("phone", "tel"), field("name"))])))
     two = check.run(site(page("/", forms=[form(field("name"), field("phone", "tel"))])))
     assert one[0].identity == two[0].identity
+
+
+def test_notice_wording_next_to_the_form_counts() -> None:
+    newsletter = form(field("email", "email"), action="https://shop.example.in/newsletter")
+    newsletter = newsletter.model_copy(
+        update={
+            "context_text": "We use your email only for the newsletter. See our privacy notice."
+        }
+    )
+    assert results(check.run(site(page("/", forms=[newsletter])))) == [("pass", None)]
+
+
+def test_notice_link_next_to_the_form_counts() -> None:
+    newsletter = form(field("email", "email"), action="https://shop.example.in/newsletter")
+    newsletter = newsletter.model_copy(update={"context_links": [PRIVACY]})
+    assert results(check.run(site(page("/", forms=[newsletter])))) == [("pass", None)]

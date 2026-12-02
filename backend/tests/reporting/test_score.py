@@ -49,3 +49,12 @@ def test_score_never_goes_below_zero() -> None:
 def test_deductions_show_the_maths() -> None:
     result = score([finding("C04", Severity.CRITICAL)])
     assert [(d.check_id, d.points, d.pages) for d in result.deductions] == [("C04", 15, 1)]
+
+
+def test_two_problems_on_the_same_page_count_one_page() -> None:
+    same_page = [
+        finding("C05", Severity.HIGH, Result.NEEDS_REVIEW, page="/"),
+        finding("C05", Severity.HIGH, Result.NEEDS_REVIEW, page="/"),
+    ]
+    result = score(same_page)
+    assert [(d.points, d.pages) for d in result.deductions] == [(4, 1)]

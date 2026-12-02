@@ -4,7 +4,7 @@ The scan score, out of 100, and the maths behind it (ADR-0006).
 Big picture: start at 100 and subtract for each problem by severity: critical 15, high 8,
 medium 4, low 1. A "needs review" problem counts half, because a human may decide it's
 fine. When one check fails on many pages, it counts once at full weight plus 1 point per
-extra page, capped at double its weight, so one site-wide template problem doesn't sink
+extra distinct page, capped at double its weight, so one site-wide template problem doesn't sink
 the score 30 times over. The score never goes below 0. Every deduction is kept with a
 plain-language reason so the report can show the maths.
 
@@ -38,11 +38,19 @@ class Score(BaseModel):
 
 
 def _group_points(findings: list[Finding]) -> float:
-    """Points for one check's findings with the same result (full weight once, +1 per extra)."""
+    """Points for one check's findings with the same result (full weight once, +1 per extra page).
+
+    Extra pages are distinct pages: two trackers found on the same page are one page.
+    """
     factor = NEEDS_REVIEW_FACTOR if findings[0].result == Result.NEEDS_REVIEW else 1.0
     top = max(WEIGHTS[finding.severity] for finding in findings) * factor
-    extra_pages = (len(findings) - 1) * factor
+    extra_pages = (_distinct_pages(findings) - 1) * factor
     return min(top + extra_pages, 2 * top)
+
+
+def _distinct_pages(findings: list[Finding]) -> int:
+    """How many different pages (site-wide counts as one) these findings are about."""
+    return len({finding.page_url for finding in findings})
 
 
 def score(findings: list[Finding]) -> Score:
@@ -58,7 +66,7 @@ def score(findings: list[Finding]) -> Score:
             title=group[0].title,
             result=result,
             points=_group_points(group),
-            pages=len(group),
+            pages=_distinct_pages(group),
         )
         for (check_id, result), group in sorted(groups.items())
     ]

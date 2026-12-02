@@ -27,3 +27,13 @@ def test_unticked_box_passes() -> None:
 def test_preticked_box_that_is_not_about_consent_is_left_alone() -> None:
     login = form(box("remember", "Remember me", ticked=True))
     assert results(check.run(site(page("/login", forms=[login])))) == [("pass", None)]
+
+
+def test_preticked_sales_terms_box_is_not_consent() -> None:
+    checkout = form(box("terms", "I accept the terms and conditions of sale", ticked=True))
+    assert results(check.run(site(page("/checkout", forms=[checkout])))) == [("pass", None)]
+
+
+def test_preticked_agree_to_data_sharing_box_fails() -> None:
+    share = form(box("share", "I agree to share my data with partners", ticked=True))
+    assert results(check.run(site(page("/signup", forms=[share])))) == [("fail", "/signup")]

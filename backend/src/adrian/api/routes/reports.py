@@ -4,7 +4,9 @@ The report of one finished scan.
 Big picture: once the worker has marked a scan `done`, the web app's report page asks for
 everything at once: the scan, every finding (problems, things to review, passes), the pages
 with their screenshots, and the score maths. Until then there is no report yet (409), and
-the web app keeps polling `GET /api/scans/{id}` instead.
+the web app keeps polling `GET /api/scans/{id}` instead. Every check that runs leaves at
+least one finding (a pass included), so a check with no finding at all didn't run (it
+crashed, or no page could be read): the report lists those in `checks_not_run`.
 """
 
 import uuid
@@ -16,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from adrian.api.routes.scans import to_scan_out
 from adrian.api.schemas import DeductionOut, FindingOut, PageOut, ReportOut
+from adrian.checks import REGISTRY
 from adrian.checks.base import Finding as CheckFinding
 from adrian.checks.base import Result, Severity
 from adrian.db.models import Finding, Page, Scan, ScanStatus, Site
@@ -67,6 +70,7 @@ def get_report(scan_id: uuid.UUID, session: DbSession) -> ReportOut:
         findings=[_finding_out(finding) for finding in _report_order(findings)],
         pages=[_page_out(page) for page in pages],
         score_deductions=_deductions(findings),
+        checks_not_run=sorted(set(REGISTRY) - {finding.check_id for finding in findings}),
         notice_draft=scan.notice_draft,
         duties_apply_from=DUTIES_APPLY_FROM,
         disclaimer=DISCLAIMER,

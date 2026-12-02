@@ -29,8 +29,12 @@ from adrian.checks.notice_text import notice_not_found, notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 from adrian.scanner.trackers import match_tracker
 
+# Wording that is specifically about tracking. Not bare "track" ("track your order") or
+# "measure" ("security measures").
 TRACKING_WORDS = re.compile(
-    r"cookie|track|pixel|analytic|advertis|measure|remarketing|third[- ]part", re.IGNORECASE
+    r"cookie|tracking|tracker|pixel|analytic|advertis|remarketing|retargeting"
+    r"|third[- ]party (cookie|tool|service|script)",
+    re.IGNORECASE,
 )
 
 

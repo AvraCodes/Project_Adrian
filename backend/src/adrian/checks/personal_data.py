@@ -26,8 +26,15 @@ PERSONAL_INPUT_TYPES = {"email", "tel"}
 # Words that mark a personal-data field. Long words may appear inside others ("firstname",
 # "mobile_no"); the short ones (PAN, GST, DOB) must stand alone, or "company" would match.
 PERSONAL_WORDS = re.compile(
-    r"name|mobile|phone|e-?mail|birth|address|pin\s?code|aadhaa?r|ifsc|account"
+    r"name|mobile|phone|e-?mail|birth|address|pin\s?code|aadhaa?r|ifsc|account|passport"
     r"|(?<![a-z])(dob|pan|gst|gstin)(?![a-z])",
+    re.IGNORECASE,
+)
+
+# "Product name", "company_name", "file name"...: a name, but not a person's.
+NOT_A_PERSONS_NAME = re.compile(
+    r"(product|company|business|brand|store|shop|file|item|organi[sz]ation|org|domain|site"
+    r"|project|team|event|coupon|promo|user)[\s_-]?name",
     re.IGNORECASE,
 )
 
@@ -51,7 +58,10 @@ def is_personal(field: FieldEvidence) -> bool:
         return False
     if input_type in PERSONAL_INPUT_TYPES:
         return True
-    return bool(PERSONAL_WORDS.search(describe(field)))
+    # "username" is a login handle, and "product name" isn't about a person: drop those
+    # phrases before looking for personal-data words.
+    text = NOT_A_PERSONS_NAME.sub(" ", describe(field))
+    return bool(PERSONAL_WORDS.search(text))
 
 
 def is_sensitive_id(field: FieldEvidence) -> bool:

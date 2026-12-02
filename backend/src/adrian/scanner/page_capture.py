@@ -342,7 +342,8 @@ def _extract_page(
               const fieldInfo = (element) => {
                 const labels = element.labels ? Array.from(element.labels) : [];
                 const parentLabel = element.closest('label');
-                const inputType = element.getAttribute('type');
+                // HTML type keywords are case-insensitive: type="CHECKBOX" is a checkbox.
+                const inputType = (element.getAttribute('type') || '').toLowerCase() || null;
                 return {
                   tag: element.tagName.toLowerCase(),
                   input_type: inputType,
@@ -373,11 +374,23 @@ def _extract_page(
                   .trim().toUpperCase();
                 return ['GET', 'POST', 'DIALOG'].includes(raw) ? raw : 'GET';
               };
+              const formContext = (form) => {
+                const parent = form.parentElement;
+                const wholePage = !parent || ['BODY', 'MAIN', 'HTML'].includes(parent.tagName);
+                const scope = wholePage ? form : parent;
+                return {
+                  context_text: clean(scope.innerText).slice(0, 1000),
+                  context_links: find(scope, 'a[href]').map((link) => link.href),
+                };
+              };
               const forms = Array.from(document.querySelectorAll('form')).map((form) => ({
                 action: formAction(form),
                 method: formMethod(form),
                 fields: find(form, 'input, select, textarea').map(fieldInfo),
                 notice_links: find(form, 'a[href]').map((link) => link.href),
+                // A notice may sit next to the form rather than inside it (C03): keep the
+                // text and links of its nearest container, unless that is the whole page.
+                ...formContext(form),
               }));
               const footer_links = Array.from(document.querySelectorAll(
                 'footer a[href], [role="contentinfo"] a[href]'
@@ -437,6 +450,8 @@ def _extract_page(
             method=form["method"],
             fields=[FieldEvidence.model_validate(field) for field in form["fields"]],
             notice_links=form["notice_links"],
+            context_text=form["context_text"],
+            context_links=form["context_links"],
         )
         for form in extracted["forms"]
     ]

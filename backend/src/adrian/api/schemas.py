@@ -124,6 +124,9 @@ class ReportOut(BaseModel):
     findings: list[FindingOut]
     pages: list[PageOut]
     score_deductions: list[DeductionOut]
+    # Checks with no result in this scan (one crashed, or no page could be read). The score
+    # leaves them out, so the report must say so rather than look complete.
+    checks_not_run: list[str]
     notice_draft: str | None
     # When the duties apply (ADR-0020, L9/L10): month only until the exact day is confirmed.
     duties_apply_from: str

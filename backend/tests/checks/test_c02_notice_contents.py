@@ -43,3 +43,12 @@ def test_ai_annotation_is_preferred_when_present() -> None:
 
 def test_no_notice_page_needs_review() -> None:
     assert results(check.run(site(page("/", footer=[])))) == [("needs_review", None)]
+
+
+def test_incomplete_ai_verdict_without_items_still_needs_review() -> None:
+    graded = site(page("/"), page("/privacy", text=COMPLETE)).model_copy(
+        update={"notice_annotation": NoticeAnnotation(complete=False, reasoning="Vague.")}
+    )
+    findings = check.run(graded)
+    assert results(findings) == [("needs_review", "/privacy")]
+    assert findings[0].evidence["reasoning"] == "Vague."

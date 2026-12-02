@@ -33,6 +33,21 @@ def test_broken_notice_link_fails() -> None:
     assert ("fail", "/privacy") in results(findings)
 
 
+def test_notice_link_the_crawler_saw_fail_is_broken() -> None:
+    # The crawler never captures error pages; it records their status instead.
+    broken = site(page("/"))
+    broken.evidence.error_pages[PRIVACY] = 404
+    assert ("fail", "/privacy") in results(check.run(broken))
+
+
+def test_privacy_contact_without_a_notice_page_is_only_a_low_tip() -> None:
+    contact = page("/contact", footer=[], text="Privacy questions: privacy@shop.example.in")
+    findings = check.run(site(page("/", footer=[]), contact))
+
+    assert results(findings) == [("needs_review", None)]
+    assert findings[0].severity.value == "low"
+
+
 def test_pages_that_failed_to_capture_are_skipped() -> None:
     frozen = page("/frozen", footer=[], capture_error="page froze")
     assert results(check.run(site(page("/"), frozen))) == [("pass", None)]

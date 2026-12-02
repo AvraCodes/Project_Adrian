@@ -26,7 +26,8 @@
   fallback interpretive); fingerprints (ADR-0013) and score (ADR-0006) written with the scan
   in one transaction; `GET /api/scans/{id}/report` (409 until done) and `GET /api/checks`;
   Bruno + types. bad-shop yields exactly its planted findings, good-shop none (real Chromium
-  run). RULESET_VERSION 2026.12.3.
+  run). RULESET_VERSION 2026.12.4 after the CodeRabbit review (one manual
+  `@coderabbitai review` per PR into main: the repo has under 10 stars, so no auto-review).
 - Q9 hardening (ADR-0019): `canonical_origin` connects only to the addresses the guard
   checked (no DNS rebinding) and stops at a true 5 s wall-clock deadline (slow-drip safe);
   job leases fenced by attempt number, so a stale worker can't renew, complete or fail a job.

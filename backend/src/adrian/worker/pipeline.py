@@ -119,7 +119,8 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
 
     # Stages 2-4 (ADR-0011): enrich (AI notes arrive in M4), run every check, score.
     checks_started = time.monotonic()
-    findings, scan_score = _check_and_score(scan_id, captured.evidence)
+    evidence = captured.evidence.model_copy(update={"error_pages": dict(plan.error_pages)})
+    findings, scan_score = _check_and_score(scan_id, evidence)
     checks_seconds = round(time.monotonic() - checks_started, 3)
 
     # Last lease check right before we declare the scan done, so a worker that lost its job
@@ -193,6 +194,9 @@ def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> Non
             pages_found=0,
             pages_scanned=0,
             error=None,
+            # The score and timings belong to one attempt too; never show a stale score.
+            score=None,
+            stage_timings={},
         )
     )
     # A job pointing at a scan that no longer exists is a bug worth failing loudly on.

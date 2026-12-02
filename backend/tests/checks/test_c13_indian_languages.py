@@ -16,3 +16,8 @@ def test_english_only_needs_review_at_low_severity() -> None:
     findings = check.run(site(page("/privacy", text="Privacy notice in English.")))
     assert results(findings) == [("needs_review", "/privacy")]
     assert findings[0].severity.value == "low"
+
+
+def test_a_stray_arabic_comma_is_not_a_language() -> None:
+    findings = check.run(site(page("/privacy", text="Privacy notice\u060c in English.")))
+    assert results(findings) == [("needs_review", "/privacy")]

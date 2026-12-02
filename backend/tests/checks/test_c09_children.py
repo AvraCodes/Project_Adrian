@@ -22,3 +22,10 @@ def test_parent_step_passes() -> None:
 def test_message_field_is_not_mistaken_for_age() -> None:
     contact = form(field("message", label="Message"), field("email", "email"))
     assert results(check.run(site(page("/contact", forms=[contact])))) == [("pass", None)]
+
+
+def test_parent_company_is_not_a_parental_step() -> None:
+    kids = form(field("dob", "date", label="Date of birth"))
+    text = "Kids Club. Our parent company is Example Ltd."
+    findings = check.run(site(page("/kids-club", forms=[kids], text=text)))
+    assert results(findings) == [("needs_review", "/kids-club")]

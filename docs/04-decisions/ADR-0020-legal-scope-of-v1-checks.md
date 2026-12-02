@@ -12,10 +12,12 @@ something a breach when the law doesn't say so is worse than one that says "chec
 
 ## Decision
 Follow the narrowest reading the text supports, and mark judgement calls "needs review":
-- **C01** fails only when no privacy notice is published anywhere (or its link is broken).
-  A page without a notice link is a low-severity tip, not a legal gap.
+- **C01** fails only when no page publishes privacy information at all (no notice link, no
+  privacy contact, no wording about people's rights), or the notice link is broken. A page
+  without a notice link, or privacy information without a notice page, is a low-severity
+  tip, not a legal gap.
 - **C03** fails (critical) only for forms that ask for consent (a consent or marketing
-  checkbox, a newsletter or subscription). Other personal-data forms without a notice are
+  checkbox, a newsletter or subscription) with no notice in or next to them. Other personal-data forms without a notice are
   "needs review" (high), because Act s.7(a) may cover them.
 - **C04** and **C11** stay certain fails, limited to consent boxes and personal-data forms.
 - **C05** stays "needs review" for all trackers. A children's-ads check (s.9(3)) is added
@@ -35,5 +37,5 @@ Follow the narrowest reading the text supports, and mark judgement calls "needs 
 
 ## Consequences
 Severity and titles changed in code and in DPDP_CHECKS.md together (RULESET_VERSION
-2026.12.3). A privacy lawyer reviews L1–L11 before public launch; any change goes through a
+2026.12.3, refined in 2026.12.4 after review). A privacy lawyer reviews L1–L11 before public launch; any change goes through a
 new ruleset version. The Rules quotes stay `VERIFY-SOURCE` until the official PDFs are compared.

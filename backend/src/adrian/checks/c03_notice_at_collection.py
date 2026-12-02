@@ -10,14 +10,15 @@ inside the form. The law ties the notice to a request for consent (ADR-0020, L1)
   "legitimate use" exception, so it is reported for a human to confirm: needs review, high.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C03 (and "C03 'next to the form'").
 
-Limitation: we see the links inside a form, not the text around it, so a form explained
-only in nearby prose (without a link) is reported. The fix (add a link) is cheap and right
-either way.
+A notice counts as present when there is a notice link inside the form or in its nearest
+container, or that container's text mentions the privacy notice or personal data
+(DPDP_CHECKS.md, "C03 'next to the form'").
 
 Input:  EnrichedSiteEvidence (forms, their fields and the links inside them)
 Output: one Finding per personal-data form without a notice link, or one site-wide pass
 """
 
+import re
 from typing import ClassVar
 
 from adrian.checks.base import (
@@ -33,7 +34,18 @@ from adrian.checks.base import (
 from adrian.checks.consent_request import asks_for_consent
 from adrian.checks.links import is_notice_link, path_of
 from adrian.checks.personal_data import field_key, personal_fields
-from adrian.scanner.evidence import EnrichedSiteEvidence
+from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence
+
+# Wording next to a form that explains or points to the notice.
+NOTICE_WORDING = re.compile(r"privacy (notice|policy)|personal data|data protection", re.I)
+
+
+def has_notice_nearby(form: FormEvidence) -> bool:
+    """A notice link in or next to the form, or explanatory wording around it."""
+    links = form.notice_links + form.context_links
+    return any(is_notice_link(href) for href in links) or bool(
+        NOTICE_WORDING.search(form.context_text)
+    )
 
 
 @register
@@ -55,7 +67,7 @@ class NoticeAtCollection:
                 if not fields:
                     continue
                 forms_checked += 1
-                if any(is_notice_link(href) for href in form.notice_links):
+                if has_notice_nearby(form):
                     continue
                 names = sorted(field_key(field) for field in fields)
                 findings.append(self._finding(page.url, form.action, names, asks_for_consent(form)))

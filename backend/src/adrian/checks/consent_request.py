@@ -14,12 +14,16 @@ import re
 from adrian.checks.personal_data import describe
 from adrian.scanner.evidence import FieldEvidence, FormEvidence
 
-# Wording that makes a checkbox a consent choice.
+# Wording that makes a checkbox a consent choice: about marketing, sharing or using data.
 CONSENT_WORDS = re.compile(
-    r"consent|agree|accept|marketing|newsletter|offer|update|promot|subscri|communicat"
-    r"|whatsapp|sms|notif|partner|shar(e|ing)|terms|personali[sz]|advert",
+    r"consent|marketing|newsletter|offer|update|promot|subscri|communicat|whatsapp|sms"
+    r"|notif|partner|shar(e|ing)|personali[sz]|advert|privacy|personal data",
     re.IGNORECASE,
 )
+# "I agree" / "I accept" is consent only when it isn't just about the terms of a sale
+# ("I accept the terms and conditions" is a contract, not consent to use data).
+AGREEMENT_WORDS = re.compile(r"agree|accept", re.IGNORECASE)
+SALES_TERMS = re.compile(r"terms|conditions|t\s?&\s?c|sale|purchase|order|refund", re.I)
 
 # A form whose purpose is a marketing sign-up, judged from its address or field names.
 MARKETING_SIGNUP = re.compile(r"newsletter|subscri|opt-?in|marketing|mailing-?list", re.I)
@@ -27,7 +31,12 @@ MARKETING_SIGNUP = re.compile(r"newsletter|subscri|opt-?in|marketing|mailing-?li
 
 def is_consent_box(field: FieldEvidence) -> bool:
     """True for a checkbox whose wording is about consent, marketing or sharing data."""
-    return field.input_type == "checkbox" and bool(CONSENT_WORDS.search(describe(field)))
+    if field.input_type != "checkbox":
+        return False
+    text = describe(field)
+    if CONSENT_WORDS.search(text):
+        return True
+    return bool(AGREEMENT_WORDS.search(text)) and not SALES_TERMS.search(text)
 
 
 def asks_for_consent(form: FormEvidence) -> bool:

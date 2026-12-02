@@ -292,6 +292,8 @@ export interface components {
             pages: components["schemas"]["PageOut"][];
             /** Score Deductions */
             score_deductions: components["schemas"]["DeductionOut"][];
+            /** Checks Not Run */
+            checks_not_run: string[];
             /** Notice Draft */
             notice_draft: string | null;
             /** Duties Apply From */

@@ -28,10 +28,11 @@ from adrian.checks.base import (
 from adrian.checks.notice_text import notice_not_found, notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
-# Unicode blocks of the Indian scripts used by Eighth Schedule languages: Devanagari,
-# Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Ol Chiki, and
-# Arabic (Urdu, Kashmiri, Sindhi).
-INDIAN_SCRIPT = re.compile(r"[ऀ-ൿ᱐-᱿؀-ۿ]")
+# Letters of the Indian scripts used by Eighth Schedule languages: Devanagari, Bengali,
+# Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam (U+0900-U+0D7F, minus the
+# Devanagari dandas and digits), Ol Chiki, and Arabic letters (Urdu, Kashmiri, Sindhi). We
+# need a run of three, i.e. a word: a stray Arabic comma or a danda is not a language.
+INDIAN_SCRIPT = re.compile("[\u0900-\u0963\u0971-\u0d7f\u1c50-\u1c7f\u0621-\u064a]{3,}")
 
 
 @register

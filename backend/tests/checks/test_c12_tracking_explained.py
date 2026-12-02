@@ -27,3 +27,9 @@ def test_notice_describing_tracking_passes_without_naming_companies() -> None:
 
 def test_no_trackers_passes() -> None:
     assert results(check.run(site(page("/"), page("/privacy")))) == [("pass", None)]
+
+
+def test_security_measures_wording_is_not_a_tracking_explanation() -> None:
+    text = "We use appropriate security measures to protect your information."
+    findings = check.run(site(page("/", requests=[PIXEL]), page("/privacy", text=text)))
+    assert results(findings) == [("needs_review", "/privacy")]

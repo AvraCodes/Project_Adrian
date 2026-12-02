@@ -236,3 +236,19 @@ def test_scan_with_no_readable_page_gets_no_findings_and_no_score(
     session.expire_all()
     assert _count(session, Finding, scan) == 0
     assert session.get_one(Scan, scan.id).score is None
+
+
+def test_a_retry_forgets_the_previous_attempts_score_and_timings(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    scan = make_scan(status=ScanStatus.RUNNING)
+    scan.score = 42
+    scan.stage_timings = {"capture": 9.9}
+    session.commit()
+
+    pipeline._start_fresh(session, scan.id, LocalMediaStore(get_settings().media_dir))
+
+    session.expire_all()
+    fresh = session.get_one(Scan, scan.id)
+    assert fresh.score is None
+    assert fresh.stage_timings == {}
