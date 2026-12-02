@@ -1,0 +1,119 @@
+"""
+Evidence models shared across the scanner, AI and check pillars.
+
+Big picture: page capture stores these plain facts about a public website. The AI pillar may
+add optional annotations to `EnrichedSiteEvidence`, while checks read the same data without
+importing AI code. Form field values and cookie values are never part of these models.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class EvidenceModel(BaseModel):
+    """Evidence rejects unexpected fields so captured data does not grow silently."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class FieldEvidence(EvidenceModel):
+    """Public details about one form control; the contents a visitor types are excluded."""
+
+    tag: str
+    input_type: str | None = None
+    name: str | None = None
+    element_id: str | None = None
+    label: str | None = None
+    placeholder: str | None = None
+    required: bool = False
+    default_checked: bool | None = None
+    options: list[str] = Field(default_factory=list)
+
+
+class FormEvidence(EvidenceModel):
+    """A form's public action, method and field descriptions, with no submitted values."""
+
+    action: str
+    method: str
+    fields: list[FieldEvidence] = Field(default_factory=list)
+    notice_links: list[str] = Field(default_factory=list)
+
+
+class RequestRecord(EvidenceModel):
+    """A browser request observed before any interaction, including requests that fail."""
+
+    url: str
+    method: str
+    resource_type: str
+    status_code: int | None = None
+    failure: str | None = None
+
+
+class CookieRecord(EvidenceModel):
+    """Cookie metadata only; cookie values are intentionally never stored."""
+
+    name: str
+    domain: str
+    path: str = "/"
+    expires: float | None = None
+    http_only: bool = False
+    secure: bool = False
+    same_site: str | None = None
+
+
+class BannerEvidence(EvidenceModel):
+    """Visible consent prompt and the button labels found inside its container."""
+
+    detected: bool = False
+    text: str = ""
+    accept_buttons: list[str] = Field(default_factory=list)
+    reject_buttons: list[str] = Field(default_factory=list)
+
+
+class PageEvidence(EvidenceModel):
+    """One captured page and its pre-interaction browser evidence."""
+
+    url: str
+    http_status: int | None = None
+    title: str | None = None
+    consent_state: Literal["none"] = "none"
+    visible_text: str = ""
+    forms: list[FormEvidence] = Field(default_factory=list)
+    requests: list[RequestRecord] = Field(default_factory=list)
+    cookies: list[CookieRecord] = Field(default_factory=list)
+    footer_links: list[str] = Field(default_factory=list)
+    banner: BannerEvidence = Field(default_factory=BannerEvidence)
+
+
+class SiteEvidence(EvidenceModel):
+    """Raw evidence from all pages the crawler managed to capture for one site."""
+
+    origin: str
+    pages: list[PageEvidence] = Field(default_factory=list)
+    pages_found: int = 0
+    partial: bool = False
+
+
+class FieldAnnotation(EvidenceModel):
+    """Optional AI judgement about a field; no check needs an AI client to read it."""
+
+    field_name: str
+    is_personal_data: bool | None = None
+    reasoning: str | None = None
+
+
+class NoticeAnnotation(EvidenceModel):
+    """Optional AI judgement about notice contents, kept separate from captured text."""
+
+    complete: bool | None = None
+    missing_items: list[str] = Field(default_factory=list)
+    reasoning: str | None = None
+
+
+class EnrichedSiteEvidence(EvidenceModel):
+    """Raw site evidence plus optional AI notes; every annotation may be absent in v1."""
+
+    evidence: SiteEvidence
+    field_annotations: list[FieldAnnotation] | None = None
+    notice_annotation: NoticeAnnotation | None = None
