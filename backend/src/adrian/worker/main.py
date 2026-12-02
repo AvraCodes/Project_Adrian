@@ -60,21 +60,33 @@ def process_job(session_factory: sessionmaker[Session], job: Job) -> None:
     logger.info("Job %s: starting scan %s (attempt %d)", job.id, scan_id, job.attempts)
 
     # Lease renewals get their own session so they commit independently of the pipeline.
+    # Each renewal also proves we still own the job (lease fencing): if the lease was lost,
+    # it raises LeaseLostError and the scan stops.
     def renew_lease() -> None:
         with session_factory() as lease_session:
-            queue.renew_lease(lease_session, job.id)
+            queue.renew_lease(lease_session, job.id, job.attempts)
 
     try:
         with session_factory() as session:
             pipeline.run_scan(session, scan_id, renew_lease)
         with session_factory() as session:
-            queue.complete(session, job.id)
+            queue.complete(session, job.id, job.attempts)
         logger.info("Job %s: scan %s done", job.id, scan_id)
+    except queue.LeaseLostError:
+        # We were too slow and the job was handed to another worker, which now owns the scan.
+        # Leave both alone: no retry bookkeeping, no "failed" message for the user.
+        logger.warning("Job %s: lease lost, leaving scan %s to its new worker", job.id, scan_id)
     except Exception as error:
         # The full traceback goes to the log; the job keeps a short version for inspection.
         logger.exception("Job %s: scan %s raised an error", job.id, scan_id)
         with session_factory() as session:
-            will_retry = queue.fail(session, job.id, repr(error)[:MAX_ERROR_CHARS])
+            try:
+                will_retry = queue.fail(
+                    session, job.id, job.attempts, repr(error)[:MAX_ERROR_CHARS]
+                )
+            except queue.LeaseLostError:
+                logger.warning("Job %s: lease lost while failing; another worker owns it", job.id)
+                return
         if will_retry:
             logger.info("Job %s: scan %s will be retried", job.id, scan_id)
         else:

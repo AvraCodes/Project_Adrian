@@ -11,6 +11,12 @@ How "two workers never take the same job" works: `claim_next` locks the row it p
 `FOR UPDATE SKIP LOCKED`, so a second worker looking at the same moment skips that row and
 takes the next one instead.
 
+Lease fencing (Q9): a worker that froze past its lease may wake up after the reaper has handed
+its job to someone else. So `renew_lease`, `complete` and `fail` take the attempt number the
+worker claimed (`job.attempts`, which every claim increases by one) and only act while the
+job is still running under that same attempt. Otherwise they raise `LeaseLostError`, and the
+late worker stops without touching the job.
+
 All time comparisons use the database clock (`now()`), never Python's, so several worker
 machines with slightly different clocks still agree on what is "due" or "expired".
 
@@ -21,7 +27,7 @@ pending work.
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.orm import Session
 
 from adrian.db.models import Job, JobKind, JobStatus
@@ -34,6 +40,10 @@ RETRY_BACKOFF_SECONDS = {1: 30, 2: 120}
 
 # Recorded on jobs taken back from a worker that stopped renewing its lease.
 LEASE_EXPIRED_ERROR = "worker stopped responding"
+
+
+class LeaseLostError(RuntimeError):
+    """This worker no longer owns the job: its lease expired and the job moved on."""
 
 
 def _seconds(seconds: int) -> timedelta:
@@ -86,28 +96,41 @@ def claim_next(session: Session, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> 
     return job
 
 
-def renew_lease(session: Session, job_id: int, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> None:
+def _still_ours(job_id: int, attempt: int) -> ColumnElement[bool]:
+    """Condition: the job is running under the lease this worker claimed (attempt number)."""
+    return (Job.id == job_id) & (Job.status == JobStatus.RUNNING) & (Job.attempts == attempt)
+
+
+def _update_own_job(session: Session, job_id: int, attempt: int, **values: Any) -> None:
+    """Update the job only if this worker still holds its lease; else LeaseLostError."""
+    result = session.execute(update(Job).where(_still_ours(job_id, attempt)).values(**values))
+    if result.rowcount != 1:
+        session.rollback()
+        raise LeaseLostError(f"job {job_id} attempt {attempt} is no longer ours")
+    session.commit()
+
+
+def renew_lease(
+    session: Session, job_id: int, attempt: int, lease_seconds: int = DEFAULT_LEASE_SECONDS
+) -> None:
     """Push the lease end further out: "I'm still working on this job"."""
-    session.execute(
-        update(Job)
-        .where(Job.id == job_id, Job.status == JobStatus.RUNNING)
-        .values(lease_expires_at=func.now() + _seconds(lease_seconds))
-    )
-    session.commit()
+    _update_own_job(session, job_id, attempt, lease_expires_at=func.now() + _seconds(lease_seconds))
 
 
-def complete(session: Session, job_id: int) -> None:
+def complete(session: Session, job_id: int, attempt: int) -> None:
     """Mark a job finished successfully and release its lease."""
-    session.execute(
-        update(Job).where(Job.id == job_id).values(status=JobStatus.DONE, lease_expires_at=None)
-    )
-    session.commit()
+    _update_own_job(session, job_id, attempt, status=JobStatus.DONE, lease_expires_at=None)
 
 
-def fail(session: Session, job_id: int, error: str) -> bool:
+def fail(session: Session, job_id: int, attempt: int, error: str) -> bool:
     """Record a failed attempt. Returns True if the job will be retried, False if it gave up."""
     # Lock the row while we decide, so a reaper running at the same moment can't interfere.
-    job = session.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one()
+    job = session.execute(
+        select(Job).where(_still_ours(job_id, attempt)).with_for_update()
+    ).scalar_one_or_none()
+    if job is None:
+        session.rollback()
+        raise LeaseLostError(f"job {job_id} attempt {attempt} is no longer ours")
 
     # Attempts left: put it back in the queue, due after a growing pause.
     will_retry = job.attempts < job.max_attempts
