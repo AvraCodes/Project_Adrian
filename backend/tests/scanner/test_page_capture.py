@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from adrian.scanner import egress_proxy, net_guard
+from adrian.scanner.crawler import crawl_site
 from adrian.scanner.page_capture import capture_pages
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -56,10 +57,18 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
         serve_fixture_site(fixture_folder) as origin,
         egress_proxy.EgressProxy(allow_private=True) as proxy,
     ):
+        plan = crawl_site(
+            origin,
+            proxy_url=proxy.url,
+            user_agent=USER_AGENT,
+            max_pages=6,
+            page_timeout_s=5,
+            polite_delay_s=0,
+        )
         result = capture_pages(
             origin,
-            (f"{origin}/index.html", f"{origin}/signup.html"),
-            pages_found=2,
+            plan.urls,
+            pages_found=plan.pages_found,
             proxy_url=proxy.url,
             user_agent=USER_AGENT,
             allow_private=True,
@@ -75,6 +84,10 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
         request for request in page.requests if "10.0.0.1/x.png" in request.url
     ]
     assert result.partial is False
+    assert len(result.evidence.pages) == 6
+    assert plan.pages_found == 6
+    assert not any(url.endswith("/blocked.html") for url in plan.urls)
+    assert all(url.startswith(origin) for url in plan.urls)
     assert page.consent_state == "none"
     assert page.http_status == 200
     assert page.banner.detected is True
@@ -89,10 +102,10 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
     assert ("10.0.0.1", 80) in attempts
     assert page.footer_links
     assert "value" not in str(page.model_dump())
-    signup = result.evidence.pages[1]
+    signup = next(page for page in result.evidence.pages if page.url.endswith("/signup.html"))
     assert signup.forms[0].action.startswith("http://")
     assert any(field.default_checked for field in signup.forms[0].fields)
-    assert len(screenshots) == 2 and all(
+    assert len(screenshots) == 6 and all(
         screenshot.startswith(b"\x89PNG") for screenshot in screenshots
     )
 
