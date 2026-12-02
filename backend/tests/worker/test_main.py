@@ -73,3 +73,34 @@ def test_crashing_scan_is_retried_then_failed_with_friendly_error(
     assert "browser crashed" in (failed_job.last_error or "")
     assert failed_scan.status == ScanStatus.FAILED
     assert failed_scan.error == pipeline.SCAN_FAILED_MESSAGE
+
+
+def test_worker_that_loses_its_lease_mid_scan_leaves_the_job_alone(
+    session: Session,
+    session_factory: sessionmaker[Session],
+    make_scan: Callable[..., Scan],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Half-way through the scan, our lease is taken over: the reaper requeued the job and
+    # another worker claimed it (attempts went up). Our next lease renewal must stop us.
+    def scan_that_loses_its_lease(
+        _session: Session, _scan_id: object, renew_lease: Callable[[], None]
+    ) -> None:
+        with session_factory() as other_worker:
+            other_worker.execute(update(Job).values(attempts=Job.attempts + 1))
+            other_worker.commit()
+        renew_lease()
+
+    monkeypatch.setattr(pipeline, "run_scan", scan_that_loses_its_lease)
+    scan = make_scan()
+    job = queue.enqueue(session, JobKind.SCAN, {"scan_id": str(scan.id)})
+
+    assert main.run_once(session_factory) is True
+
+    session.expire_all()
+    taken_over = session.get_one(Job, job.id)
+    # Still running for the new worker: not failed, not retried, no error written by us.
+    assert taken_over.status == JobStatus.RUNNING
+    assert taken_over.attempts == 2
+    assert taken_over.last_error is None
+    assert session.get_one(Scan, scan.id).status != ScanStatus.FAILED

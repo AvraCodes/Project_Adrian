@@ -93,6 +93,9 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
         session.commit()
     capture_seconds = round(time.monotonic() - started, 3)
 
+    # Last lease check right before we declare the scan done, so a worker that lost its job
+    # while capturing can't overwrite the new owner's result (lease fencing, Q9).
+    renew_lease()
     session.execute(
         update(Scan)
         .where(Scan.id == scan_id)
