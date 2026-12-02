@@ -45,7 +45,8 @@ class Settings(BaseSettings):
     scan_page_timeout_seconds: int = 20
     scan_hard_timeout_seconds: int = 360
     scan_reuse_minutes: int = 15
-    scan_rate_limit_per_ip_per_hour: int = 10
+    # Scan requests per visitor IP per minute: generous while we test, tighten before launch.
+    scan_rate_limit_per_ip_per_minute: int = 10
     scan_user_agent: str = "AdrianBot/0.1 (+https://adrian.example/bot)"
     scan_region: str = "local"
 

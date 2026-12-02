@@ -3,7 +3,8 @@ Per-visitor limit on starting scans.
 
 Big picture: anyone can start a scan without logging in (ADR-0008), so one person could make
 our servers hammer a site, or burn our capacity. We allow each client IP a fixed number of
-`POST /api/scans` calls per rolling hour. The counts live only in this process's memory
+`POST /api/scans` calls per rolling minute (10 by default: generous while we test, to be
+tightened before public launch). The counts live only in this process's memory
 (ADR-0015): no IP address is ever written to the database, which matters for a company that
 sells privacy compliance. A restart resets the counts; that's acceptable for v1.
 
@@ -19,11 +20,11 @@ import time
 from collections import deque
 from collections.abc import Callable
 
-WINDOW_SECONDS = 3600.0
+WINDOW_SECONDS = 60.0
 
 
 class RateLimiter:
-    """Sliding one-hour window of request times per IP; thread-safe and memory-bounded."""
+    """Sliding one-minute window of request times per IP; thread-safe and memory-bounded."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
@@ -31,11 +32,11 @@ class RateLimiter:
         self._hits: dict[str, deque[float]] = {}
 
     def allow(self, ip: str, limit: int) -> bool:
-        """Record one request from `ip`; False if it already made `limit` in the last hour."""
+        """Record one request from `ip`; False if it already made `limit` in the last minute."""
         now = self._clock()
         with self._lock:
             hits = self._hits.setdefault(ip, deque())
-            # Forget requests older than an hour, so memory stays small.
+            # Forget requests older than the window, so memory stays small.
             while hits and hits[0] <= now - WINDOW_SECONDS:
                 hits.popleft()
             if len(hits) >= limit:
@@ -45,7 +46,7 @@ class RateLimiter:
             return True
 
     def _forget_idle_ips(self, now: float) -> None:
-        """Drop IPs whose last request is over an hour old (keeps the dict from growing)."""
+        """Drop IPs whose last request is older than the window (keeps the dict from growing)."""
         cutoff = now - WINDOW_SECONDS
         idle = [ip for ip, hits in self._hits.items() if not hits or hits[-1] <= cutoff]
         for ip in idle:

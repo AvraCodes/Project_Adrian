@@ -25,6 +25,9 @@
   egress proxy; robots-aware same-origin crawler; Playwright capture with fresh contexts,
   request/cookie metadata, forms, banners and screenshots; worker persistence, progress,
   lease renewal and hard deadline. 202 backend tests; local Chromium browser tests ran.
+- Scan rate limit loosened for testing (Avra, 2026-12-02): 10 scan requests per IP per
+  **minute** (was per hour, which blocked repeat Bruno runs). Setting renamed to
+  `SCAN_RATE_LIMIT_PER_IP_PER_MINUTE`; ADR-0015 amended. Choose the production value before launch (M8).
 - M1 1.5–1.7: `POST /api/scans` (rate limit → validate + canonical origin capped at 3
   redirects / 5 s → reuse recent or active scan → queue scan + job in one transaction),
   `GET /api/scans/{id}`, `GET /api/sites/{id}`, `GET /api/sites/{id}/scans`; in-memory per-IP

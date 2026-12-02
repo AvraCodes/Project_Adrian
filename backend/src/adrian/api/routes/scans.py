@@ -148,7 +148,7 @@ def create_scan(session: Session, site: Site) -> Scan | None:
     responses={
         200: {"model": ScanOut, "description": "An existing scan was returned (reused=true)."},
         400: {"description": "The address isn't a website Adrian can scan."},
-        429: {"description": "Too many scans from this network in the last hour."},
+        429: {"description": "Too many scans from this network in the last minute."},
     },
 )
 def create_or_reuse_scan(
@@ -157,10 +157,10 @@ def create_or_reuse_scan(
     """Start a scan of a website, or hand back a recent/running scan of the same site."""
     # 1. Rate limit before doing any work, including the outbound redirect check.
     client_ip = request.client.host if request.client else "unknown"
-    if not scan_rate_limiter.allow(client_ip, get_settings().scan_rate_limit_per_ip_per_hour):
+    if not scan_rate_limiter.allow(client_ip, get_settings().scan_rate_limit_per_ip_per_minute):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            "Too many scans from your network. Please try again in an hour.",
+            "Too many scans from your network. Please wait a minute and try again.",
         )
 
     # 2–3. Which site is this, really?
