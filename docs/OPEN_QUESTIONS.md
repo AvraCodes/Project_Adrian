@@ -93,3 +93,12 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 **Recommendation:** A, because the first two issues affect public URL handling and the third can cause overlapping M2 writes.
 **If no answer:** Keep the current plan unchanged and do not represent canonical-origin network access as fully rebinding-safe; raise again before exposing public scan traffic.
 **Answer (2026-12-02):** A, yes to all three. Built in PR #9 (ADR-0019): pinned, deadline-bound origin check and lease fencing by attempt number.
+
+## Q10 — Run the scanner's browser tests in CI *(PR #8 review, answered)*
+
+**Context:** CI never installed Chromium, so every M2 browser test (planted Meta Pixel, pre-ticked box, HTTP form action, service-worker and private-IP blocking) was skipped there and only ran locally.
+**Options:**
+- A) Add `playwright install --with-deps chromium` to the CI `backend` job (free on a public repo, ~1 min per run), and fail if the browser is missing.
+- B) Keep CI unchanged; rely on local runs and reviews.
+**Recommendation:** A, so the scanner's security and acceptance tests guard every merge.
+**Answer (2026-12-02):** A. Added on `feat/m2-scanner` (PR #8), with `ADRIAN_REQUIRE_BROWSER=1` turning a missing browser into a failure.
