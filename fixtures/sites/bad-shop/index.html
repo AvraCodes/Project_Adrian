@@ -1,0 +1,6 @@
+<!-- bad-shop: static fixture page for the M2 scanner integration tests. -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bad Shop</title></head>
+<body><main><h1>Bad Shop</h1><p>Everyday essentials for your home.</p><a href="product.html">View the cotton tote</a><form action="/newsletter" method="post"><label>Email <input type="email" name="email" autocomplete="email"></label><!-- PLANTED: C03 the newsletter form has no notice next to it --><button>Subscribe</button></form><a href="blocked.html">Archived page</a></main><!-- PLANTED: C05 the Meta Pixel request is sent before any consent action --><script src="https://connect.facebook.net/en_US/fbevents.js"></script><script>window.fbq&&window.fbq('init','123456789');</script><div id="consent-banner" role="dialog" aria-label="Cookie choices"><p>We use cookies to improve this site.</p><button type="button">Accept all</button><!-- PLANTED: C06 the first-layer banner has no reject option --></div><footer><nav><a href="contact.html">Contact</a> <a href="privacy.html">Privacy notice</a> <a href="kids-club.html">Kids Club</a></nav></footer></body>
+</html>

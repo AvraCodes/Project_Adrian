@@ -1,0 +1,6 @@
+<!-- bad-shop: static fixture page for the M2 scanner integration tests. -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bad Shop</title></head>
+<body><main><h1>Kids Club</h1><p>Join our club for young shoppers.</p><!-- PLANTED: C09 the child-focused form asks age without a verifiable parent-consent step --><form action="https://shop.example.test/kids" method="post"><label>Child's age <input type="number" name="age" min="5" max="17"></label><label>Email <input type="email" name="email"></label><button>Join</button></form></main><!-- PLANTED: C01 this page has no link to the privacy notice --></body>
+</html>
