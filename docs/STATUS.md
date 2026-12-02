@@ -21,6 +21,9 @@
 
 ## Done
 - M1 zoom-out review: [review-m1-2026-12-02.md](05-reviews/review-m1-2026-12-02.md); proposed pre-pilot SSRF, timeout and queue-lease hardening is awaiting Avra's decision (Q9).
+- Scan rate limit loosened for testing (Avra, 2026-12-02): 10 scan requests per IP per
+  **minute** (was per hour, which blocked repeat Bruno runs). Setting renamed to
+  `SCAN_RATE_LIMIT_PER_IP_PER_MINUTE`; ADR-0015 amended. Choose the production value before launch (M8).
 - M1 1.5–1.7: `POST /api/scans` (rate limit → validate + canonical origin capped at 3
   redirects / 5 s → reuse recent or active scan → queue scan + job in one transaction),
   `GET /api/scans/{id}`, `GET /api/sites/{id}`, `GET /api/sites/{id}/scans`; in-memory per-IP
