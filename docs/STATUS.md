@@ -21,6 +21,8 @@
 
 ## Done
 - M1 zoom-out review: [review-m1-2026-12-02.md](05-reviews/review-m1-2026-12-02.md); proposed pre-pilot SSRF, timeout and queue-lease hardening was approved by Avra (Q9 → A) and is built in PR #9.
+- CodeRabbit findings on #3 evaluated: two label fixes landed (whole-name match for
+  generated files, one labelling run per PR at a time); one was already handled; one declined (see below).
 - Scan rate limit loosened for testing (Avra, 2026-12-02): 10 scan requests per IP per
   **minute** (was per hour, which blocked repeat Bruno runs). Setting renamed to
   `SCAN_RATE_LIMIT_PER_IP_PER_MINUTE`; ADR-0015 amended. Choose the production value before launch (M8).
@@ -69,8 +71,11 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
-- `scanner/urls.py` checks DNS before httpx resolves again, so canonical-origin HEAD/GET retains a DNS-rebinding window; its 5 s total budget is also not a hard wall-clock cap. See the M1 review and Q9.
-- Queue renew/complete operations have no lease-owner token; an expired worker may still update a job after it is reclaimed. See the M1 review and Q9.
+- `scanner/urls.py` checks DNS before httpx resolves again, so canonical-origin HEAD/GET retains a DNS-rebinding window; its 5 s total budget is also not a hard wall-clock cap. Fixed in PR #9 (ADR-0019).
+- Queue renew/complete operations have no lease-owner token; an expired worker may still update a job after it is reclaimed. Fixed in PR #9 (ADR-0019).
+- CI doesn't re-run when the `skip-status` label is added or removed (CodeRabbit on #3). Adding
+  `labeled`/`unlabeled` triggers would re-run every job on each bot label, so instead re-run
+  the conventions job by hand after changing that label.
 - Rate limiter uses `request.client.host`; behind a reverse proxy (deploy, M8) it needs the
   real client IP from a trusted header.
 - The API answers 409 "try again" in the near-impossible case where it loses a race and the
