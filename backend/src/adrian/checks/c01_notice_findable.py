@@ -1,14 +1,16 @@
 """
-C01: the privacy notice is easy to find.
+C01: a privacy notice is published.
 
-Big picture: a visitor should be able to reach the privacy notice from every page, usually
-through a footer link. We look at the links recorded on each page we managed to read. A
-page with no link to the notice fails; if no page links to a notice at all, that's one
-site-wide failure; and a notice link that leads to an error page fails too.
+Big picture: the law asks for privacy information to be published on the website; it does
+not require a link on every page (ADR-0020, L2). So:
+- no page links to a privacy notice at all: fail (high), once for the site;
+- the notice link leads to an error page: fail (high);
+- some pages have no link to it: a low-severity tip (needs review), because a footer link on
+  every page is good practice and makes the notice easy to find.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C01.
 
 Input:  EnrichedSiteEvidence (pages, their footer and form links, their HTTP status)
-Output: one Finding per page without a notice link, or one site-wide pass
+Output: site-wide fail, a broken-link fail, per-page tips, or one site-wide pass
 """
 
 from typing import ClassVar
@@ -30,8 +32,8 @@ from adrian.scanner.evidence import EnrichedSiteEvidence
 class NoticeFindable:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C01",
-        title="Privacy notice is easy to find",
-        what_we_check="Every page links to a privacy notice that actually opens.",
+        title="Privacy notice is published",
+        what_we_check="The site publishes a privacy notice that opens, linked from its pages.",
         certainty="deterministic",
         severity=Severity.HIGH,
     )
@@ -64,8 +66,11 @@ class NoticeFindable:
                 findings.append(
                     finding_for(
                         self.meta,
-                        Result.FAIL,
-                        summary="This page has no link to your privacy notice.",
+                        Result.NEEDS_REVIEW,
+                        severity=Severity.LOW,
+                        summary="Good practice: this page has no link to your privacy notice. "
+                        "The law doesn't require one on every page, but visitors look for it "
+                        "in the footer.",
                         fix="Add a 'Privacy notice' link to this page, ideally in a footer "
                         "shared by every page.",
                         page_url=page.url,
@@ -80,7 +85,7 @@ class NoticeFindable:
             finding_for(
                 self.meta,
                 Result.PASS,
-                summary="Every page we scanned links to your privacy notice.",
+                summary="Your privacy notice is published and every page we scanned links to it.",
                 fix="",
                 evidence={"notice_links": notice_urls},
             )

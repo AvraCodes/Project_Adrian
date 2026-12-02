@@ -42,6 +42,11 @@ class Result(StrEnum):
     PASS = "pass"
 
 
+# Every interpretive finding says this in its summary (DPDP_CHECKS.md, "Interpretive
+# results"): Adrian is a gap finder, and judgement calls stay with a person.
+HUMAN_CONFIRM = "This needs a human to confirm."
+
+
 class CheckMeta(BaseModel):
     """What a check is, in the words the product shows (ARCHITECTURE §7)."""
 

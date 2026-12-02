@@ -14,6 +14,7 @@ Output: one site-wide Finding (needs review, or pass)
 from typing import ClassVar
 
 from adrian.checks.base import (
+    HUMAN_CONFIRM,
     CheckMeta,
     Finding,
     Result,
@@ -32,7 +33,7 @@ class RejectAsEasy:
         title="Saying no is as easy as saying yes",
         what_we_check="A consent banner offers a reject option alongside accept.",
         certainty="interpretive",
-        severity=Severity.HIGH,
+        severity=Severity.MEDIUM,  # L5 (ADR-0020): no provision covers refusing up front
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
@@ -67,7 +68,7 @@ class RejectAsEasy:
                 Result.NEEDS_REVIEW,
                 summary="Your consent banner offers "
                 f"{', '.join(repr(label) for label in first.banner.accept_buttons)} but no "
-                "way to refuse on the same screen. This needs a human to confirm.",
+                f"way to refuse on the same screen. {HUMAN_CONFIRM}",
                 fix="Add a 'Reject all' (or 'Only necessary') button to the first screen of "
                 "the banner, as easy to see and click as 'Accept'.",
                 evidence={

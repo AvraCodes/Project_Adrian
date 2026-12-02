@@ -62,3 +62,13 @@ def path_of(url: str) -> str:
     """The path part of a URL ("/signup.html"), used in fingerprints so they survive a
     change of host such as www → apex."""
     return urlsplit(url).path or "/"
+
+
+def notice_pages(pages: list[PageEvidence]) -> list[PageEvidence]:
+    """The captured pages that are the privacy notice itself (linked as one, or named so)."""
+    notice_urls = [href for page in pages for href in page_links(page) if is_notice_link(href)]
+    return [
+        page
+        for page in pages
+        if is_notice_link(page.url) or any(same_page(page.url, url) for url in notice_urls)
+    ]

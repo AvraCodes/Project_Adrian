@@ -7,12 +7,32 @@ from .evidence_builders import PRIVACY, field, form, page, results, site
 check = NoticeAtCollection()
 
 
-def test_personal_data_form_without_notice_fails() -> None:
-    newsletter = form(field("email", "email"))
+def test_newsletter_form_without_notice_fails() -> None:
+    newsletter = form(field("email", "email"), action="https://shop.example.in/newsletter")
     findings = check.run(site(page("/", forms=[newsletter])))
 
     assert results(findings) == [("fail", "/")]
+    assert findings[0].severity.value == "critical"
     assert findings[0].evidence["personal_fields"] == ["email"]
+
+
+def test_form_with_a_consent_box_and_no_notice_fails() -> None:
+    signup = form(
+        field("email", "email"),
+        field("offers", "checkbox", label="Send me offers"),
+        action="https://shop.example.in/account",
+    )
+    assert results(check.run(site(page("/signup", forms=[signup])))) == [("fail", "/signup")]
+
+
+def test_enquiry_form_without_notice_needs_review() -> None:
+    # No consent is asked, so a "legitimate use" exception may apply (ADR-0020, L1).
+    enquiry = form(field("name"), field("phone", "tel"), action="https://shop.example.in/ask")
+    findings = check.run(site(page("/contact", forms=[enquiry])))
+
+    assert results(findings) == [("needs_review", "/contact")]
+    assert findings[0].severity.value == "high"
+    assert "needs a human to confirm" in findings[0].summary
 
 
 def test_form_with_notice_link_passes() -> None:

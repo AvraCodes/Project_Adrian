@@ -3,7 +3,11 @@ C03: a notice is shown where personal data is collected.
 
 Big picture: when a form asks for personal data (an email, a phone number, a name...), the
 visitor should be able to read what happens to it right there: a privacy-notice link
-inside the form. We check every form we captured that collects personal data.
+inside the form. The law ties the notice to a request for consent (ADR-0020, L1), so:
+- a form that asks for consent (a consent box, a newsletter or subscription) with no notice
+  link is a certain gap: fail, critical;
+- any other personal-data form without one (an enquiry form) may be covered by a
+  "legitimate use" exception, so it is reported for a human to confirm: needs review, high.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C03 (and "C03 'next to the form'").
 
 Limitation: we see the links inside a form, not the text around it, so a form explained
@@ -17,6 +21,7 @@ Output: one Finding per personal-data form without a notice link, or one site-wi
 from typing import ClassVar
 
 from adrian.checks.base import (
+    HUMAN_CONFIRM,
     CheckMeta,
     Finding,
     Result,
@@ -25,6 +30,7 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
+from adrian.checks.consent_request import asks_for_consent
 from adrian.checks.links import is_notice_link, path_of
 from adrian.checks.personal_data import field_key, personal_fields
 from adrian.scanner.evidence import EnrichedSiteEvidence
@@ -52,19 +58,7 @@ class NoticeAtCollection:
                 if any(is_notice_link(href) for href in form.notice_links):
                     continue
                 names = sorted(field_key(field) for field in fields)
-                findings.append(
-                    finding_for(
-                        self.meta,
-                        Result.FAIL,
-                        summary=f"A form on this page asks for personal data "
-                        f"({', '.join(names)}) without a privacy notice next to it.",
-                        fix="Inside the form, near the submit button, add one sentence on what "
-                        "you'll use the data for and a link to your privacy notice.",
-                        page_url=page.url,
-                        evidence={"form_action": form.action, "personal_fields": names},
-                        identity=(path_of(form.action), *names),
-                    )
-                )
+                findings.append(self._finding(page.url, form.action, names, asks_for_consent(form)))
         if findings:
             return findings
         return [
@@ -79,3 +73,39 @@ class NoticeAtCollection:
                 evidence={"forms_checked": forms_checked},
             )
         ]
+
+    def _finding(self, page_url: str, action: str, names: list[str], consent: bool) -> Finding:
+        """Fail for a consent form; needs review for any other personal-data form."""
+        fields_text = ", ".join(names)
+        fix = (
+            "Inside the form, near the submit button, add one sentence on what you'll use the "
+            "data for and a link to your privacy notice."
+        )
+        evidence = {"form_action": action, "personal_fields": names, "asks_for_consent": consent}
+        if consent:
+            return finding_for(
+                self.meta,
+                Result.FAIL,
+                summary=f"A form on this page asks for consent and personal data ({fields_text}) "
+                "without a privacy notice next to it.",
+                fix=fix,
+                page_url=page_url,
+                evidence=evidence,
+                identity=(path_of(action), *names),
+            )
+        return finding_for(
+            self.meta,
+            Result.NEEDS_REVIEW,
+            severity=Severity.HIGH,
+            summary=f"A form on this page asks for personal data ({fields_text}) without a "
+            f"privacy notice next to it. It doesn't ask for consent, so the notice rule may "
+            f"not apply. {HUMAN_CONFIRM}",
+            fix=fix,
+            page_url=page_url,
+            evidence={
+                **evidence,
+                "reasoning": "The notice duty is tied to a consent request (Act s.5(1)); a form "
+                "used only to reply to the visitor may rely on s.7(a) instead.",
+            },
+            identity=(path_of(action), *names),
+        )

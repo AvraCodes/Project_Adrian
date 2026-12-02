@@ -1,4 +1,4 @@
-"""C01: every page links to a privacy notice that opens (checks/c01_notice_findable.py)."""
+"""C01: a privacy notice is published (checks/c01_notice_findable.py, ADR-0020 L2)."""
 
 from adrian.checks.c01_notice_findable import NoticeFindable
 
@@ -11,9 +11,11 @@ def test_pass_when_every_page_links_to_the_notice() -> None:
     assert results(check.run(site(page("/"), page("/privacy")))) == [("pass", None)]
 
 
-def test_page_without_a_notice_link_fails() -> None:
+def test_page_without_a_notice_link_is_only_a_low_tip() -> None:
     findings = check.run(site(page("/"), page("/kids", footer=[])))
-    assert results(findings) == [("fail", "/kids")]
+
+    assert results(findings) == [("needs_review", "/kids")]
+    assert findings[0].severity.value == "low"
 
 
 def test_a_notice_link_inside_a_form_counts() -> None:

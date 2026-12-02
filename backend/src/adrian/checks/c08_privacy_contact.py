@@ -41,10 +41,10 @@ NEARBY_CHARS = 200
 class PrivacyContact:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C08",
-        title="Contact for privacy questions",
+        title="Contact for privacy questions is published",
         what_we_check="A privacy or grievance contact (email, phone or form) is published.",
         certainty="deterministic",
-        severity=Severity.MEDIUM,
+        severity=Severity.HIGH,  # L11 (ADR-0020): the clearest website duty in the law
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

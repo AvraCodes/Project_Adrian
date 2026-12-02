@@ -12,7 +12,6 @@ Input:  EnrichedSiteEvidence (form fields with `default_checked`)
 Output: one Finding per pre-ticked consent box, or one site-wide pass
 """
 
-import re
 from typing import ClassVar
 
 from adrian.checks.base import (
@@ -24,15 +23,9 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.personal_data import describe, field_key
+from adrian.checks.consent_request import is_consent_box
+from adrian.checks.personal_data import field_key
 from adrian.scanner.evidence import EnrichedSiteEvidence
-
-# Wording that makes a checkbox a consent choice.
-CONSENT_WORDS = re.compile(
-    r"consent|agree|accept|marketing|newsletter|offer|update|promot|subscri|communicat"
-    r"|whatsapp|sms|notif|partner|shar(e|ing)|terms|personali[sz]|advert",
-    re.IGNORECASE,
-)
 
 
 @register
@@ -50,9 +43,7 @@ class NoPretickedConsent:
         for page in checked_pages(site):
             for form in page.forms:
                 for field in form.fields:
-                    if field.input_type != "checkbox" or not field.default_checked:
-                        continue
-                    if not CONSENT_WORDS.search(describe(field)):
+                    if not (field.default_checked and is_consent_box(field)):
                         continue
                     label = field.label or field_key(field)
                     findings.append(
