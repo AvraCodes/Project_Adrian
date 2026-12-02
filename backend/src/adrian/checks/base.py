@@ -53,7 +53,11 @@ class CheckMeta(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     id: str  # "C05": must match a row in DPDP_CHECKS.md
-    title: str  # user-facing, e.g. "Trackers load before consent"
+    # Two user-facing titles, like Lighthouse audits: `title` states the requirement ("No
+    # trackers before consent", shown for a pass and on the home page); `problem_title`
+    # states the problem ("Trackers load before consent", shown on a fail or a review).
+    title: str
+    problem_title: str
     what_we_check: str  # one plain sentence for the home page
     certainty: Literal["deterministic", "interpretive"]
     severity: Severity  # default; a single finding may override it
@@ -134,7 +138,11 @@ def checked_pages(site: EnrichedSiteEvidence) -> list[PageEvidence]:
 
 
 def finding_for(meta: CheckMeta, result: Result, **fields: Any) -> Finding:
-    """A Finding pre-filled from a check's meta (id, title, default severity)."""
+    """A Finding pre-filled from a check's meta (id, title, default severity).
+
+    A pass gets the requirement title; anything else gets the problem title, so a report
+    never shows "Data is sent securely" above a finding that says it isn't.
+    """
     fields.setdefault("severity", meta.severity)
-    fields.setdefault("title", meta.title)
+    fields.setdefault("title", meta.title if result == Result.PASS else meta.problem_title)
     return Finding(check_id=meta.id, result=result, **fields)

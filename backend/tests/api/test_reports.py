@@ -90,6 +90,7 @@ def test_checks_list_matches_the_registry(client: TestClient) -> None:
     assert c04 == {
         "id": "C04",
         "title": "Consent boxes are not pre-ticked",
+        "problem_title": "A consent box is pre-ticked",
         "what_we_check": REGISTRY["C04"].meta.what_we_check,
         "certainty": "deterministic",
         "severity": "critical",

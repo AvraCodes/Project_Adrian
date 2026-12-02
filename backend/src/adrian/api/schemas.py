@@ -76,7 +76,8 @@ class CheckMetaOut(BaseModel):
     """One DPDP check, as listed on the home page."""
 
     id: str
-    title: str
+    title: str  # the requirement, e.g. "No trackers before consent"
+    problem_title: str  # the problem, e.g. "Trackers load before consent"
     what_we_check: str
     certainty: Literal["deterministic", "interpretive"]
     severity: SeverityValue

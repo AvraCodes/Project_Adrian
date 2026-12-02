@@ -48,6 +48,7 @@ class NoticeFindable:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C01",
         title="Privacy notice is published",
+        problem_title="Privacy notice is missing or hard to find",
         what_we_check="The site publishes a privacy notice that opens, linked from its pages.",
         certainty="deterministic",
         severity=Severity.HIGH,
@@ -55,8 +56,11 @@ class NoticeFindable:
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
         pages = checked_pages(site)
+        # Notice links on any page, plus captured pages that are named like a notice (the
+        # crawler may have reached /privacy through a link we don't record).
         notice_urls = sorted(
             {href for page in pages for href in page_links(page) if is_notice_link(href)}
+            | {page.url for page in pages if is_notice_link(page.url)}
         )
 
         # No page links to anything that looks like a privacy notice.
@@ -146,7 +150,8 @@ class NoticeFindable:
             finding_for(
                 self.meta,
                 Result.FAIL,
-                summary=f"Your privacy notice link leads to an error page (HTTP {status}).",
+                summary=f"Your privacy notice link leads to a 'page not found' or error page "
+                f"(error {status}).",
                 fix="Fix the link, or restore the privacy notice page.",
                 page_url=url,
                 evidence={"http_status": status},

@@ -35,7 +35,8 @@ HIGH_RISK_CATEGORIES = {"advertising", "session_replay"}
 class TrackersBeforeConsent:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C05",
-        title="Trackers load before consent",
+        title="No trackers before consent",
+        problem_title="Trackers load before consent",
         what_we_check="Known advertising and analytics trackers don't run before the visitor "
         "chooses.",
         certainty="interpretive",
@@ -69,8 +70,8 @@ class TrackersBeforeConsent:
                 else Severity.MEDIUM,
                 summary=f"{tracker.company} ({tracker.category.replace('_', ' ')}) loaded before "
                 f"the visitor agreed to anything. {HUMAN_CONFIRM}",
-                fix=f"Load {tracker.company} only after the visitor accepts it in your consent "
-                "banner (most tag managers and consent tools can hold tags until then).",
+                fix=f"Load {tracker.company} only after the visitor clicks Accept in your cookie "
+                "banner. Most cookie-banner apps can hold it back until then.",
                 page_url=page_url,
                 evidence={
                     "company": tracker.company,

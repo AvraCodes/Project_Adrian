@@ -7,8 +7,24 @@ importing AI code. Form field values and cookie values are never part of these m
 """
 
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+def redact_url(url: str) -> str:
+    """The URL with every query value replaced by "…" and no #fragment.
+
+    Tracker and form URLs can carry an email address, an OTP or a token in their query
+    string (`?email=…`). Evidence is stored and shown in reports, so we keep only what a
+    check needs (host, path, parameter names) and store as little as possible (rule 13).
+    """
+    parts = urlsplit(url)
+    if not parts.query and not parts.fragment:
+        return url
+    names = [pair.split("=", 1)[0] for pair in parts.query.split("&") if pair]
+    query = "&".join(f"{name}=…" for name in names)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
 class EvidenceModel(BaseModel):
@@ -87,6 +103,8 @@ class PageEvidence(EvidenceModel):
     requests: list[RequestRecord] = Field(default_factory=list)
     cookies: list[CookieRecord] = Field(default_factory=list)
     footer_links: list[str] = Field(default_factory=list)
+    # Links in the page header / main navigation: a privacy link is sometimes only there.
+    header_links: list[str] = Field(default_factory=list)
     banner: BannerEvidence = Field(default_factory=BannerEvidence)
     # Set when the page could not be read (it hung, crashed or returned odd data). Checks
     # must treat such a page as "not checked", not as "no forms, no trackers".

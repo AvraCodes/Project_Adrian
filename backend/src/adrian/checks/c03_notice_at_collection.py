@@ -53,6 +53,7 @@ class NoticeAtCollection:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C03",
         title="Notice shown where data is collected",
+        problem_title="No privacy notice where personal data is collected",
         what_we_check="Every form that asks for personal data links to the privacy notice.",
         certainty="deterministic",
         severity=Severity.CRITICAL,
@@ -110,8 +111,8 @@ class NoticeAtCollection:
             Result.NEEDS_REVIEW,
             severity=Severity.HIGH,
             summary=f"A form on this page asks for personal data ({fields_text}) without a "
-            f"privacy notice next to it. It doesn't ask for consent, so the notice rule may "
-            f"not apply. {HUMAN_CONFIRM}",
+            f"privacy notice next to it. If the form is only used to reply to the visitor, "
+            f"this may be fine. {HUMAN_CONFIRM}",
             fix=fix,
             page_url=page_url,
             evidence={

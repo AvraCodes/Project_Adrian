@@ -37,3 +37,17 @@ def test_preticked_sales_terms_box_is_not_consent() -> None:
 def test_preticked_agree_to_data_sharing_box_fails() -> None:
     share = form(box("share", "I agree to share my data with partners", ticked=True))
     assert results(check.run(site(page("/signup", forms=[share])))) == [("fail", "/signup")]
+
+
+def test_preticked_profile_update_box_is_not_consent() -> None:
+    profile = form(box("addr", "Update my delivery address", ticked=True))
+    assert results(check.run(site(page("/account", forms=[profile])))) == [("pass", None)]
+
+
+def test_two_same_name_boxes_with_different_labels_are_two_problems() -> None:
+    boxes = form(
+        box("marketing[]", "Email me offers", ticked=True),
+        box("marketing[]", "SMS me offers", ticked=True),
+    )
+    findings = check.run(site(page("/signup", forms=[boxes])))
+    assert len({finding.identity for finding in findings}) == 2

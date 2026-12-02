@@ -50,6 +50,7 @@ class WithdrawConsent:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C07",
         title="A way to withdraw consent",
+        problem_title="No clear way to withdraw consent",
         what_we_check="The site explains how to withdraw consent, with a link, email or form.",
         certainty="interpretive",
         severity=Severity.HIGH,

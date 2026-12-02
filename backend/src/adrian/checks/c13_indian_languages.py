@@ -40,6 +40,7 @@ class IndianLanguages:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C13",
         title="Notice offered in Indian languages",
+        problem_title="Privacy notice is in English only",
         what_we_check="The notice is available in at least one scheduled Indian language.",
         certainty="interpretive",
         severity=Severity.LOW,
@@ -64,8 +65,8 @@ class IndianLanguages:
             finding_for(
                 self.meta,
                 Result.NEEDS_REVIEW,
-                summary="Your privacy notice seems to be in English only. The law gives people "
-                f"the option of English or a scheduled Indian language. {HUMAN_CONFIRM}",
+                summary="Your privacy notice seems to be in English only. The law may expect you "
+                f"to offer it in an Indian language too. {HUMAN_CONFIRM}",
                 fix="Offer the notice in at least one Indian language your customers use (for "
                 "example Hindi), with a link to switch.",
                 page_url=url,

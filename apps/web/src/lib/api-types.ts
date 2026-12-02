@@ -177,6 +177,8 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Problem Title */
+            problem_title: string;
             /** What We Check */
             what_we_check: string;
             /**

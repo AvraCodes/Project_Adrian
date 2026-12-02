@@ -18,6 +18,7 @@ from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence, SiteEvid
 META = CheckMeta(
     id="T01",
     title="Test check",
+    problem_title="Test problem",
     what_we_check="Nothing real.",
     certainty="deterministic",
     severity=Severity.MEDIUM,
@@ -71,7 +72,9 @@ def test_a_crashing_check_is_listed_and_the_others_still_run() -> None:
 def test_finding_for_fills_in_title_and_default_severity() -> None:
     finding = finding_for(META, Result.FAIL, summary="s", fix="f")
 
-    assert finding.title == "Test check"
+    # A problem gets the problem title; a pass gets the requirement title.
+    assert finding.title == "Test problem"
+    assert finding_for(META, Result.PASS, summary="s", fix="").title == "Test check"
     assert finding.severity == Severity.MEDIUM
     assert finding_for(
         META, Result.FAIL, summary="s", fix="f", severity=Severity.HIGH

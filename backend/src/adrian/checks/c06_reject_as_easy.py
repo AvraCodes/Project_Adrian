@@ -31,6 +31,7 @@ class RejectAsEasy:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C06",
         title="Saying no is as easy as saying yes",
+        problem_title="No easy way to say no to cookies",
         what_we_check="A consent banner offers a reject option alongside accept.",
         certainty="interpretive",
         severity=Severity.MEDIUM,  # L5 (ADR-0020): no provision covers refusing up front

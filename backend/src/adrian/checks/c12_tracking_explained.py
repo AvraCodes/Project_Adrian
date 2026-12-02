@@ -43,6 +43,7 @@ class TrackingExplained:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C12",
         title="Notice explains tracking",
+        problem_title="Privacy notice doesn't explain tracking",
         what_we_check="When trackers run, the notice says what they collect and why.",
         certainty="interpretive",
         severity=Severity.LOW,  # L7 (ADR-0020): naming companies isn't required

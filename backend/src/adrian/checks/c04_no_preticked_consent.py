@@ -33,6 +33,7 @@ class NoPretickedConsent:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C04",
         title="Consent boxes are not pre-ticked",
+        problem_title="A consent box is pre-ticked",
         what_we_check="No consent or marketing checkbox is already ticked when the page loads.",
         certainty="deterministic",
         severity=Severity.CRITICAL,
@@ -51,12 +52,15 @@ class NoPretickedConsent:
                             self.meta,
                             Result.FAIL,
                             summary=f"The box “{label}” is already ticked when the "
-                            "page loads, so the visitor never actively agrees.",
+                            "page loads, so the visitor never actively agrees. The law asks for a "
+                            "clear action to agree.",
                             fix="Leave this box unticked by default and let visitors tick it "
                             "themselves.",
                             page_url=page.url,
                             evidence={"field": field_key(field), "label": field.label},
-                            identity=(field_key(field),),
+                            # name + label: two "marketing[]" boxes with different
+                            # labels are two different problems.
+                            identity=(field_key(field), field.label or ""),
                         )
                     )
         return findings or [

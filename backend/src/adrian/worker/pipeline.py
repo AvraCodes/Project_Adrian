@@ -174,7 +174,9 @@ def _check_and_score(
         )
         for finding in run.findings
     ]
-    return rows, score(run.findings).value
+    # A score that silently leaves out a crashed check would look better than the site is.
+    # Keep the findings that did run, but give no score (the report lists checks_not_run).
+    return rows, None if run.crashed_checks else score(run.findings).value
 
 
 def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> None:

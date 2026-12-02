@@ -59,6 +59,7 @@ class ChildrensData:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C09",
         title="Children's data handled carefully",
+        problem_title="Children's data may lack a parent's consent",
         what_we_check="Forms that may collect children's data include a parental consent step.",
         certainty="interpretive",
         severity=Severity.HIGH,
@@ -77,8 +78,9 @@ class ChildrensData:
                         Result.NEEDS_REVIEW,
                         summary="This form may collect a child's data, and we saw no step "
                         f"for a parent or guardian to give consent. {HUMAN_CONFIRM}",
-                        fix="If children can use this form, ask for a parent's or guardian's "
-                        "verifiable consent before collecting their data, and say so on the form.",
+                        fix="If children can use this form, get consent from a parent or guardian "
+                        "that you can confirm (for example, an OTP sent to the parent's phone) "
+                        "before collecting the child's data, and say so on the form.",
                         page_url=page.url,
                         evidence={
                             "form_action": form.action,
@@ -86,7 +88,7 @@ class ChildrensData:
                             "reasoning": "The form asks for an age or birth date, or sits on a "
                             "page aimed at children, and nothing mentions a parent or guardian.",
                         },
-                        identity=(path_of(form.action),),
+                        identity=(path_of(form.action), *names),
                     )
                 )
         return findings or [

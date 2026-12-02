@@ -51,6 +51,7 @@ class NoticeContents:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C02",
         title="Privacy notice says what the law requires",
+        problem_title="Privacy notice may be missing required items",
         what_we_check="The notice lists the data, each purpose, withdrawal, rights and how to "
         "complain.",
         certainty="interpretive",

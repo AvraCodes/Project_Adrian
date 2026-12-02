@@ -16,7 +16,8 @@ from adrian.scanner.evidence import FieldEvidence, FormEvidence
 
 # Wording that makes a checkbox a consent choice: about marketing, sharing or using data.
 CONSENT_WORDS = re.compile(
-    r"consent|marketing|newsletter|offer|update|promot|subscri|communicat|whatsapp|sms"
+    r"consent|marketing|newsletter|offer|(?<![a-z])updates(?![a-z])|product update|promot"
+    r"|subscri|communicat|whatsapp|sms"
     r"|notif|partner|shar(e|ing)|personali[sz]|advert|privacy|personal data",
     re.IGNORECASE,
 )

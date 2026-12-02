@@ -252,3 +252,25 @@ def test_a_retry_forgets_the_previous_attempts_score_and_timings(
     fresh = session.get_one(Scan, scan.id)
     assert fresh.score is None
     assert fresh.stage_timings == {}
+
+
+def test_a_crashed_check_means_no_score(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One check breaking must not leave a better-looking score than the site deserves.
+    real_run_all = pipeline.run_all
+
+    def run_all_with_a_crash(site):
+        run = real_run_all(site)
+        return run.model_copy(update={"crashed_checks": ["C04"]})
+
+    monkeypatch.setattr(pipeline, "run_all", run_all_with_a_crash)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.status == ScanStatus.DONE
+    assert finished.score is None
+    assert _count(session, Finding, scan) > 0  # the checks that ran are kept

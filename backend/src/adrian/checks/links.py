@@ -25,8 +25,9 @@ def is_notice_link(href: str) -> bool:
 
 
 def page_links(page: PageEvidence) -> list[str]:
-    """Every link we recorded on a page: footer links plus links inside its forms."""
-    return page.footer_links + [href for form in page.forms for href in form.notice_links]
+    """Every link we recorded on a page: footer and header links, plus links in its forms."""
+    form_links = [href for form in page.forms for href in form.notice_links]
+    return page.footer_links + page.header_links + form_links
 
 
 def same_page(first: str, second: str) -> bool:
@@ -67,12 +68,17 @@ def path_of(url: str) -> str:
 def notice_pages(pages: list[PageEvidence]) -> list[PageEvidence]:
     """The captured pages that are the privacy notice itself.
 
-    Best evidence first: pages linked as a notice from a footer (the site's own "Privacy"
+    Best evidence first: pages linked as a notice from a footer or header (the site's own "Privacy"
     link); else pages linked as one anywhere; else pages whose address merely says
     "privacy". So a blog post at /blog/privacy-tips is never read as the notice when the
     real one was captured.
     """
-    footer = [href for page in pages for href in page.footer_links if is_notice_link(href)]
+    footer = [
+        href
+        for page in pages
+        for href in page.footer_links + page.header_links
+        if is_notice_link(href)
+    ]
     anywhere = [href for page in pages for href in page_links(page) if is_notice_link(href)]
     for links in (footer, anywhere):
         linked = [page for page in pages if any(same_page(page.url, url) for url in links)]

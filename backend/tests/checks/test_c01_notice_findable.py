@@ -51,3 +51,13 @@ def test_privacy_contact_without_a_notice_page_is_only_a_low_tip() -> None:
 def test_pages_that_failed_to_capture_are_skipped() -> None:
     frozen = page("/frozen", footer=[], capture_error="page froze")
     assert results(check.run(site(page("/"), frozen))) == [("pass", None)]
+
+
+def test_privacy_link_only_in_the_header_counts() -> None:
+    home = page("/", footer=[]).model_copy(update={"header_links": [PRIVACY]})
+    assert results(check.run(site(home, page("/privacy", footer=[])))) == [("pass", None)]
+
+
+def test_captured_privacy_page_counts_even_without_a_recorded_link() -> None:
+    findings = check.run(site(page("/", footer=[]), page("/privacy", footer=[])))
+    assert ("fail", None) not in results(findings)

@@ -65,6 +65,7 @@ class DataMinimisation:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C10",
         title="Only asks for data it needs",
+        problem_title="Asks for sensitive IDs without saying why",
         what_we_check="Forms asking for Aadhaar, PAN or bank details say why they need them.",
         certainty="interpretive",
         severity=Severity.MEDIUM,

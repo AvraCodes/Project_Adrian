@@ -32,6 +32,7 @@ class SentSecurely:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C11",
         title="Data is sent securely",
+        problem_title="Personal data is sent without encryption",
         what_we_check="Forms that collect personal data use HTTPS end to end.",
         certainty="deterministic",
         severity=Severity.CRITICAL,
@@ -48,9 +49,10 @@ class SentSecurely:
                     finding_for(
                         self.meta,
                         Result.FAIL,
-                        summary="This page asks for personal data but was loaded without "
-                        "HTTPS, so what visitors type can be read in transit.",
-                        fix="Serve the whole site over HTTPS and redirect http:// to https://.",
+                        summary="This page asks for personal data but isn't secured (no padlock "
+                        "in the browser), so others on the network could read what visitors type.",
+                        fix="Ask your developer or hosting provider to turn on HTTPS for the "
+                        "whole site and send http:// visitors to https://.",
                         page_url=page.url,
                         identity=("page-over-http",),
                     )
@@ -61,9 +63,10 @@ class SentSecurely:
                         finding_for(
                             self.meta,
                             Result.FAIL,
-                            summary="A form on this page sends personal data to an unencrypted "
-                            f"http:// address ({form.action}).",
-                            fix="Change the form's action to an https:// address.",
+                            summary="A form on this page sends what visitors type to an address "
+                            f"that isn't secured ({form.action}).",
+                            fix="Ask your developer to make this form send to a secure https:// "
+                            "address.",
                             page_url=page.url,
                             evidence={"form_action": form.action},
                             identity=("form-action-http", path_of(form.action)),

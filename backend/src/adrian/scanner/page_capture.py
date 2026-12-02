@@ -47,6 +47,7 @@ from adrian.scanner.evidence import (
     PageEvidence,
     RequestRecord,
     SiteEvidence,
+    redact_url,
 )
 
 logger = logging.getLogger(__name__)
@@ -241,7 +242,7 @@ def _capture_one_page(
             ),
             screenshot,
         )
-    title, visible_text, forms, footer_links, banner = extracted
+    title, visible_text, forms, footer_links, header_links, banner = extracted
     return (
         PageEvidence(
             url=url,
@@ -253,6 +254,7 @@ def _capture_one_page(
             requests=request_records,
             cookies=cookies,
             footer_links=footer_links,
+            header_links=header_links,
             banner=banner,
         ),
         screenshot,
@@ -267,7 +269,7 @@ def _record_requests(page: Page) -> list[RequestRecord]:
     def record_request(request: Request) -> None:
         """Record the request immediately; response details are filled in if they arrive."""
         record = RequestRecord(
-            url=request.url,
+            url=redact_url(request.url),  # no query values: they can carry tokens or emails
             method=request.method,
             resource_type=request.resource_type,
         )
@@ -328,7 +330,7 @@ def _wait_for_network_idle(page: Page, timeout_ms: int) -> None:
 
 def _extract_page(
     page: Page, timeout_ms: int
-) -> tuple[str | None, str, list[FormEvidence], list[str], BannerEvidence] | None:
+) -> tuple[str | None, str, list[FormEvidence], list[str], list[str], BannerEvidence] | None:
     """Read only public labels and default states; never inspect typed field values.
 
     Returns None if the page does not answer in time. We use `wait_for_function` rather
@@ -395,6 +397,9 @@ def _extract_page(
               const footer_links = Array.from(document.querySelectorAll(
                 'footer a[href], [role="contentinfo"] a[href]'
               )).map((link) => link.href);
+              const header_links = Array.from(document.querySelectorAll(
+                'header a[href], nav a[href], [role="banner"] a[href]'
+              )).map((link) => link.href);
               const visible = (element) => {
                 const style = getComputedStyle(element);
                 return Boolean(element.getClientRects().length) && style.visibility !== 'hidden'
@@ -436,6 +441,7 @@ def _extract_page(
                 visible_text: clean(document.body?.innerText).slice(0, 12000),
                 forms,
                 footer_links,
+                header_links,
                 banner,
               });
             }""",
@@ -446,7 +452,7 @@ def _extract_page(
         return None
     forms = [
         FormEvidence(
-            action=form["action"],
+            action=redact_url(form["action"]),
             method=form["method"],
             fields=[FieldEvidence.model_validate(field) for field in form["fields"]],
             notice_links=form["notice_links"],
@@ -460,6 +466,7 @@ def _extract_page(
         extracted["visible_text"][:VISIBLE_TEXT_LIMIT],
         forms,
         extracted["footer_links"],
+        extracted["header_links"],
         BannerEvidence.model_validate(extracted["banner"]),
     )
 

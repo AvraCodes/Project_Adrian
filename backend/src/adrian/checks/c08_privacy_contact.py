@@ -48,6 +48,7 @@ class PrivacyContact:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C08",
         title="Contact for privacy questions is published",
+        problem_title="No contact for privacy questions",
         what_we_check="A privacy or grievance contact (email, phone or form) is published.",
         certainty="deterministic",
         severity=Severity.HIGH,  # L11 (ADR-0020): the clearest website duty in the law
