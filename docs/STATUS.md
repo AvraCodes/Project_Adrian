@@ -82,10 +82,15 @@
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M1 zoom-out review (CLAUDE.md §8), then M3 Checks engine.
+- M3 zoom-out review (CLAUDE.md §8), then M4 AI assist (notice grading, field classification,
+  notice draft) behind the $5/day budget cap.
 
 ## Blockers / waiting on Avra
-- **Q9:** approve or defer the proposed pre-pilot DNS pinning, absolute timeout and worker lease-fencing tasks from the M1 review.
+- **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything
+  still works without it (keyword fallbacks).
+- **Codex:** compare the Rules quotes with the official MeitY PDF (HANDOFF_PROMPTS.md, Prompt D).
+- **Before launch:** a privacy lawyer reviews L1–L11 (ADR-0020).
+- **Q5:** the list of real sites for the pilot scans.
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
