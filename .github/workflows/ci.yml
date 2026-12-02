@@ -86,8 +86,18 @@ jobs:
           uv run alembic upgrade head
           if [ -n "$(ls migrations/versions/*.py 2>/dev/null)" ]; then uv run alembic check; fi
 
+      # The scanner's browser tests (planted trackers, pre-ticked boxes, the egress proxy
+      # blocking private addresses) need a real Chromium. --with-deps adds the system
+      # libraries it needs on the Ubuntu runner (Avra approved, 2026-12-02).
+      - name: Install Chromium for browser tests
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: uv run playwright install --with-deps chromium
+
       - name: Tests (pytest)
         if: hashFiles('backend/pyproject.toml') != ''
+        # In CI a missing browser is a failure, never a silent skip.
+        env:
+          ADRIAN_REQUIRE_BROWSER: "1"
         run: uv run pytest
 
   web:
