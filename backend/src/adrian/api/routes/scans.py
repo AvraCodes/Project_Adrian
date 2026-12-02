@@ -1,0 +1,197 @@
+"""
+Scan endpoints: start a scan, and read one.
+
+Big picture: `POST /api/scans` is the front door of Adrian. A visitor sends an address; we
+make sure it's a website we may scan, work out which site it really is (its canonical
+origin), and then either hand back a scan that already exists (finished in the last few
+minutes, or still running) or queue a new one for the worker. The API itself never crawls:
+the only outbound traffic is the capped redirect check in `scanner/urls.py` (ARCHITECTURE §5).
+
+Order of `POST /api/scans`:
+  1. rate limit per client IP (ADR-0015)           → 429
+  2. validate + canonical origin (network guard)   → 400 with a friendly message
+  3. find or create the site row
+  4. reuse a recent `done` scan, or the active one  → 200, reused=true
+  5. else create scan + job in one transaction      → 201
+"""
+
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from adrian.api.rate_limit import scan_rate_limiter
+from adrian.api.schemas import ScanCreate, ScanOut
+from adrian.config import get_settings
+from adrian.db.models import JobKind, Scan, ScanStatus, ScanTrigger, Site
+from adrian.db.session import get_session
+from adrian.scanner.urls import canonical_origin, normalise_input
+from adrian.worker import queue
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/scans", tags=["scans"])
+
+DbSession = Annotated[Session, Depends(get_session)]
+
+ACTIVE_STATUSES = (ScanStatus.QUEUED, ScanStatus.RUNNING)
+
+
+def to_scan_out(scan: Scan, origin: str, reused: bool = False) -> ScanOut:
+    """Database row → API shape (the origin lives on the site row, so it's passed in)."""
+    return ScanOut(
+        id=scan.id,
+        site_id=scan.site_id,
+        origin=origin,
+        status=scan.status.value,
+        trigger=scan.trigger.value,
+        ruleset_version=scan.ruleset_version,
+        pages_found=scan.pages_found,
+        pages_scanned=scan.pages_scanned,
+        score=scan.score,
+        error=scan.error,
+        created_at=scan.created_at,
+        started_at=scan.started_at,
+        finished_at=scan.finished_at,
+        reused=reused,
+    )
+
+
+def resolve_origin(raw_url: str) -> str:
+    """Tidy the typed address and find the site's canonical origin, or answer 400."""
+    settings = get_settings()
+    try:
+        return canonical_origin(
+            normalise_input(raw_url),
+            allow_private=settings.allow_private_targets,
+            user_agent=settings.scan_user_agent,
+        )
+    except ValueError as err:
+        # The scanner's errors carry a user-friendly message (str) and a technical one
+        # (.detail) for us. Only the friendly one leaves the API.
+        logger.info("Scan request refused for %r: %s", raw_url, getattr(err, "detail", err))
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(err)) from err
+
+
+def find_or_create_site(session: Session, origin: str) -> Site:
+    """The site row for this origin; created the first time anyone scans it."""
+    site = session.scalar(select(Site).where(Site.origin == origin))
+    if site is not None:
+        return site
+    site = Site(origin=origin)
+    session.add(site)
+    try:
+        session.commit()
+    except IntegrityError:
+        # Someone created the same site a moment ago (unique origin): use theirs.
+        session.rollback()
+        site = session.scalars(select(Site).where(Site.origin == origin)).one()
+    return site
+
+
+def find_reusable_scan(session: Session, site: Site) -> Scan | None:
+    """A scan we should hand back instead of starting a new one, if any.
+
+    Either one that is still queued/running (never run two scans of one site at once), or
+    one that finished successfully within SCAN_REUSE_MINUTES (the site barely changed).
+    """
+    active = session.scalar(
+        select(Scan).where(Scan.site_id == site.id, Scan.status.in_(ACTIVE_STATUSES))
+    )
+    if active is not None:
+        return active
+    reuse_after = datetime.now(UTC) - timedelta(minutes=get_settings().scan_reuse_minutes)
+    return session.scalar(
+        select(Scan)
+        .where(
+            Scan.site_id == site.id,
+            Scan.status == ScanStatus.DONE,
+            Scan.finished_at >= reuse_after,
+        )
+        .order_by(Scan.finished_at.desc())
+        .limit(1)
+    )
+
+
+def create_scan(session: Session, site: Site) -> Scan | None:
+    """Insert a queued scan and its job, committed together. None if we lost a race."""
+    settings = get_settings()
+    scan = Scan(
+        site_id=site.id,
+        status=ScanStatus.QUEUED,
+        trigger=ScanTrigger.MANUAL,
+        ruleset_version=settings.ruleset_version,
+        region=settings.scan_region,
+    )
+    session.add(scan)
+    try:
+        # Flush first so the scan gets its id and the one-active-scan-per-site index is
+        # checked now; `enqueue` then commits scan and job in the same transaction.
+        session.flush()
+        queue.enqueue(session, JobKind.SCAN, {"scan_id": str(scan.id)})
+    except IntegrityError:
+        # Another request queued a scan of this site between our check and our insert.
+        session.rollback()
+        return None
+    return scan
+
+
+@router.post(
+    "",
+    response_model=ScanOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {"model": ScanOut, "description": "An existing scan was returned (reused=true)."},
+        400: {"description": "The address isn't a website Adrian can scan."},
+        429: {"description": "Too many scans from this network in the last minute."},
+    },
+)
+def create_or_reuse_scan(
+    body: ScanCreate, request: Request, response: Response, session: DbSession
+) -> ScanOut:
+    """Start a scan of a website, or hand back a recent/running scan of the same site."""
+    # 1. Rate limit before doing any work, including the outbound redirect check.
+    client_ip = request.client.host if request.client else "unknown"
+    if not scan_rate_limiter.allow(client_ip, get_settings().scan_rate_limit_per_ip_per_minute):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many scans from your network. Please wait a minute and try again.",
+        )
+
+    # 2–3. Which site is this, really?
+    origin = resolve_origin(body.url)
+    site = find_or_create_site(session, origin)
+
+    # 4. Hand back an existing scan when there is one.
+    existing = find_reusable_scan(session, site)
+    if existing is not None:
+        response.status_code = status.HTTP_200_OK
+        return to_scan_out(existing, origin, reused=True)
+
+    # 5. Queue a new scan. If we lost a race, the winner's scan is the active one.
+    scan = create_scan(session, site)
+    if scan is None:
+        winner = find_reusable_scan(session, site)
+        if winner is None:  # the other scan already failed: extremely unlikely, be honest
+            raise HTTPException(status.HTTP_409_CONFLICT, "Please try again in a moment.")
+        response.status_code = status.HTTP_200_OK
+        return to_scan_out(winner, origin, reused=True)
+    logger.info("Queued scan %s for %s", scan.id, origin)
+    return to_scan_out(scan, origin)
+
+
+@router.get("/{scan_id}", response_model=ScanOut, responses={404: {"description": "No such scan."}})
+def get_scan(scan_id: uuid.UUID, session: DbSession) -> ScanOut:
+    """Status, progress and (once done) score of one scan. The web app polls this."""
+    row = session.execute(
+        select(Scan, Site.origin).join(Site, Site.id == Scan.site_id).where(Scan.id == scan_id)
+    ).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Scan not found.")
+    scan, origin = row
+    return to_scan_out(scan, origin)

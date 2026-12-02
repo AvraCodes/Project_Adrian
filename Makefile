@@ -4,7 +4,7 @@
 # (Next.js, managed by pnpm) in apps/web/, and Postgres runs in Docker. Each target
 # below just calls the right tool in the right folder, so nobody has to remember paths.
 
-.PHONY: help setup db db-stop migrate dev dev-api dev-web test lint types
+.PHONY: help setup db db-stop migrate dev dev-api dev-worker dev-web test lint types
 
 help:  ## list commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -24,13 +24,16 @@ db-stop:  ## stop Postgres (data is kept)
 migrate:  ## apply database migrations
 	cd backend && uv run alembic upgrade head
 
-# `make dev` runs the API and the web app side by side; Ctrl-C stops both.
-# (The worker joins here in M1.)
-dev:  ## run API (:8000) and web (:3000) together
-	$(MAKE) -j2 dev-api dev-web
+# `make dev` runs the API, the worker (which picks up scan jobs) and the web app side by
+# side; Ctrl-C stops all three.
+dev:  ## run API (:8000), worker and web (:3000) together
+	$(MAKE) -j3 dev-api dev-worker dev-web
 
 dev-api:
 	cd backend && uv run uvicorn adrian.api.main:app --reload --port 8000
+
+dev-worker:
+	cd backend && uv run python -m adrian.worker.main
 
 dev-web:
 	cd apps/web && pnpm dev

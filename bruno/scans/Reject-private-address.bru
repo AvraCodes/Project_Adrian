@@ -1,0 +1,27 @@
+meta {
+  name: Reject a private address
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/scans
+  body: json
+  auth: none
+}
+
+body:json {
+  { "url": "http://169.254.169.254/" }
+}
+
+tests {
+  test("the cloud metadata address is refused (SSRF guard, ADR-0010)", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().detail).to.contain("private or internal network");
+  });
+}
+
+docs {
+  Adrian never opens addresses on private or internal networks, such as the cloud metadata
+  service at 169.254.169.254, so a stranger's URL can't reach our own servers.
+}

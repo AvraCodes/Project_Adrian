@@ -33,6 +33,7 @@ notice grading/drafting needs an API key with credits from the Anthropic Console
 everything still works using rule-based fallbacks (ADR-0005).
 **Options:** A) You add a key to your local `.env` (never committed) · B) Ship v1 without AI.
 **Default:** B until a key exists.
+**Update (2026-12-02):** No API keys for now (total AI budget $25); build M4 fully on fallbacks and mocks and ask again before any live call.
 **Answer (2026-12-02):** A, but later. Avra adds a Console API key to the repo-root `.env` (that's the file `backend/src/adrian/config.py` reads) before M4, with `AI_DAILY_BUDGET_USD=5`. Until then everything is built on keyword fallbacks and works without AI. **Remind Avra at the end of M3.**
 
 ## Q4 — Hosting and domain *(answered; decide at M7)*
@@ -63,3 +64,21 @@ only with their permission.
 **Context:** The repo was public; planning docs (PRD, pricing hypothesis, architecture) would be visible.
 **Options:** A) Make it private · B) Keep it public.
 **Answer (2026-12-02):** B — keep it public (Avra).
+
+## Q7 — How does Avra approve PRs? *(asked 2026-12-02, answered)*
+
+**Context:** Claude Code uses Avra's GitHub account, so GitHub won't let him formally approve
+the PRs. Options were an `avra-approved` label as a required check, or a separate machine-user
+account for the agents.
+**Answer (2026-12-02):** Neither. Avra merges every PR himself; the merge is his approval.
+The label gate and auto-merge were removed (ADR-0017).
+
+## Q8 — AI reviewers in CI: token or not? *(asked 2026-12-02, answered)*
+
+**Context:** In-CI reviewer agents need a model. The options were a Claude token, an
+Anthropic API key, or a free alternative.
+**Answer (2026-12-02):** No API keys for now (Avra's total AI budget is $25). We tried a free
+option, GitHub Models via the workflow token, but `models.github.ai` currently answers a
+plain "OK" to every request, so the reviewers don't actually review. **Parked by Avra; to
+be addressed later.** Meanwhile Claude Code runs the architect and QA agents locally on
+PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
