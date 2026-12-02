@@ -46,21 +46,41 @@ TEST_DATABASE_URL = DEV_DATABASE_URL.set(database=TEST_DATABASE_NAME)
 # Point all Adrian code at the test database. This must happen before the app is imported
 # below, and the settings cache is cleared in case something read them already.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL.render_as_string(hide_password=False)
+
+# Tests must not depend on the developer's own `.env` (e.g. ALLOW_PRIVATE_TARGETS=true or a
+# real API key would change what the network guard and AI code do). Real environment
+# variables win over `.env`, so we pin the values tests rely on here. A test that needs a
+# different value sets it with monkeypatch and calls `get_settings.cache_clear()`.
+os.environ.update(
+    {
+        "ALLOW_PRIVATE_TARGETS": "false",
+        "ANTHROPIC_API_KEY": "",
+        "SCAN_REUSE_MINUTES": "15",
+        "SCAN_RATE_LIMIT_PER_IP_PER_HOUR": "10",
+        "RULESET_VERSION": "test-ruleset",
+        "SCAN_REGION": "test",
+    }
+)
 get_settings.cache_clear()
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from adrian.api.main import app  # noqa: E402
+from adrian.api.rate_limit import scan_rate_limiter  # noqa: E402
 from adrian.db.models import Base, Scan, ScanStatus, Site  # noqa: E402
 
 
 @pytest.fixture
-def client(db_url: str) -> Iterator[TestClient]:
-    """An HTTP client for the app; any dependency overrides are undone after each test."""
-    # Depending on `db_url` guarantees the test database exists before the app talks to it.
+def client(db_url: str, engine: Engine) -> Iterator[TestClient]:
+    """An HTTP client for the app; overrides and the rate limiter are reset after each test."""
+    # Depending on `db_url` guarantees the test database exists before the app talks to it,
+    # and on `engine` that rows the API wrote are emptied after the test.
+    scan_rate_limiter.reset()
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+    scan_rate_limiter.reset()
+    get_settings.cache_clear()
 
 
 def _create_test_database_if_missing() -> None:
