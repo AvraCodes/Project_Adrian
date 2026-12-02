@@ -20,6 +20,8 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- CodeRabbit findings on #3 evaluated: two label fixes landed (whole-name match for
+  generated files, one labelling run per PR at a time); one was already handled; one declined (see below).
 - Scan rate limit loosened for testing (Avra, 2026-12-02): 10 scan requests per IP per
   **minute** (was per hour, which blocked repeat Bruno runs). Setting renamed to
   `SCAN_RATE_LIMIT_PER_IP_PER_MINUTE`; ADR-0015 amended. Choose the production value before launch (M8).
@@ -67,6 +69,9 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- CI doesn't re-run when the `skip-status` label is added or removed (CodeRabbit on #3). Adding
+  `labeled`/`unlabeled` triggers would re-run every job on each bot label, so instead re-run
+  the conventions job by hand after changing that label.
 - Rate limiter uses `request.client.host`; behind a reverse proxy (deploy, M8) it needs the
   real client IP from a trusted header.
 - The API answers 409 "try again" in the near-impossible case where it loses a race and the
