@@ -183,7 +183,8 @@ real schema.
    follow redirects (each hop checked by the network guard), keep the final `https` origin,
    treat `www.` and the apex domain as the same site → upsert `site`. Because this runs
    inside an API request and contacts a stranger's server, it is tightly capped: HEAD
-   requests only, **at most 3 redirects and 5 seconds in total**; if the site is slower, we
+   requests only, **at most 3 redirects and 5 seconds in total** (a hard wall-clock limit;
+   connections go only to the addresses the guard checked, ADR-0019); if the site is slower, we
    answer with a friendly "couldn't reach this site" error. (The crawler follows the site's
    own redirects again later, so nothing is lost.)
 2. **Abuse and duplicate guards** (§11): if this site has a scan that finished in the last
@@ -366,7 +367,8 @@ notice; secrets only in env vars.
   records its `region`.
 - **Leases:** a claimed job's lease lasts 10 minutes and the worker renews it after each
   page. Every loop, the worker first re-queues jobs whose lease expired (a crashed worker's
-  job comes back automatically).
+  job comes back automatically). Leases are fenced by the attempt number (ADR-0019): a
+  worker that lost its lease can't renew, complete or fail the job any more.
 - **Idempotent retries:** a new attempt starts by deleting that scan's old pages/findings;
   findings + score are written in one transaction.
 - **Scheduler:** runs inside the worker loop every 10 minutes; it can't create duplicates

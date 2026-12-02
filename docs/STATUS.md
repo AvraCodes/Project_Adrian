@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q9 hardening (ADR-0019): `canonical_origin` connects only to the addresses the guard
+  checked (no DNS rebinding) and stops at a true 5 s wall-clock deadline (slow-drip safe);
+  job leases fenced by attempt number, so a stale worker can't renew, complete or fail a job.
 - M2 2.1–2.8: six-page compliant and planted fixture sites; strict evidence models; tracker
   catalogue; repository-root media store and `/media/{key}` route; DNS-pinning HTTP/HTTPS
   egress proxy; robots-aware same-origin crawler; Playwright capture with fresh contexts,
