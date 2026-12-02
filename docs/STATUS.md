@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q9 hardening (ADR-0019): `canonical_origin` connects only to the addresses the guard
+  checked (no DNS rebinding) and stops at a true 5 s wall-clock deadline (slow-drip safe);
+  job leases fenced by attempt number, so a stale worker can't renew, complete or fail a job.
 - M2 review fixes (PR #8): watchdog kills Chromium at the hard deadline and every page call
   is time-limited (endless-loop page can't hang the worker); a broken page is saved with
   `capture_error` and the scan continues; forms read via attributes (no DOM clobbering);

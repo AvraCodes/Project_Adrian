@@ -19,10 +19,13 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from adrian.scanner.net_guard import InvalidUrlError, check_url
+from adrian.scanner.net_guard import InvalidUrlError, parse_url, resolve_and_check_host
+from adrian.scanner.pinned_transport import PinnedBackend, build_transport
 
 # This runs inside an API request and contacts a stranger's server, so it is tightly capped
-# (ARCHITECTURE §5): at most 3 redirects, and 5 seconds in total across every hop.
+# (ARCHITECTURE §5): at most 3 redirects, and 5 seconds in total across every hop. The 5
+# seconds is a hard wall-clock limit, enforced on every socket operation
+# (scanner/pinned_transport.py), so a server that sends its answer slowly can't stretch it.
 MAX_REDIRECTS = 3
 TOTAL_TIMEOUT_SECONDS = 5.0
 
@@ -83,6 +86,14 @@ def _origin_of(url: str) -> str:
     return f"{parsed.scheme}://{host}{port}"
 
 
+def _check_and_pin(url: str, allow_private: bool, backend: PinnedBackend) -> None:
+    """Run the network guard on `url` and pin its host to the addresses that passed."""
+    target = parse_url(url, allow_private)
+    addresses = resolve_and_check_host(target.host, target.port, allow_private)
+    # httpcore hands the backend the host as it appears in the URL (IDNA, no brackets).
+    backend.pins[httpx.URL(url).raw_host.decode("ascii").lower()] = addresses
+
+
 def canonical_origin(
     raw_url: str,
     allow_private: bool,
@@ -97,20 +108,21 @@ def canonical_origin(
     callers leave both out.
     """
     url = raw_url
-    check_url(url, allow_private)
 
     # One deadline for the whole redirect chain, not one per request: four slow hops must
     # not add up to 20 seconds of a visitor waiting on the API.
     deadline = clock() + total_timeout_s
 
-    # Known v1 limitation: httpx looks the hostname up again when it connects, so a DNS
-    # answer could change between our check and the connection (DNS rebinding). That window
-    # only affects this single HEAD/GET per hop; in M2 the browser-level guard re-checks
-    # every request the crawler makes, so we deliberately don't over-engineer this.
+    # Real connections go only to the addresses the network guard checked (no second DNS
+    # lookup, so no DNS rebinding) and stop at the deadline. Tests pass a fake transport.
+    backend = PinnedBackend(deadline=deadline, clock=clock)
+    _check_and_pin(url, allow_private, backend)
+
     with httpx.Client(
-        transport=transport,
+        transport=transport or build_transport(backend),
         follow_redirects=False,  # never let httpx follow a hop we haven't checked
         headers={"User-Agent": user_agent},
+        trust_env=False,  # ignore HTTP_PROXY etc. from the environment
     ) as client:
         for hop in range(MAX_REDIRECTS + 1):
             # Before each hop, see how much of the total budget is left. Out of time means
@@ -120,10 +132,8 @@ def canonical_origin(
                 raise UnreachableSiteError(
                     f"gave up after {total_timeout_s}s in total, next hop was {url!r}"
                 )
-            # Each request may only use what is left of the budget. httpx applies this limit
-            # to each phase (connect, send, each read) rather than to the request as a
-            # whole, so a server dribbling its headers byte by byte could stretch one hop
-            # past the budget; the check above still stops the chain at the next hop.
+            # Each request may only use what is left of the budget (the pinned transport also
+            # enforces the deadline on every read, so a slow-drip server can't stretch it).
             client.timeout = httpx.Timeout(remaining_s)
             try:
                 response = _fetch_headers(client, url)
@@ -149,7 +159,7 @@ def canonical_origin(
                 next_url = str(httpx.URL(url).join(location))
             except httpx.InvalidURL as err:
                 raise UnreachableSiteError(f"bad redirect location {location!r}") from err
-            check_url(next_url, allow_private)
+            _check_and_pin(next_url, allow_private, backend)
             url = next_url
 
     # Unreachable: the loop always returns or raises. Kept for the type checker.

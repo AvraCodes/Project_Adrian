@@ -23,6 +23,7 @@ write a new ADR that supersedes it and link both ways.
 | 0016 | [CI checks and a protected `main`](ADR-0016-ci-and-branch-protection.md) | Accepted (amended by 0017) |
 | 0017 | [Review board, AI reviewers, "nothing breaks main"](ADR-0017-review-board.md) | Accepted |
 | 0018 | [Browser reaches the internet only through a checking proxy](ADR-0018-browser-egress-proxy.md) | Accepted (refines 0010) |
+| 0019 | [Pinned, deadline-bound origin check and fenced job leases](ADR-0019-pinned-origin-check-and-lease-fencing.md) | Accepted |
 
 ## Template
 
