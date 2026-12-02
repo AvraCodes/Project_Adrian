@@ -1,0 +1,41 @@
+meta {
+  name: Create scan
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/scans
+  body: json
+  auth: none
+}
+
+body:json {
+  { "url": "example.com" }
+}
+
+vars:post-response {
+  scanId: res.body.id
+  siteId: res.body.site_id
+}
+
+tests {
+  test("returns a new (201) or reused (200) scan", function () {
+    expect([200, 201]).to.include(res.getStatus());
+    expect(res.getBody().status).to.be.oneOf(["queued", "running", "done", "failed"]);
+    expect(res.getBody().origin).to.equal("https://example.com");
+  });
+}
+
+docs {
+  Start a scan of a website. Adrian works out the site's canonical origin (follows up to
+  3 redirects in at most 5 seconds; `www.` and the bare domain count as one site).
+
+  - 201: a new scan was queued; the worker picks it up within seconds.
+  - 200 with `reused: true`: a scan of this site finished in the last 15 minutes, or one is
+    already running, so you get that one instead of a duplicate.
+  - 400: the address isn't a website Adrian can scan (bad URL, private network, odd port).
+  - 429: too many scans from your network this hour.
+
+  Saves `scanId` and `siteId` for the requests below.
+}

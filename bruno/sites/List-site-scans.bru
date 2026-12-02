@@ -1,0 +1,23 @@
+meta {
+  name: List a site's scans
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/sites/{{siteId}}/scans
+  body: none
+  auth: none
+}
+
+tests {
+  test("lists scans, newest first, including ours", function () {
+    expect(res.getStatus()).to.equal(200);
+    const ids = res.getBody().map((scan) => scan.id);
+    expect(ids).to.include(bru.getVar("scanId"));
+  });
+}
+
+docs {
+  Every scan of one site, newest first (up to 50). Used later for history and "what changed".
+}

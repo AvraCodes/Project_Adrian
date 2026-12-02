@@ -1,0 +1,27 @@
+meta {
+  name: Reject a bad URL
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/scans
+  body: json
+  auth: none
+}
+
+body:json {
+  { "url": "ftp://example.com/file" }
+}
+
+tests {
+  test("refuses with a friendly message", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().detail).to.be.a("string").and.not.be.empty;
+  });
+}
+
+docs {
+  Only normal web addresses (http/https, ports 80/443) can be scanned. Anything else gets a
+  400 with a plain-English `detail`.
+}

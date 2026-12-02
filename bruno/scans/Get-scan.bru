@@ -1,0 +1,24 @@
+meta {
+  name: Get scan
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/scans/{{scanId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns the scan created above", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().id).to.equal(bru.getVar("scanId"));
+  });
+}
+
+docs {
+  Status and progress of one scan (`queued` → `running` → `done` or `failed`), with
+  `pages_scanned` / `pages_found` for a progress bar and `score` once done. Run "Create scan"
+  first; it sets `scanId`.
+}

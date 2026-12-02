@@ -1,0 +1,23 @@
+meta {
+  name: Get site
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/sites/{{siteId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns the site of the scan created earlier", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().origin).to.equal("https://example.com");
+  });
+}
+
+docs {
+  A site is the scanned website itself, identified by its canonical origin. Run
+  "Create scan" first; it sets `siteId`.
+}
