@@ -1,0 +1,94 @@
+# AI review: two reviewer agents read every PR and comment on it (ADR-0017).
+#
+# Big picture: the reviewer personas we use locally (.claude/agents/) also run here, on
+# GitHub Models, which is free for every GitHub account and needs no API key (the
+# workflow's own token with `models: read` is enough):
+#   review-architect   the cto-reviewer persona: architecture, pillars, security, scope, golden rules
+#   review-qa          the qa-engineer persona: correctness, tests, regressions
+# Each posts one summary comment with its findings. REQUEST_CHANGES turns its check red.
+# These checks are advisory, not required: Avra reads them and decides. CodeRabbit also
+# reviews PRs into main (.coderabbit.yaml).
+#
+# Safety, because this is a public repo and the PR under review is untrusted:
+# - The persona, the golden rules and the review script come from the TARGET branch, so a
+#   PR can't rewrite its own reviewer.
+# - The model gets no tools; the script only posts the model's text as a comment.
+# - The checkout doesn't keep the token on disk.
+# Free-tier limits (requests per day) apply; if they are hit, the reviewer warns and passes.
+
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  models: read
+
+# A new push replaces the review of the previous one.
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: review-${{ matrix.reviewer }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Fork and Dependabot PRs get a read-only token and can't comment; drafts wait.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.draft == false
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - reviewer: architect
+            persona: .claude/agents/cto-reviewer.md
+          - reviewer: qa
+            persona: .claude/agents/qa-engineer.md
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Persona, rules and the review script from the target branch (trusted); the diff from the PR.
+      # If the target branch doesn't have them yet (early stacked PRs), use the PR's copy.
+      - name: Prepare the briefing and the diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PERSONA: ${{ matrix.persona }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/board"
+          for f in "$PERSONA" CLAUDE.md .github/scripts/ai_review.py; do
+            out="$RUNNER_TEMP/board/$(basename "$f")"
+            if git show "origin/$BASE_REF:$f" > "$out" 2>/dev/null; then
+              continue
+            elif [ -f "$f" ]; then
+              echo "::warning::$f not on $BASE_REF yet; using the PR's copy."
+              cp "$f" "$out"
+            else
+              # Very early PRs have no personas or CLAUDE.md anywhere yet; review anyway.
+              echo "::warning::$f doesn't exist yet; reviewing with the built-in focus only."
+              echo "(not available yet)" > "$out"
+            fi
+          done
+          gh pr diff "$PR" -R "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/board/pr.diff"
+
+      - name: Review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REVIEWER: ${{ matrix.reviewer }}
+          PERSONA_FILE: ${{ runner.temp }}/board/${{ matrix.reviewer == 'architect' && 'cto-reviewer.md' || 'qa-engineer.md' }}
+          RULES_FILE: ${{ runner.temp }}/board/CLAUDE.md
+          DIFF_FILE: ${{ runner.temp }}/board/pr.diff
+          MODEL: ${{ vars.AI_REVIEW_MODEL || 'openai/gpt-4.1-mini' }}
+        run: python3 "$RUNNER_TEMP/board/ai_review.py"
