@@ -1,0 +1,6 @@
+<!-- hostile: test-only page, not part of the planted DPDP fixtures. Its script freezes the page with an endless loop shortly after load, to prove the scanner's deadline still stops the browser. -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hostile page</title></head>
+<body><main><h1>This page never stops running</h1></main><script>setTimeout(() => { while (true) {} }, 100);</script></body>
+</html>

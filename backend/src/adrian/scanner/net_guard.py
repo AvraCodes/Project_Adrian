@@ -19,6 +19,7 @@ Output: nothing on success; raises `InvalidUrlError` or `BlockedTargetError` oth
 import ipaddress
 import re
 import socket
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 type IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -82,6 +83,15 @@ class BlockedTargetError(ValueError):
         self.detail = detail
 
 
+@dataclass(frozen=True, slots=True)
+class UrlTarget:
+    """A URL's checked connection details, with the effective default port included."""
+
+    scheme: str
+    host: str
+    port: int
+
+
 def is_ip_allowed(ip: IPAddress) -> bool:
     """True only if `ip` is an ordinary public internet address."""
     # An IPv6 form of an IPv4 address (::ffff:10.0.0.1) is judged by the IPv4 inside it,
@@ -138,6 +148,11 @@ def _parse_literal_ip(host: str) -> IPAddress | None:
 
 def check_host(host: str, port: int | None, allow_private: bool) -> None:
     """Refuse `host` if it is, or resolves to, any non-public address (unless allow_private)."""
+    resolve_and_check_host(host, port, allow_private)
+
+
+def resolve_and_check_host(host: str, port: int | None, allow_private: bool) -> list[IPAddress]:
+    """Resolve once, enforce the host policy and return only those checked addresses."""
     if not host:
         raise InvalidUrlError("missing host")
 
@@ -158,18 +173,16 @@ def check_host(host: str, port: int | None, allow_private: bool) -> None:
         if not addresses:
             raise InvalidUrlError(f"host {host!r} resolved to no addresses")
 
-    if allow_private:
-        return
-
     # A hostname with several addresses is refused if even one is private: the HTTP
     # client might pick any of them when it connects.
     blocked = [str(ip) for ip in addresses if not is_ip_allowed(ip)]
-    if blocked:
+    if blocked and not allow_private:
         raise BlockedTargetError(f"host {host!r} (port {port}) resolves to blocked {blocked}")
+    return addresses
 
 
-def check_url(url: str, allow_private: bool) -> None:
-    """Refuse any URL that isn't a plain public http(s) web address."""
+def parse_url(url: str, allow_private: bool) -> UrlTarget:
+    """Validate URL shape without DNS so a caller can resolve once and pin its connection."""
     # Shape checks first: cheap, and they stop parser tricks before we parse.
     if len(url) > MAX_URL_LENGTH:
         raise InvalidUrlError(
@@ -206,4 +219,11 @@ def check_url(url: str, allow_private: bool) -> None:
             user_message="Adrian only scans websites on the standard web ports (80 and 443).",
         )
 
-    check_host(host, port, allow_private)
+    effective_port = port if port is not None else (443 if parts.scheme.lower() == "https" else 80)
+    return UrlTarget(scheme=parts.scheme.lower(), host=host, port=effective_port)
+
+
+def check_url(url: str, allow_private: bool) -> None:
+    """Refuse any URL that isn't a plain public http(s) web address."""
+    target = parse_url(url, allow_private)
+    check_host(target.host, target.port, allow_private)

@@ -25,7 +25,11 @@ run without Postgres doing anything special.
 import os
 import uuid
 from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 
 import pytest
 from alembic import command
@@ -163,3 +167,25 @@ def make_scan(session: Session) -> Callable[..., Scan]:
         return scan
 
     return _make_scan
+
+
+@pytest.fixture
+def serve_fixture_site() -> Callable[[Path], AbstractContextManager[str]]:
+    """Serve one static fixture folder on a random localhost port until its context exits."""
+
+    @contextmanager
+    def serve(site_directory: Path) -> Iterator[str]:
+        # Each test gets its own ephemeral port, so parallel scanner tests do not collide.
+        handler = partial(SimpleHTTPRequestHandler, directory=str(site_directory))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+            server.server_close()
+
+    return serve

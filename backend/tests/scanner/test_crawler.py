@@ -1,0 +1,191 @@
+"""
+Crawler tests.
+
+Big picture: discovery must request robots.txt first, skip disallowed paths, prefer legal and
+contact pages, cap the number of pages, and keep every discovered URL on the starting origin.
+It must also respect the scan deadline during slow downloads, follow robots.txt redirects
+(RFC 9309), and put only real HTML pages into the plan.
+"""
+
+import time
+from pathlib import Path
+
+from adrian.scanner import crawler
+from adrian.scanner.crawler import CrawlPlan, crawl_site
+from adrian.scanner.egress_proxy import EgressProxy
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+USER_AGENT = "AdrianBot-Test/1.0"
+
+
+def test_crawler_honours_robots_prioritizes_pages_and_stays_on_origin(
+    serve_fixture_site,
+) -> None:
+    """The local bad-shop crawl uses its proxy and never requests a disallowed or outside URL."""
+    fixture_folder = REPO_ROOT / "fixtures" / "sites" / "bad-shop"
+    with serve_fixture_site(fixture_folder) as origin, EgressProxy(allow_private=True) as proxy:
+        result = crawl_site(
+            origin,
+            proxy_url=proxy.url,
+            user_agent=USER_AGENT,
+            max_pages=6,
+            page_timeout_s=3,
+            polite_delay_s=0,
+        )
+
+    assert len(result.urls) == 6
+    assert result.urls[0] == f"{origin}/"
+    assert result.pages_found == 6
+    assert all(url.startswith(origin) for url in result.urls)
+    assert not any(url.endswith("/blocked.html") for url in result.urls)
+    assert not any("outside.example" in url for url in result.urls)
+    assert result.urls.index(f"{origin}/privacy.html") < result.urls.index(f"{origin}/product.html")
+
+
+def test_crawler_respects_page_limit(serve_fixture_site) -> None:
+    """A small page limit is honored even if the fixture links to more pages."""
+    fixture_folder = REPO_ROOT / "fixtures" / "sites" / "good-shop"
+    with serve_fixture_site(fixture_folder) as origin, EgressProxy(allow_private=True) as proxy:
+        result = crawl_site(
+            origin,
+            proxy_url=proxy.url,
+            user_agent=USER_AGENT,
+            max_pages=2,
+            page_timeout_s=3,
+            polite_delay_s=0,
+        )
+
+    assert len(result.urls) == 2
+
+
+def _crawl(origin: str, **overrides) -> CrawlPlan:
+    """Crawl through a real checking proxy with test-friendly defaults."""
+    options = {"max_pages": 30, "page_timeout_s": 5, "polite_delay_s": 0} | overrides
+    with EgressProxy(allow_private=True) as proxy:
+        return crawl_site(origin, proxy_url=proxy.url, user_agent=USER_AGENT, **options)
+
+
+def _trickle(handler) -> None:
+    """Send an HTML page one byte per second for 40 s; each read beats httpx's timeout."""
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/html")
+    handler.end_headers()
+    for _second in range(40):
+        try:
+            handler.wfile.write(b" ")
+            handler.wfile.flush()
+        except OSError:
+            return
+        time.sleep(1)
+
+
+HOME_WITH_TRICKLE = '<html><body><a href="/trickle">t</a><a href="/privacy">p</a></body></html>'
+
+
+def test_slow_drip_page_is_cut_off_at_the_scan_deadline(serve_routes) -> None:
+    """A byte-a-second page cannot hold the crawl past the scan's hard deadline."""
+    routes = {"/": HOME_WITH_TRICKLE, "/trickle": _trickle, "/privacy": "<html>notice</html>"}
+    with serve_routes(routes) as origin:
+        started = time.monotonic()
+        plan = _crawl(origin, page_timeout_s=30, deadline=started + 4)
+        elapsed = time.monotonic() - started
+
+    assert elapsed < 7
+    assert plan.partial is True
+    assert f"{origin}/trickle" not in plan.urls
+
+
+def test_slow_drip_page_is_cut_off_by_the_page_clock(serve_routes) -> None:
+    """Without a scan deadline, the per-page wall clock still stops a slow drip."""
+    routes = {"/": HOME_WITH_TRICKLE, "/trickle": _trickle, "/privacy": "<html>notice</html>"}
+    with serve_routes(routes) as origin:
+        started = time.monotonic()
+        plan = _crawl(origin, page_timeout_s=2)
+        elapsed = time.monotonic() - started
+
+    assert elapsed < 6
+    assert plan.partial is True
+    assert set(plan.urls) == {f"{origin}/", f"{origin}/privacy"}
+
+
+def test_robots_redirect_on_the_same_site_is_followed(serve_routes) -> None:
+    """robots.txt -> 301 -> a same-site file that disallows /private (RFC 9309 redirects)."""
+    routes = {
+        "/": '<html><a href="/privacy">p</a><a href="/private">x</a></html>',
+        "/privacy": "<html>notice</html>",
+        "/private": "<html>secret</html>",
+        "/robots-real.txt": (
+            200,
+            {"Content-Type": "text/plain"},
+            b"User-agent: *\nDisallow: /private\n",
+        ),
+    }
+    with serve_routes(routes) as origin:
+        routes["/robots.txt"] = (301, {"Location": "/robots-step.txt"}, b"")
+        routes["/robots-step.txt"] = (302, {"Location": f"{origin}/robots-real.txt"}, b"")
+        plan = _crawl(origin)
+
+    assert plan.robots_block is None
+    assert set(plan.urls) == {f"{origin}/", f"{origin}/privacy"}
+
+
+def test_endless_robots_redirects_allow_crawling(serve_routes) -> None:
+    """More than five redirects means "no robots.txt", not "disallow everything"."""
+    routes = {"/": "<html>home</html>", "/robots.txt": (302, {"Location": "/robots.txt"}, b"")}
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    assert plan.robots_block is None
+    assert plan.urls == (f"{origin}/",)
+
+
+def test_robots_body_is_capped_at_500_kib(serve_routes) -> None:
+    """Rules after the first 500 KiB of robots.txt are ignored, as RFC 9309 allows."""
+    padding = b"# filler line to make the file large\n" * 20_000
+    robots = b"User-agent: *\n" + padding + b"Disallow: /\n"
+    routes = {
+        "/": "<html>home</html>",
+        "/robots.txt": (200, {"Content-Type": "text/plain"}, robots),
+    }
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    assert len(robots) > crawler.ROBOTS_MAX_BYTES
+    assert plan.urls == (f"{origin}/",)
+
+
+def test_robots_that_disallow_everything_are_reported(serve_routes) -> None:
+    """A site that blocks all crawlers yields no pages and a reason the worker can show."""
+    robots = (200, {"Content-Type": "text/plain"}, b"User-agent: *\nDisallow: /\n")
+    with serve_routes({"/": "<html>home</html>", "/robots.txt": robots}) as origin:
+        plan = _crawl(origin)
+
+    assert plan.urls == ()
+    assert plan.robots_block == "disallowed"
+
+
+def test_robots_server_error_is_reported_as_unreachable(serve_routes) -> None:
+    """A 5xx robots.txt means we stay out, and say robots.txt couldn't be read."""
+    with serve_routes({"/": "<html>home</html>", "/robots.txt": (503, {}, b"down")}) as origin:
+        plan = _crawl(origin)
+
+    assert plan.urls == ()
+    assert plan.robots_block == "unreachable"
+
+
+def test_plan_holds_only_html_pages_and_dedupes_redirect_targets(serve_routes) -> None:
+    """`/privacy` -> `/privacy/` takes one slot; PDFs, 404s and redirects take none."""
+    routes = {
+        "/": (
+            '<html><a href="/privacy">p</a><a href="/privacy/">p2</a>'
+            '<a href="/terms.pdf">t</a><a href="/missing">m</a></html>'
+        ),
+        "/privacy": (301, {"Location": "/privacy/"}, b""),
+        "/privacy/": "<html>notice</html>",
+        "/terms.pdf": (200, {"Content-Type": "application/pdf"}, b"%PDF-1.4 <html>"),
+    }
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    assert plan.urls == (f"{origin}/", f"{origin}/privacy/")
+    assert plan.pages_found == 2

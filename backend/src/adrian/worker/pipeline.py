@@ -1,14 +1,15 @@
 """
 The scan pipeline: what the worker does with one scan job.
 
-THIS IS A STUB (milestone M1). It proves the plumbing (queue → worker → scan row turns
-`done`) without visiting any website. Milestones M2–M3 replace the fake "work" step with
-the real stages: capture (scanner) → enrich (ai) → check (checks) → score (reporting),
-as described in docs/01-architecture/ARCHITECTURE.md §5.
+The worker clears an earlier attempt, discovers and captures same-origin pages, stores each
+page evidence and screenshot, then marks the scan done. Later milestones add enrichment, checks
+and scoring as described in docs/01-architecture/ARCHITECTURE.md §5.
 
 What already behaves like the real thing:
-- A retried scan starts by deleting the pages and findings an earlier attempt left behind,
-  so retries never duplicate rows (ARCHITECTURE §12).
+- A retried scan starts by deleting the pages, findings and screenshots an earlier attempt
+  left behind, so retries never duplicate rows or leave orphan files (ARCHITECTURE §12).
+- When robots.txt keeps us off the whole site, the scan still finishes, with a plain note
+  in `scans.error` telling the user why no pages were scanned.
 - The final results are written in one transaction, then the scan is marked `done`.
 - `mark_scan_failed` and `fail_scans_whose_job_gave_up` turn a scan `failed` with a
   plain-language message once its job has no retries left.
@@ -22,28 +23,90 @@ from sqlalchemy import cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
-from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus
-
-# How long the stub pretends to work. Tests set this to 0 so they run instantly.
-STUB_SECONDS = 1.0
+from adrian.config import get_settings
+from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
+from adrian.scanner.crawler import crawl_site
+from adrian.scanner.egress_proxy import EgressProxy
+from adrian.scanner.page_capture import capture_pages
+from adrian.storage.media import LocalMediaStore, MediaStore
 
 # What a user sees when a scan could not be finished. Technical detail goes to the logs.
 SCAN_FAILED_MESSAGE = "We couldn't finish scanning this site. Please try again later."
 
+# Shown (via `scans.error`, with status `done`) when robots.txt stopped the whole scan.
+ROBOTS_NOTES = {
+    "disallowed": (
+        "This site's robots.txt asks crawlers like Adrian not to visit its pages, so no "
+        "pages were scanned. Allow Adrian in robots.txt and scan again."
+    ),
+    "unreachable": (
+        "We couldn't read this site's robots.txt, so to be safe no pages were scanned. "
+        "Please try again later."
+    ),
+}
+
 
 def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], None]) -> None:
-    """Run (for now: pretend to run) one scan from start to finish."""
-    _start_fresh(session, scan_id)
+    """Capture a bounded set of pages and finish with the evidence collected so far."""
+    settings = get_settings()
+    media = LocalMediaStore(settings.media_dir)
+    _start_fresh(session, scan_id, media)
+    scan = session.get_one(Scan, scan_id)
+    origin = session.get_one(Site, scan.site_id).origin
+    started = time.monotonic()
+    deadline = started + settings.scan_hard_timeout_seconds
+    scanned = 0
+    with EgressProxy(allow_private=settings.allow_private_targets) as proxy:
+        plan = crawl_site(
+            origin,
+            proxy_url=proxy.url,
+            user_agent=settings.scan_user_agent,
+            max_pages=settings.scan_max_pages,
+            page_timeout_s=settings.scan_page_timeout_seconds,
+            deadline=deadline,
+        )
 
-    # Stub "capture" stage. The real one visits pages and calls renew_lease after each page
-    # so the queue knows this worker is still alive.
-    capture_started = time.monotonic()
-    time.sleep(STUB_SECONDS)
-    renew_lease()
-    capture_seconds = round(time.monotonic() - capture_started, 3)
+        def save_page(evidence, screenshot: bytes) -> None:
+            nonlocal scanned
+            key = f"scans/{scan_id}/pages/{scanned + 1}.png" if screenshot else None
+            if key:
+                media.put(key, screenshot, "image/png")
+            session.add(
+                Page(
+                    scan_id=scan_id,
+                    url=evidence.url,
+                    http_status=evidence.http_status,
+                    title=evidence.title,
+                    screenshot_key=key,
+                    evidence=evidence.model_dump(mode="json"),
+                )
+            )
+            scanned += 1
+            session.execute(
+                update(Scan)
+                .where(Scan.id == scan_id)
+                .values(pages_found=plan.pages_found, pages_scanned=scanned)
+            )
+            session.commit()
+            renew_lease()
 
-    # Write the results and mark the scan done in a single transaction, so a crash can
-    # never leave a half-finished report behind.
+        capture_pages(
+            origin,
+            plan.urls,
+            pages_found=plan.pages_found,
+            proxy_url=proxy.url,
+            user_agent=settings.scan_user_agent,
+            allow_private=settings.allow_private_targets,
+            page_timeout_s=settings.scan_page_timeout_seconds,
+            deadline=deadline,
+            initially_partial=plan.partial,
+            on_page=save_page,
+        )
+        # Keep page discovery progress even if the deadline expires before Chromium starts.
+        session.execute(update(Scan).where(Scan.id == scan_id).values(pages_found=plan.pages_found))
+        session.commit()
+    capture_seconds = round(time.monotonic() - started, 3)
+
     session.execute(
         update(Scan)
         .where(Scan.id == scan_id)
@@ -51,12 +114,15 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             status=ScanStatus.DONE,
             finished_at=func.now(),
             stage_timings={"capture": capture_seconds},
+            pages_found=plan.pages_found,
+            pages_scanned=scanned,
+            error=ROBOTS_NOTES.get(plan.robots_block) if plan.robots_block else None,
         )
     )
     session.commit()
 
 
-def _start_fresh(session: Session, scan_id: uuid.UUID) -> None:
+def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> None:
     """Clear rows from any earlier attempt and mark the scan running (idempotent retry)."""
     # An earlier attempt may have crashed half-way; its pages and findings must go first.
     session.execute(delete(Finding).where(Finding.scan_id == scan_id))
@@ -80,6 +146,10 @@ def _start_fresh(session: Session, scan_id: uuid.UUID) -> None:
         session.rollback()
         raise LookupError(f"scan {scan_id} not found")
     session.commit()
+
+    # Screenshots from the earlier attempt would otherwise stay on disk with no row pointing
+    # at them, which breaks our own retention promise (CLAUDE.md rule 13).
+    media.delete_prefix(f"scans/{scan_id}")
 
 
 def mark_scan_failed(session: Session, scan_id: uuid.UUID, friendly_error: str) -> None:

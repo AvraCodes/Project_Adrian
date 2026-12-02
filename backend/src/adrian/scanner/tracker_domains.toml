@@ -1,0 +1,102 @@
+# Known third-party tracker hosts used by scanner/trackers.py.
+# Keep domains specific enough to avoid matching unrelated company services.
+
+[[tracker]]
+domain = "connect.facebook.net"
+company = "Meta"
+category = "advertising"
+
+[[tracker]]
+domain = "facebook.com"
+company = "Meta"
+category = "advertising"
+
+[[tracker]]
+domain = "googleadservices.com"
+company = "Google Ads"
+category = "advertising"
+
+[[tracker]]
+domain = "doubleclick.net"
+company = "Google Ads"
+category = "advertising"
+
+[[tracker]]
+domain = "google-analytics.com"
+company = "Google Analytics"
+category = "analytics"
+
+[[tracker]]
+domain = "googletagmanager.com"
+company = "Google Tag Manager"
+category = "tag_manager"
+
+[[tracker]]
+domain = "hotjar.com"
+company = "Hotjar"
+category = "session_replay"
+
+[[tracker]]
+domain = "clarity.ms"
+company = "Microsoft Clarity"
+category = "session_replay"
+
+[[tracker]]
+domain = "linkedin.com"
+company = "LinkedIn Insight"
+category = "advertising"
+
+[[tracker]]
+domain = "licdn.com"
+company = "LinkedIn Insight"
+category = "advertising"
+
+[[tracker]]
+domain = "tiktok.com"
+company = "TikTok Pixel"
+category = "advertising"
+
+[[tracker]]
+domain = "criteo.com"
+company = "Criteo"
+category = "advertising"
+
+[[tracker]]
+domain = "taboola.com"
+company = "Taboola"
+category = "advertising"
+
+[[tracker]]
+domain = "outbrain.com"
+company = "Outbrain"
+category = "advertising"
+
+[[tracker]]
+domain = "mixpanel.com"
+company = "Mixpanel"
+category = "analytics"
+
+[[tracker]]
+domain = "amplitude.com"
+company = "Amplitude"
+category = "analytics"
+
+[[tracker]]
+domain = "segment.io"
+company = "Segment"
+category = "analytics"
+
+[[tracker]]
+domain = "moengage.com"
+company = "MoEngage"
+category = "analytics"
+
+[[tracker]]
+domain = "clevertap.com"
+company = "CleverTap"
+category = "analytics"
+
+[[tracker]]
+domain = "webengage.com"
+company = "WebEngage"
+category = "analytics"

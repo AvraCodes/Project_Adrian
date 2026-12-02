@@ -1,0 +1,419 @@
+"""
+Polite, same-origin page discovery.
+
+Big picture: the worker asks the crawler for a bounded list of useful pages before Chromium
+captures them. Robots rules and every discovery request use the checking proxy, and links
+outside the submitted site's origin are never added to the crawl.
+
+Only pages that answered 2xx with HTML go into the plan, so redirects, PDFs and error pages
+never take one of the scan's page slots. Every download is cut off at the scan deadline and
+at a per-page wall clock, because a server that drips one byte a second never trips httpx's
+per-read timeout.
+"""
+
+from __future__ import annotations
+
+import heapq
+import re
+import time
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from typing import Literal
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
+import httpx
+
+MAX_DISCOVERY_BYTES = 2 * 1024 * 1024
+DEFAULT_POLITE_DELAY_SECONDS = 0.5
+# RFC 9309: crawlers follow at least five redirects for robots.txt and may stop reading
+# after 500 KiB.
+ROBOTS_MAX_REDIRECTS = 5
+ROBOTS_MAX_BYTES = 500 * 1024
+# Redirects and broken links don't take page slots, so cap the total number of discovery
+# requests separately to stay polite on sites full of redirects.
+FETCHES_PER_PAGE_SLOT = 2
+REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+@dataclass(frozen=True, slots=True)
+class CrawlPlan:
+    """Pages to capture, how many unique crawlable URLs were found, and timeout state."""
+
+    urls: tuple[str, ...]
+    pages_found: int
+    partial: bool = False
+    # Set when robots.txt stopped us from visiting even the home page: "disallowed" when the
+    # site asks crawlers to stay out, "unreachable" when robots.txt could not be read.
+    robots_block: Literal["disallowed", "unreachable"] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RobotsRule:
+    """One allow or disallow path pattern from the selected robots group."""
+
+    allow: bool
+    path: str
+
+
+# Rule sets for "crawl nothing" (unreadable robots.txt) and "crawl anything" (no file).
+DISALLOW_ALL = (RobotsRule(allow=False, path="/"),)
+ALLOW_ALL: tuple[RobotsRule, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _Document:
+    """One discovery response, with at most a capped prefix of its body."""
+
+    status: int
+    content_type: str
+    text: str
+    location: str | None
+    # True when the body was cut off by the deadline or page clock, not by its natural end.
+    timed_out: bool = False
+
+
+class _LinkParser(HTMLParser):
+    """Collect links and notice whether a discovered page contains a form."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.links: list[tuple[str, str]] = []
+        self.has_forms = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Read only anchor destinations and a form-presence flag from the HTML."""
+        attributes = dict(attrs)
+        if tag.lower() == "form":
+            self.has_forms = True
+        if tag.lower() == "a" and attributes.get("href"):
+            self.links.append((attributes["href"] or "", attributes.get("aria-label") or ""))
+
+
+def crawl_site(
+    origin: str,
+    *,
+    proxy_url: str,
+    user_agent: str,
+    max_pages: int,
+    page_timeout_s: float,
+    polite_delay_s: float = DEFAULT_POLITE_DELAY_SECONDS,
+    deadline: float | None = None,
+) -> CrawlPlan:
+    """Find up to `max_pages` same-origin HTML pages without bypassing the proxy."""
+    origin_root = origin.rstrip("/") + "/"
+    client = httpx.Client(
+        proxy=proxy_url,
+        trust_env=False,
+        follow_redirects=False,
+        headers={"User-Agent": user_agent},
+        timeout=httpx.Timeout(page_timeout_s),
+    )
+    with client:
+        robots, robots_readable = _fetch_robots(
+            client, origin_root, user_agent, page_timeout_s, deadline
+        )
+        if not _robots_allows(robots, origin_root):
+            reason = "disallowed" if robots_readable else "unreachable"
+            timed_out = _deadline_passed(deadline)
+            return CrawlPlan(urls=(), pages_found=0, partial=timed_out, robots_block=reason)
+        return _discover(
+            client, origin_root, robots, max_pages, page_timeout_s, polite_delay_s, deadline
+        )
+
+
+def _discover(
+    client: httpx.Client,
+    origin_root: str,
+    robots: tuple[RobotsRule, ...],
+    max_pages: int,
+    page_timeout_s: float,
+    polite_delay_s: float,
+    deadline: float | None,
+) -> CrawlPlan:
+    """Walk same-origin links in priority order and keep only pages that answered with HTML."""
+    # The home page is always checked first; later links are ordered by their likely use.
+    queue: list[tuple[int, int, str]] = []
+    found: set[str] = set()
+    not_pages: set[str] = set()
+    page_order = 0
+    _enqueue(queue, found, origin_root, origin_root, "home", False, page_order)
+    html_pages: list[str] = []
+    capture_priorities: dict[str, int] = {origin_root: 0}
+    fetches_left = max_pages * FETCHES_PER_PAGE_SLOT
+    partial = False
+    while queue and len(html_pages) < max_pages and fetches_left > 0:
+        if _deadline_passed(deadline):
+            partial = True
+            break
+        _priority, _order, url = heapq.heappop(queue)
+        if not _robots_allows(robots, url):
+            continue
+        fetches_left -= 1
+        try:
+            document = _fetch_document(client, url, page_timeout_s, deadline, MAX_DISCOVERY_BYTES)
+        except httpx.HTTPError:
+            not_pages.add(url)
+            continue
+
+        # A slow page is cut off: it is not used, and the plan is marked incomplete.
+        if document.timed_out:
+            partial = True
+            not_pages.add(url)
+        elif document.status in REDIRECT_STATUSES:
+            # Follow on-site redirects as new candidates; `found` dedupes `/a` -> `/a/`.
+            not_pages.add(url)
+            destination = _redirect_target(url, document.location)
+            if destination and _same_origin(destination, origin_root):
+                page_order += 1
+                _enqueue(queue, found, origin_root, destination, "", False, page_order)
+        elif 200 <= document.status < 300 and _is_html(document):
+            html_pages.append(url)
+            parser = _LinkParser()
+            parser.feed(document.text)
+            capture_priorities[url] = _page_priority(url, "", parser.has_forms)
+            for link, label in parser.links:
+                page_order += 1
+                _enqueue(
+                    queue,
+                    found,
+                    origin_root,
+                    urljoin(url, link),
+                    f"{link} {label}",
+                    parser.has_forms,
+                    page_order,
+                )
+        else:
+            # Errors and non-HTML files (PDFs, images) are never captured as pages.
+            not_pages.add(url)
+        if queue and polite_delay_s > 0:
+            remaining_s = _remaining_timeout(polite_delay_s, deadline)
+            if remaining_s > 0:
+                time.sleep(remaining_s)
+    partial = partial or (bool(queue) and _deadline_passed(deadline))
+
+    # Legal and contact pages go first, but the home page always leads.
+    capture_order = {url: index for index, url in enumerate(html_pages)}
+    html_pages.sort(key=lambda url: (capture_priorities.get(url, 7), capture_order[url]))
+    if origin_root in html_pages:
+        html_pages.remove(origin_root)
+        html_pages.insert(0, origin_root)
+    crawlable_found = sum(_robots_allows(robots, url) for url in found - not_pages)
+    return CrawlPlan(tuple(html_pages), crawlable_found, partial=partial)
+
+
+def _fetch_robots(
+    client: httpx.Client,
+    origin_root: str,
+    user_agent: str,
+    timeout_s: float,
+    deadline: float | None,
+) -> tuple[tuple[RobotsRule, ...], bool]:
+    """Read robots.txt before pages and return (rules, whether the file could be read).
+
+    Follows RFC 9309: up to five same-site redirects; a missing file, a 4xx, or too many
+    redirects allow crawling; a server error or network failure disallows everything.
+    """
+    robots_url = urljoin(origin_root, "/robots.txt")
+    for _redirect in range(ROBOTS_MAX_REDIRECTS + 1):
+        try:
+            document = _fetch_document(client, robots_url, timeout_s, deadline, ROBOTS_MAX_BYTES)
+        except httpx.HTTPError:
+            return DISALLOW_ALL, False
+        if document.timed_out:
+            return DISALLOW_ALL, False
+        if document.status in REDIRECT_STATUSES:
+            destination = _redirect_target(robots_url, document.location)
+            # A redirect to another site is treated like a missing robots.txt.
+            if not destination or not _same_site(destination, origin_root):
+                return ALLOW_ALL, True
+            robots_url = destination
+            continue
+        if 400 <= document.status < 500:
+            return ALLOW_ALL, True
+        if not 200 <= document.status < 300:
+            return DISALLOW_ALL, False
+        return _parse_robots(document.text, user_agent), True
+    # Too many redirects: RFC 9309 says to treat the file as unavailable, which allows all.
+    return ALLOW_ALL, True
+
+
+def _parse_robots(text: str, user_agent: str) -> tuple[RobotsRule, ...]:
+    """Select the most specific matching user-agent groups, or use the wildcard group."""
+    groups: list[tuple[list[str], list[RobotsRule]]] = []
+    agents: list[str] = []
+    rules: list[RobotsRule] = []
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", maxsplit=1)[0].strip()
+        if not line or ":" not in line:
+            continue
+        name, value = (part.strip() for part in line.split(":", maxsplit=1))
+        name = name.lower()
+        if name == "user-agent":
+            if rules:
+                groups.append((agents, rules))
+                agents, rules = [], []
+            agents.append(value.lower())
+        elif name in {"allow", "disallow"} and agents and value:
+            rules.append(RobotsRule(allow=name == "allow", path=value))
+    if agents:
+        groups.append((agents, rules))
+
+    agent_name = user_agent.split("/", maxsplit=1)[0].lower()
+    specific = [group_rules for group_agents, group_rules in groups if agent_name in group_agents]
+    wildcard = [group_rules for group_agents, group_rules in groups if "*" in group_agents]
+    selected = specific or wildcard
+    return tuple(rule for group_rules in selected for rule in group_rules)
+
+
+def _robots_allows(rules: tuple[RobotsRule, ...], url: str) -> bool:
+    """Apply the longest matching allow/disallow rule to the URL path and query."""
+    parts = urlsplit(url)
+    target = parts.path or "/"
+    if parts.query:
+        target = f"{target}?{parts.query}"
+    matches = [rule for rule in rules if _robots_pattern_matches(rule.path, target)]
+    if not matches:
+        return True
+    most_specific = max(matches, key=lambda rule: len(rule.path))
+    return most_specific.allow
+
+
+def _robots_pattern_matches(pattern: str, target: str) -> bool:
+    """Match robots wildcards and optional end markers without treating text as regex."""
+    anchored = pattern.endswith("$")
+    body = pattern[:-1] if anchored else pattern
+    expression = re.escape(body).replace(r"\*", ".*")
+    return re.match(f"^{expression}{'$' if anchored else ''}", target) is not None
+
+
+def _fetch_document(
+    client: httpx.Client,
+    url: str,
+    page_timeout_s: float,
+    deadline: float | None,
+    max_bytes: int,
+) -> _Document:
+    """Stream at most `max_bytes` through the proxy, stopping at the page or scan clock."""
+    # httpx's timeout is per read, so a byte-a-second server would never trip it; we also
+    # check our own wall clock after every chunk.
+    stop_at = time.monotonic() + _remaining_timeout(page_timeout_s, deadline)
+    if stop_at <= time.monotonic():
+        return _Document(status=0, content_type="", text="", location=None, timed_out=True)
+    client.timeout = httpx.Timeout(max(0.001, stop_at - time.monotonic()))
+    with client.stream("GET", url) as response:
+        body = bytearray()
+        timed_out = False
+        for chunk in response.iter_bytes():
+            body.extend(chunk)
+            if len(body) >= max_bytes:
+                del body[max_bytes:]
+                break
+            if time.monotonic() >= stop_at:
+                timed_out = True
+                break
+        encoding = response.encoding or "utf-8"
+        return _Document(
+            status=response.status_code,
+            content_type=response.headers.get("content-type", ""),
+            text=body.decode(encoding, errors="replace"),
+            location=response.headers.get("location"),
+            timed_out=timed_out,
+        )
+
+
+def _is_html(document: _Document) -> bool:
+    """Trust the Content-Type when there is one; only sniff the body when it is missing."""
+    content_type = document.content_type.lower()
+    if content_type:
+        return "text/html" in content_type or "application/xhtml+xml" in content_type
+    return "<html" in document.text[:512].lower()
+
+
+def _redirect_target(url: str, location: str | None) -> str | None:
+    """Resolve a redirect target; the caller rejects it if it leaves the starting origin."""
+    return urljoin(url, location) if location else None
+
+
+def _enqueue(
+    queue: list[tuple[int, int, str]],
+    found: set[str],
+    origin: str,
+    candidate: str,
+    label: str,
+    source_has_form: bool,
+    order: int,
+) -> None:
+    """Add a unique same-origin HTTP URL with privacy and contact pages ahead of others."""
+    cleaned = _without_fragment(candidate)
+    if not _same_origin(cleaned, origin) or cleaned in found:
+        return
+    found.add(cleaned)
+    heapq.heappush(queue, (_page_priority(cleaned, label, source_has_form), order, cleaned))
+
+
+def _page_priority(url: str, label: str, source_has_form: bool) -> int:
+    """Rank likely legal and conversion pages before general product or content pages."""
+    text = f"{url} {label}".lower()
+    for priority, tokens in enumerate(
+        (
+            ("privacy", "data-protection", "notice"),
+            ("terms", "conditions", "legal"),
+            ("contact", "grievance", "support"),
+            ("signup", "sign-up", "register", "join", "account"),
+            ("checkout", "payment", "cart", "order"),
+        )
+    ):
+        if any(token in text for token in tokens):
+            return priority
+    return 5 if source_has_form or "form" in text else 6
+
+
+def _same_origin(candidate: str, origin: str) -> bool:
+    """Compare scheme, hostname and effective port; paths do not affect origin."""
+    try:
+        candidate_parts = urlsplit(candidate)
+        origin_parts = urlsplit(origin)
+        candidate_port = candidate_parts.port or (443 if candidate_parts.scheme == "https" else 80)
+        origin_port = origin_parts.port or (443 if origin_parts.scheme == "https" else 80)
+    except ValueError:
+        return False
+    if candidate_parts.scheme.lower() not in {"http", "https"}:
+        return False
+    if candidate_parts.hostname is None or origin_parts.hostname is None:
+        return False
+    return (
+        candidate_parts.scheme.lower() == origin_parts.scheme.lower()
+        and candidate_parts.hostname.lower() == origin_parts.hostname.lower()
+        and candidate_port == origin_port
+    )
+
+
+def _without_fragment(url: str) -> str:
+    """Fragments never reach the web server, so remove them for deduplication."""
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
+
+
+def _remaining_timeout(maximum_s: float, deadline: float | None) -> float:
+    """Never begin another network step with more time than the scan has left."""
+    if deadline is None:
+        return maximum_s
+    return min(maximum_s, deadline - time.monotonic())
+
+
+def _same_site(candidate: str, origin: str) -> bool:
+    """Same host (ignoring one leading `www.`) over http or https; used for robots redirects."""
+    try:
+        candidate_host = (urlsplit(candidate).hostname or "").lower()
+        origin_host = (urlsplit(origin).hostname or "").lower()
+        scheme = urlsplit(candidate).scheme.lower()
+    except ValueError:
+        return False
+    if scheme not in {"http", "https"} or not candidate_host:
+        return False
+    return candidate_host.removeprefix("www.") == origin_host.removeprefix("www.")
+
+
+def _deadline_passed(deadline: float | None) -> bool:
+    """True once the scan's hard deadline has passed."""
+    return deadline is not None and time.monotonic() >= deadline

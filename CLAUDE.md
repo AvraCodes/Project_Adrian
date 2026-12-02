@@ -204,7 +204,7 @@ plan only with his OK.
 ## 9. Commands
 
 ```
-make setup      # install backend (uv) + frontend (pnpm) deps, Playwright browser
+make setup      # install backend (uv) + frontend (pnpm) deps and the Playwright Chromium browser
 make db         # start Postgres in Docker
 make migrate    # apply Alembic migrations
 make dev        # run API + worker + web together

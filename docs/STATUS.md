@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M1 — Data model, scan API, queue (done, PR open) → next: M2 Scanner
+**Current milestone:** M2 — Scanner (done, PR open) → next: M3 checks engine
 **Last review:** [M1 review, 2026-12-02](05-reviews/review-m1-2026-12-02.md)
 
 ## Milestones
@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | M0 Bootstrap | Done — PR open | #2 |
 | M1 Data model, scan API, queue | Done — PR open | #5 |
-| M2 Scanner | Not started | |
+| M2 Scanner | Done — PR open | |
 | M3 Checks engine | Not started | |
 | M4 AI assist | Not started | |
 | M5 Report UI | Not started | |
@@ -20,6 +20,19 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M2 review fixes (PR #8): watchdog kills Chromium at the hard deadline and every page call
+  is time-limited (endless-loop page can't hang the worker); a broken page is saved with
+  `capture_error` and the scan continues; forms read via attributes (no DOM clobbering);
+  off-site redirects skipped; crawler cuts slow downloads at the deadline/page clock, plans
+  only 2xx HTML pages, follows robots.txt redirects (RFC 9309, 500 KiB cap) and a full
+  robots block finishes with a note in `scans.error`; 1 s polite delay between page loads;
+  retries delete old screenshots; flag-off and service-worker tests now able to fail.
+  CI installs Chromium and fails if it is missing (Q10). 229 backend tests.
+- M2 2.1–2.8: six-page compliant and planted fixture sites; strict evidence models; tracker
+  catalogue; repository-root media store and `/media/{key}` route; DNS-pinning HTTP/HTTPS
+  egress proxy; robots-aware same-origin crawler; Playwright capture with fresh contexts,
+  request/cookie metadata, forms, banners and screenshots; worker persistence, progress,
+  lease renewal and hard deadline. 202 backend tests; local Chromium browser tests ran.
 - M1 zoom-out review: [review-m1-2026-12-02.md](05-reviews/review-m1-2026-12-02.md); proposed pre-pilot SSRF, timeout and queue-lease hardening was approved by Avra (Q9 → A) and is built in PR #9.
 - CodeRabbit findings on #3 evaluated: two label fixes landed (whole-name match for
   generated files, one labelling run per PR at a time); one was already handled; one declined (see below).
@@ -56,11 +69,10 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 (stacked); Avra merges
+- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 → #5 M1 → M2 (stacked); Avra merges
 
 ## Next
-- M1 zoom-out review (CLAUDE.md §8), then M2 Scanner: fixture sites, evidence models,
-  crawler, page capture behind the checking egress proxy (ADR-0018), media store.
+- M1 zoom-out review (CLAUDE.md §8), then M3 Checks engine.
 
 ## Blockers / waiting on Avra
 - **Q9:** approve or defer the proposed pre-pilot DNS pinning, absolute timeout and worker lease-fencing tasks from the M1 review.
@@ -71,6 +83,12 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- `PageEvidence.capture_error` (new, M2 review) must be read by M3 checks: a failed page is
+  "not checked", never "no forms / no trackers".
+- A robots.txt note is stored in `scans.error` while the scan is `done`; the report UI (M5)
+  should show `error` for done scans too, not only failed ones.
+- good-shop's notice discloses Google Analytics though no GA script is planted; harmless
+  over-disclosure, revisit when C12 is implemented (M3).
 - `scanner/urls.py` checks DNS before httpx resolves again, so canonical-origin HEAD/GET retains a DNS-rebinding window; its 5 s total budget is also not a hard wall-clock cap. Fixed in PR #9 (ADR-0019).
 - Queue renew/complete operations have no lease-owner token; an expired worker may still update a job after it is reclaimed. Fixed in PR #9 (ADR-0019).
 - CI doesn't re-run when the `skip-status` label is added or removed (CodeRabbit on #3). Adding
@@ -86,11 +104,8 @@
 - `actions/checkout` v4 warns about Node 20 deprecation; Dependabot will offer v5+.
 - CodeQL default setup found no languages (main had no code); re-run its setup after #2 merges.
 - Between retries (during backoff) a scan stays `running`; fine for the UI, revisit in M7.
-- `SCAN_HARD_TIMEOUT_SECONDS` not enforced yet (M2 pipeline).
 - `scans.site_id` / `scans.monitor_id` have no ON DELETE rule; decide with retention (M7) / monitors (M6).
-- `make setup` does not install the Playwright browser yet (CLAUDE.md §9 says it should); add it in M2 when Playwright becomes a dependency.
 - Starlette warns that `TestClient` with `httpx` is deprecated (wants `httpx2`). Tests pass; revisit when it breaks or when we next touch test deps.
-- `MEDIA_DIR=./data/media` is relative to wherever the process starts (`backend/` under `make dev`). Resolve against the repo root in M2 (storage).
 - `LOG_FORMAT` is read but no logging setup exists yet; add with the worker (M1/M7).
 - `make test` needs Postgres running (`make db` first) — the health test uses the real DB on purpose.
 - Web uses ESLint 9 / TypeScript 5.9 because Next 15 and openapi-typescript require them; upgrading means moving to Next 16 later.

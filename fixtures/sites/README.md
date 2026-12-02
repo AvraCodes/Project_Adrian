@@ -1,0 +1,34 @@
+<!-- Fixture sites and expected planted findings for the M2 scanner tests. -->
+# Scanner fixture sites
+
+Both static sites have six linked pages and a `robots.txt` rule that disallows `/blocked.html`.
+`bad-shop` contains one marked example for each check; `good-shop` shows the corresponding
+compliant pattern, plus a seventh page, `privacy-hi.html`: the Hindi version of its notice,
+linked from `privacy.html` (its C13 example). Tracker URLs are real public reference URLs; scanner tests stub DNS for
+those hosts so requests are recorded but never leave the test machine.
+
+| Check | Page | What's planted | Expected result |
+| --- | --- | --- | --- |
+| C01 | kids-club.html | Missing privacy notice link on this page | Fail |
+| C02 | privacy.html | Notice omits itemised data and purposes | Needs review |
+| C03 | index.html | Newsletter form has no nearby privacy notice | Fail |
+| C04 | signup.html | Marketing checkbox is pre-ticked | Fail |
+| C05 | index.html | Meta Pixel request occurs before consent | Needs review |
+| C06 | index.html | Banner offers accept but no first-layer reject | Needs review |
+| C07 | privacy.html | No consent withdrawal instructions | Needs review |
+| C08 | contact.html | No named privacy or grievance contact is published | Fail |
+| C09 | kids-club.html | Child-focused form has no parent-consent step | Needs review |
+| C10 | contact.html | Aadhaar field has no stated purpose | Needs review |
+| C11 | signup.html | Account form action uses HTTP | Fail |
+| C12 | privacy.html | Detected trackers are not disclosed | Needs review |
+| C13 | privacy.html | No scheduled-language version or switcher | Needs review |
+
+The acceptance run also checks that a pre-ticked box, an HTTP form action, tracker requests,
+all forms and fields are captured; screenshots are written; the crawl stays on its origin and
+honours robots.txt; and a private-IP image request is blocked with the safety flag off.
+The private-IP image in bad-shop is a separate network-safety fixture, not a fourteenth
+DPDP check violation.
+
+`hostile/` is not a DPDP fixture and is not part of the tables above. Its `index.html` freezes
+the browser with an endless script loop, to prove a scan still stops at its hard deadline;
+`calm.html` is an ordinary page captured around it.

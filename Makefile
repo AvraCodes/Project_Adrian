@@ -9,10 +9,11 @@
 help:  ## list commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
 
-setup:  ## install backend + frontend dependencies, create .env files if missing
+setup:  ## install backend + frontend dependencies and the Chromium browser
 	@test -f .env || cp .env.example .env
 	@test -f apps/web/.env.local || cp apps/web/.env.example apps/web/.env.local
 	cd backend && uv sync
+	cd backend && uv run playwright install chromium
 	cd apps/web && pnpm install
 
 db:  ## start Postgres in Docker and wait until it accepts connections
