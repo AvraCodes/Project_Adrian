@@ -231,13 +231,13 @@ def test_redirect_loop_gives_up() -> None:
     with pytest.raises(UnreachableSiteError) as excinfo:
         canonical_origin("https://example.com/a", False, USER_AGENT, transport=transport)
     assert "redirects too many times" in str(excinfo.value)
-    # The first request plus at most five redirect hops.
-    assert len(requested) == 6
+    # The first request plus at most three redirect hops (ARCHITECTURE §5).
+    assert len(requested) == 4
 
 
-def test_five_redirects_is_fine_six_is_too_many() -> None:
-    chain = {f"https://example.com/{i}": redirect(f"https://example.com/{i + 1}") for i in range(6)}
-    chain["https://example.com/5"] = httpx.Response(200)
+def test_three_redirects_is_fine_four_is_too_many() -> None:
+    chain = {f"https://example.com/{i}": redirect(f"https://example.com/{i + 1}") for i in range(4)}
+    chain["https://example.com/3"] = httpx.Response(200)
     assert (
         canonical_origin(
             "https://example.com/0", False, USER_AGENT, transport=make_transport(chain, [])
@@ -245,12 +245,37 @@ def test_five_redirects_is_fine_six_is_too_many() -> None:
         == "https://example.com"
     )
 
-    chain["https://example.com/5"] = redirect("https://example.com/6")
-    chain["https://example.com/6"] = httpx.Response(200)
+    chain["https://example.com/3"] = redirect("https://example.com/4")
+    chain["https://example.com/4"] = httpx.Response(200)
     with pytest.raises(UnreachableSiteError):
         canonical_origin(
             "https://example.com/0", False, USER_AGENT, transport=make_transport(chain, [])
         )
+
+
+def test_total_deadline_covers_the_whole_redirect_chain() -> None:
+    # A fake clock that jumps 2 seconds per request: hop 1 starts at 0 s, hop 2 at 2 s,
+    # hop 3 at 4 s, and hop 4 would start at 6 s, past the 5-second total budget. Each
+    # single request is "fast", but together they are too slow, so we give up.
+    now = [0.0]
+    requested: list[str] = []
+
+    def slow_handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        now[0] += 2.0
+        hop = int(str(request.url).rsplit("/", 1)[1])
+        return redirect(f"https://example.com/{hop + 1}")
+
+    with pytest.raises(UnreachableSiteError) as excinfo:
+        canonical_origin(
+            "https://example.com/0",
+            False,
+            USER_AGENT,
+            transport=httpx.MockTransport(slow_handler),
+            clock=lambda: now[0],
+        )
+    assert "in total" in excinfo.value.detail
+    assert len(requested) == 3
 
 
 def test_unreachable_site() -> None:

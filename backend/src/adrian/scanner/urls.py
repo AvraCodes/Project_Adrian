@@ -13,13 +13,18 @@ Output: an origin string "scheme://host[:port]", or a friendly ValueError subcla
         (`InvalidUrlError`, `BlockedTargetError`, `UnreachableSiteError`).
 """
 
+import time
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
 
 from adrian.scanner.net_guard import InvalidUrlError, check_url
 
-MAX_REDIRECTS = 5
+# This runs inside an API request and contacts a stranger's server, so it is tightly capped
+# (ARCHITECTURE §5): at most 3 redirects, and 5 seconds in total across every hop.
+MAX_REDIRECTS = 3
+TOTAL_TIMEOUT_SECONDS = 5.0
 
 
 class UnreachableSiteError(ValueError):
@@ -82,15 +87,21 @@ def canonical_origin(
     raw_url: str,
     allow_private: bool,
     user_agent: str,
-    timeout_s: float = 10,
+    total_timeout_s: float = TOTAL_TIMEOUT_SECONDS,
     transport: httpx.BaseTransport | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> str:
     """Follow redirects (each hop checked by the network guard) and return the final origin.
 
-    `transport` lets tests plug in `httpx.MockTransport`; real callers leave it out.
+    `transport` lets tests plug in `httpx.MockTransport` and `clock` a fake clock; real
+    callers leave both out.
     """
     url = raw_url
     check_url(url, allow_private)
+
+    # One deadline for the whole redirect chain, not one per request: four slow hops must
+    # not add up to 20 seconds of a visitor waiting on the API.
+    deadline = clock() + total_timeout_s
 
     # Known v1 limitation: httpx looks the hostname up again when it connects, so a DNS
     # answer could change between our check and the connection (DNS rebinding). That window
@@ -99,10 +110,21 @@ def canonical_origin(
     with httpx.Client(
         transport=transport,
         follow_redirects=False,  # never let httpx follow a hop we haven't checked
-        timeout=timeout_s,
         headers={"User-Agent": user_agent},
     ) as client:
         for hop in range(MAX_REDIRECTS + 1):
+            # Before each hop, see how much of the total budget is left. Out of time means
+            # "slow site": same friendly "couldn't reach" answer as a failed connection.
+            remaining_s = deadline - clock()
+            if remaining_s <= 0:
+                raise UnreachableSiteError(
+                    f"gave up after {total_timeout_s}s in total, next hop was {url!r}"
+                )
+            # Each request may only use what is left of the budget. httpx applies this limit
+            # to each phase (connect, send, each read) rather than to the request as a
+            # whole, so a server dribbling its headers byte by byte could stretch one hop
+            # past the budget; the check above still stops the chain at the next hop.
+            client.timeout = httpx.Timeout(remaining_s)
             try:
                 response = _fetch_headers(client, url)
             except httpx.HTTPError as err:
