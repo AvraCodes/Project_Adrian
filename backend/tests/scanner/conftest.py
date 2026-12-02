@@ -6,9 +6,7 @@ Chromium. Nothing may leave the test machine, so tests that need a "public" site
 and the proxy's socket connect instead of touching the internet.
 
 Fixtures:
-- `chromium_available`: skips browser tests when Chromium isn't installed. When the
-  environment variable ADRIAN_REQUIRE_BROWSER is "1" (CI sets it), a missing Chromium is a
-  test failure instead of a skip, so browser tests can never silently stop running.
+- `chromium_available` lives in tests/conftest.py (the checks' acceptance test uses it too).
 - `serve_routes`: a tiny scriptable web server; each path maps to a status, headers and body,
   or to a function that writes its own (slow or odd) response. A plain string is HTML.
 - `pinned_public_host`: makes `shop.test` look like a public host (8.8.8.8) whose traffic
@@ -17,16 +15,13 @@ Fixtures:
 """
 
 import ipaddress
-import os
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from threading import Thread
 
 import pytest
-from playwright.sync_api import sync_playwright
 
 from adrian.scanner import egress_proxy, net_guard
 
@@ -36,18 +31,6 @@ RouteAnswer = str | tuple[int, dict[str, str], bytes] | Callable[[BaseHTTPReques
 
 PUBLIC_TEST_HOST = "shop.test"
 PUBLIC_TEST_ADDRESS = "8.8.8.8"
-
-
-@pytest.fixture(scope="session")
-def chromium_available() -> None:
-    """Run browser integration tests only when Chromium was installed (required in CI)."""
-    with sync_playwright() as playwright:
-        executable = Path(playwright.chromium.executable_path)
-    if not executable.is_file():
-        message = "Chromium is not installed in this environment"
-        if os.environ.get("ADRIAN_REQUIRE_BROWSER") == "1":
-            pytest.fail(f"{message}, but ADRIAN_REQUIRE_BROWSER=1 requires it")
-        pytest.skip(message)
 
 
 @pytest.fixture

@@ -34,6 +34,7 @@ from threading import Thread
 import pytest
 from alembic import command
 from alembic.config import Config
+from playwright.sync_api import sync_playwright
 from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -189,3 +190,18 @@ def serve_fixture_site() -> Callable[[Path], AbstractContextManager[str]]:
             server.server_close()
 
     return serve
+
+
+# Browser tests (scanner and the checks' fixture-site acceptance test) skip without Chromium.
+# When ADRIAN_REQUIRE_BROWSER is "1" (CI sets it), a missing Chromium fails them instead, so
+# browser tests can never silently stop running.
+@pytest.fixture(scope="session")
+def chromium_available() -> None:
+    """Run browser integration tests only when Chromium was installed (required in CI)."""
+    with sync_playwright() as playwright:
+        executable = Path(playwright.chromium.executable_path)
+    if not executable.is_file():
+        message = "Chromium is not installed in this environment"
+        if os.environ.get("ADRIAN_REQUIRE_BROWSER") == "1":
+            pytest.fail(f"{message}, but ADRIAN_REQUIRE_BROWSER=1 requires it")
+        pytest.skip(message)
