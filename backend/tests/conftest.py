@@ -56,7 +56,7 @@ os.environ.update(
         "ALLOW_PRIVATE_TARGETS": "false",
         "ANTHROPIC_API_KEY": "",
         "SCAN_REUSE_MINUTES": "15",
-        "SCAN_RATE_LIMIT_PER_IP_PER_HOUR": "10",
+        "SCAN_RATE_LIMIT_PER_IP_PER_MINUTE": "10",
         "RULESET_VERSION": "test-ruleset",
         "SCAN_REGION": "test",
     }

@@ -183,7 +183,7 @@ def test_refused_address_creates_nothing(client: TestClient, session: Session) -
 def test_rate_limit_per_ip(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, fake_origin: Callable[[str], None]
 ) -> None:
-    monkeypatch.setenv("SCAN_RATE_LIMIT_PER_IP_PER_HOUR", "3")
+    monkeypatch.setenv("SCAN_RATE_LIMIT_PER_IP_PER_MINUTE", "3")
     get_settings.cache_clear()
 
     statuses = [
@@ -197,7 +197,7 @@ def test_rate_limit_per_ip(
 def test_rate_limit_applies_before_any_outbound_request(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SCAN_RATE_LIMIT_PER_IP_PER_HOUR", "1")
+    monkeypatch.setenv("SCAN_RATE_LIMIT_PER_IP_PER_MINUTE", "1")
     get_settings.cache_clear()
     contacted: list[str] = []
     monkeypatch.setattr(

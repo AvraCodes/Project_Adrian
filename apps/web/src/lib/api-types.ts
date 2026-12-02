@@ -308,7 +308,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Too many scans from this network in the last hour. */
+            /** @description Too many scans from this network in the last minute. */
             429: {
                 headers: {
                     [name: string]: unknown;

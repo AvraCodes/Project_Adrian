@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Scan rate limit loosened for testing (Avra, 2026-12-02): 10 scan requests per IP per
+  **minute** (was per hour, which blocked repeat Bruno runs). Setting renamed to
+  `SCAN_RATE_LIMIT_PER_IP_PER_MINUTE`; ADR-0015 amended. Choose the production value before launch (M8).
 - M1 1.5–1.7: `POST /api/scans` (rate limit → validate + canonical origin capped at 3
   redirects / 5 s → reuse recent or active scan → queue scan + job in one transaction),
   `GET /api/scans/{id}`, `GET /api/sites/{id}`, `GET /api/sites/{id}/scans`; in-memory per-IP
