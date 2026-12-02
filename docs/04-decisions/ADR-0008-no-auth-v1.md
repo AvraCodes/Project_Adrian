@@ -1,7 +1,7 @@
 # ADR-0008: No login in v1
 
 - Date: 2026-12-02
-- Status: Proposed — waiting for Avra's confirmation (OPEN_QUESTIONS Q2)
+- Status: Accepted (Avra confirmed 2026-12-02, OPEN_QUESTIONS Q2)
 - Asked Avra? Yes.
 
 ## Context

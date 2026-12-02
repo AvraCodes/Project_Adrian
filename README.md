@@ -19,11 +19,18 @@ Planning complete; building v1. See [docs/STATUS.md](docs/STATUS.md).
 - For AI agents: [CLAUDE.md](CLAUDE.md)
 
 ## Run it locally
-*(Filled in during milestone M0.)*
+
+You need: Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 24+ and pnpm 11.
 
 ```bash
-make setup     # install dependencies
-make db        # start Postgres
+make setup     # install dependencies; creates .env and apps/web/.env.local from the examples
+make db        # start Postgres in Docker
 make migrate   # create tables
-make dev       # API on :8000, worker, web on :3000
+make dev       # API on http://localhost:8000, web on http://localhost:3000
 ```
+
+Open http://localhost:3000. The page should say **API: healthy**.
+
+Other commands: `make test`, `make lint`, `make types` (regenerate the web app's API types),
+`make help` (list everything). API requests for manual testing live in `bruno/`: open the
+folder in the [Bruno](https://www.usebruno.com/) app and pick the `local` environment.

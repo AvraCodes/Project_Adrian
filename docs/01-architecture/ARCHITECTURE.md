@@ -242,7 +242,9 @@ Contract rules:
 - `api/schemas.py` is the source of truth. `make types` regenerates
   `apps/web/src/lib/api-types.ts` with `openapi-typescript`. Commit the generated file.
 - Every endpoint has a matching request in `bruno/`.
-- Errors: `{"detail": "human readable message"}` with a proper HTTP status.
+- Errors: `{"detail": "human readable message"}` with a proper HTTP status. One exception:
+  `/api/health` returns 503 with its normal `{status: "degraded", db: "unreachable"}` body,
+  so monitors and the home page read one shape.
 
 ## 7. The check interface
 
