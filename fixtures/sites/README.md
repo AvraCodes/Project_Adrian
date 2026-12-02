@@ -25,3 +25,5 @@ those hosts so requests are recorded but never leave the test machine.
 The acceptance run also checks that a pre-ticked box, an HTTP form action, tracker requests,
 all forms and fields are captured; screenshots are written; the crawl stays on its origin and
 honours robots.txt; and a private-IP image request is blocked with the safety flag off.
+The private-IP image in bad-shop is a separate network-safety fixture, not a fourteenth
+DPDP check violation.
