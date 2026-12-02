@@ -102,3 +102,9 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 - B) Keep CI unchanged; rely on local runs and reviews.
 **Recommendation:** A, so the scanner's security and acceptance tests guard every merge.
 **Answer (2026-12-02):** A. Added on `feat/m2-scanner` (PR #8), with `ADRIAN_REQUIRE_BROWSER=1` turning a missing browser into a failure.
+
+## Q11 — Legal scope of the v1 checks (L1–L11) *(M3.1 legal check, answered)*
+
+**Context:** Checking C01–C13 against the Act and Rules found that some checks claimed more than the text says (C01 link on every page, C12 naming trackers, C03 on enquiry forms, C06 first-layer reject). The compliance analyst wrote eleven decisions, L1–L11, with options and recommendations in `docs/03-compliance/DPDP_CHECKS.md` ("Open legal questions").
+**Answer (2026-12-02):** Avra adopted all eleven recommendations (ADR-0020). A privacy lawyer reviews them before public launch.
+**Follow-up:** the Rules quotes came from a Gazette facsimile (`VERIFY-SOURCE`); Avra chose to have Codex fetch the official MeitY / eGazette PDFs and compare.
