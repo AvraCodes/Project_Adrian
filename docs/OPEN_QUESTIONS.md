@@ -82,3 +82,14 @@ option, GitHub Models via the workflow token, but `models.github.ai` currently a
 plain "OK" to every request, so the reviewers don't actually review. **Parked by Avra; to
 be addressed later.** Meanwhile Claude Code runs the architect and QA agents locally on
 PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
+
+
+## Q9 — Pre-pilot network and queue hardening *(M1 review, pending)*
+
+**Context:** The M1 review found that `canonical_origin` checks a hostname before httpx resolves it again, and its 5-second total budget can be exceeded by a slow-drip response. The queue also has no lease-owner token, so a worker that resumes after expiry can renew or complete a job claimed by another worker. These are proposed plan changes before public pilot traffic and longer M2 captures.
+**Options:**
+- A) Add a pre-pilot hardening task: pin canonical-origin connections to checked IPs (or use an equivalent checking proxy), enforce an absolute request deadline, and fence worker updates with a lease generation. Add regression tests for each.
+- B) Defer these changes and accept the residual SSRF, request-duration and duplicate-worker risks until later hardening.
+**Recommendation:** A, because the first two issues affect public URL handling and the third can cause overlapping M2 writes.
+**If no answer:** Keep the current plan unchanged and do not represent canonical-origin network access as fully rebinding-safe; raise again before exposing public scan traffic.
+**Answer:** _pending Avra_
