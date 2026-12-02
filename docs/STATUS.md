@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M1 — Data model, scan API, queue (in progress)
+**Current milestone:** M1 — Data model, scan API, queue (done, PR open) → next: M2 Scanner
 **Last review:** [Architecture review, 2026-12-02](05-reviews/review-architecture-2026-12-02.md)
 
 ## Milestones
@@ -10,7 +10,7 @@
 | Milestone | Status | PR |
 | --- | --- | --- |
 | M0 Bootstrap | Done — PR open | #2 |
-| M1 Data model, scan API, queue | In progress (1.1–1.4 done) | |
+| M1 Data model, scan API, queue | Done — PR open | #5 |
 | M2 Scanner | Not started | |
 | M3 Checks engine | Not started | |
 | M4 AI assist | Not started | |
@@ -20,6 +20,11 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M1 1.5–1.7: `POST /api/scans` (rate limit → validate + canonical origin capped at 3
+  redirects / 5 s → reuse recent or active scan → queue scan + job in one transaction),
+  `GET /api/scans/{id}`, `GET /api/sites/{id}`, `GET /api/sites/{id}/scans`; in-memory per-IP
+  limit (ADR-0015); tests no longer read the developer's `.env`; Bruno requests for every
+  endpoint (7/7 pass against API + worker); TS types regenerated. 175 backend tests.
 - GitHub: `main` protected by a ruleset; required checks backend, web, contract, e2e,
   conventions, dependency-review; PRs must be up to date with `main`; architect + QA AI
   reviewers (in CI, need Q8 token) and CodeRabbit on every PR and commit; **only Avra merges**
@@ -45,12 +50,11 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- M1 1.5–1.7: scan routes, Bruno + types, QA tests
 - Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 (stacked); Avra merges
 
 ## Next
-- M1 1.5: scan routes with canonical origin capped at 3 redirects / 5 s (ARCHITECTURE §5);
-  tests stop reading the developer's `.env` (set ALLOW_PRIVATE_TARGETS / API key explicitly).
+- M1 zoom-out review (CLAUDE.md §8), then M2 Scanner: fixture sites, evidence models,
+  crawler, page capture behind the checking egress proxy (ADR-0018), media store.
 
 ## Blockers / waiting on Avra
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
@@ -60,6 +64,10 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- Rate limiter uses `request.client.host`; behind a reverse proxy (deploy, M8) it needs the
+  real client IP from a trusted header.
+- The API answers 409 "try again" in the near-impossible case where it loses a race and the
+  winning scan already failed.
 - **AI reviewer workflow is a no-op** (parked by Avra): `review-architect` / `review-qa`
   pass without reviewing because GitHub Models answers "OK" to everything. They are not
   required checks. Fix or remove later (Q8).
