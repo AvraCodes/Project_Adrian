@@ -1,0 +1,85 @@
+"""
+C08: a contact for privacy questions is published.
+
+Big picture: visitors need someone to write to about their data: a privacy or grievance
+email, a phone number or a form. We search the text of every page we read for an email
+address or phone number that sits close to words like "privacy", "grievance" or "data
+protection". Finding one anywhere on the site is enough. This checks that a contact is
+*published*, not that anyone answers it.
+Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C08.
+
+Input:  EnrichedSiteEvidence (visible text of each page)
+Output: one site-wide Finding (fail or pass)
+"""
+
+import re
+from typing import ClassVar
+
+from adrian.checks.base import (
+    CheckMeta,
+    Finding,
+    Result,
+    Severity,
+    checked_pages,
+    finding_for,
+    register,
+)
+from adrian.scanner.evidence import EnrichedSiteEvidence
+
+PRIVACY_WORDS = re.compile(
+    r"privacy|grievance|data protection|(?<![a-z])dpo(?![a-z])|nodal officer|personal data",
+    re.IGNORECASE,
+)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+PHONE = re.compile(r"(\+91[\s-]?)?(?<!\d)[6-9]\d{4}[\s-]?\d{5}(?!\d)")
+
+# How close (in characters) a contact must be to the privacy words to count as theirs.
+NEARBY_CHARS = 200
+
+
+@register
+class PrivacyContact:
+    meta: ClassVar[CheckMeta] = CheckMeta(
+        id="C08",
+        title="Contact for privacy questions",
+        what_we_check="A privacy or grievance contact (email, phone or form) is published.",
+        certainty="deterministic",
+        severity=Severity.MEDIUM,
+    )
+
+    def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
+        for page in checked_pages(site):
+            contact = _privacy_contact_in(page.visible_text)
+            if contact:
+                return [
+                    finding_for(
+                        self.meta,
+                        Result.PASS,
+                        summary="You publish a contact for privacy questions.",
+                        fix="",
+                        page_url=page.url,
+                        evidence={"contact": contact},
+                    )
+                ]
+        return [
+            finding_for(
+                self.meta,
+                Result.FAIL,
+                summary="We couldn't find an email, phone number or form for privacy or "
+                "grievance questions on any page we scanned.",
+                fix="Publish a privacy contact (for example privacy@yourdomain) on your "
+                "privacy notice and contact page, and say it handles grievances too.",
+                identity=("no-privacy-contact",),
+            )
+        ]
+
+
+def _privacy_contact_in(text: str) -> str | None:
+    """The first email or phone number within NEARBY_CHARS of a privacy word, if any."""
+    for word in PRIVACY_WORDS.finditer(text):
+        start = max(0, word.start() - NEARBY_CHARS)
+        window = text[start : word.end() + NEARBY_CHARS]
+        contact = EMAIL.search(window) or PHONE.search(window)
+        if contact:
+            return contact.group(0)
+    return None

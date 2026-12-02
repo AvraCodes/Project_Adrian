@@ -1,0 +1,32 @@
+"""C08: a privacy or grievance contact is published (checks/c08_privacy_contact.py)."""
+
+import pytest
+
+from adrian.checks.c08_privacy_contact import PrivacyContact
+
+from .evidence_builders import page, results, site
+
+check = PrivacyContact()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "For privacy and grievance questions, email privacy@shop.example.in.",
+        "Grievance officer: Asha Rao, +91 98765 43210",
+        "Write to dpo@shop.example.in about your personal data.",
+    ],
+)
+def test_contact_near_privacy_words_passes(text: str) -> None:
+    findings = check.run(site(page("/contact", text=text)))
+    assert results(findings) == [("pass", "/contact")]
+
+
+def test_no_contact_fails_site_wide() -> None:
+    findings = check.run(site(page("/contact", text="Send us a message using the form below.")))
+    assert results(findings) == [("fail", None)]
+
+
+def test_unrelated_email_far_from_privacy_words_does_not_count() -> None:
+    text = "Sales: sales@shop.example.in. " + "x" * 400 + " Read our privacy notice."
+    assert results(check.run(site(page("/", text=text)))) == [("fail", None)]

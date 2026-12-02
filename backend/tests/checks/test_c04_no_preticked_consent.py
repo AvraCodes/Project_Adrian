@@ -1,0 +1,29 @@
+"""C04: consent boxes are not pre-ticked (checks/c04_no_preticked_consent.py)."""
+
+from adrian.checks.c04_no_preticked_consent import NoPretickedConsent
+
+from .evidence_builders import field, form, page, results, site
+
+check = NoPretickedConsent()
+
+
+def box(name: str, label: str, ticked: bool):
+    return field(name, "checkbox", label=label, default_checked=ticked)
+
+
+def test_preticked_marketing_box_fails() -> None:
+    signup = form(box("marketing", "Send me product updates", ticked=True))
+    findings = check.run(site(page("/signup", forms=[signup])))
+
+    assert results(findings) == [("fail", "/signup")]
+    assert "Send me product updates" in findings[0].summary
+
+
+def test_unticked_box_passes() -> None:
+    signup = form(box("marketing", "Send me product updates", ticked=False))
+    assert results(check.run(site(page("/signup", forms=[signup])))) == [("pass", None)]
+
+
+def test_preticked_box_that_is_not_about_consent_is_left_alone() -> None:
+    login = form(box("remember", "Remember me", ticked=True))
+    assert results(check.run(site(page("/login", forms=[login])))) == [("pass", None)]

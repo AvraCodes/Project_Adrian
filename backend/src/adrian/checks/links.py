@@ -1,0 +1,64 @@
+"""
+Small helpers about links and addresses that several checks share.
+
+Big picture: C01 asks "can a visitor reach the privacy notice from this page?", C03 asks
+"is there a notice link next to this form?" and C11 asks "is this address encrypted?". The
+answers rest on the same few rules, kept here so every check applies them identically.
+"""
+
+import ipaddress
+import re
+from urllib.parse import urlsplit
+
+from adrian.scanner.evidence import PageEvidence
+
+# A link counts as "the privacy notice" when its address says so. We only see link
+# addresses (not their text), so these words are matched against the URL.
+NOTICE_LINK = re.compile(r"privacy|data-?protection|personal-?data|(?<![a-z])dpdp", re.I)
+
+LOOPBACK_HOSTS = {"localhost"}
+
+
+def is_notice_link(href: str) -> bool:
+    """True when `href` looks like a link to a privacy notice or policy."""
+    return bool(NOTICE_LINK.search(urlsplit(href).path + "?" + urlsplit(href).query))
+
+
+def page_links(page: PageEvidence) -> list[str]:
+    """Every link we recorded on a page: footer links plus links inside its forms."""
+    return page.footer_links + [href for form in page.forms for href in form.notice_links]
+
+
+def same_page(first: str, second: str) -> bool:
+    """True when two URLs point at the same page (ignoring #fragments and a trailing /)."""
+
+    def key(url: str) -> tuple[str, str, str]:
+        parts = urlsplit(url)
+        return parts.netloc.lower(), parts.path.rstrip("/") or "/", parts.query
+
+    return key(first) == key(second)
+
+
+def is_insecure(url: str) -> bool:
+    """True when data sent to `url` would travel unencrypted.
+
+    Plain `http://` is insecure, except to this machine itself (localhost / 127.0.0.1),
+    which browsers also treat as secure. That exception only matters for our own test
+    sites: real scans can never reach a loopback address (the network guard refuses it).
+    """
+    parts = urlsplit(url)
+    if parts.scheme.lower() != "http":
+        return False
+    host = (parts.hostname or "").lower()
+    if host in LOOPBACK_HOSTS or host.endswith(".localhost"):
+        return False
+    try:
+        return not ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return True
+
+
+def path_of(url: str) -> str:
+    """The path part of a URL ("/signup.html"), used in fingerprints so they survive a
+    change of host such as www → apex."""
+    return urlsplit(url).path or "/"
