@@ -8,6 +8,7 @@ Relative media folders are always anchored at the repository root, regardless of
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 from urllib.parse import quote
@@ -30,6 +31,9 @@ class MediaStore(Protocol):
 
     def delete(self, key: str) -> None:
         """Delete an object by key; deleting a missing object is safe."""
+
+    def delete_prefix(self, prefix: str) -> None:
+        """Delete every object under a folder-like prefix, e.g. one scan's screenshots."""
 
 
 class LocalMediaStore:
@@ -71,3 +75,14 @@ class LocalMediaStore:
     def delete(self, key: str) -> None:
         """Remove one saved screenshot if it exists."""
         self.path_for(key).unlink(missing_ok=True)
+
+    def delete_prefix(self, prefix: str) -> None:
+        """Remove a whole folder of media (e.g. `scans/{id}`); a missing folder is fine."""
+        # path_for refuses traversal, so this can never delete outside the store.
+        target = self.path_for(prefix.rstrip("/"))
+        if target == self.root:
+            raise InvalidMediaKey("refusing to delete the whole media store")
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink(missing_ok=True)
