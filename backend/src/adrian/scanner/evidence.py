@@ -84,6 +84,9 @@ class PageEvidence(EvidenceModel):
     cookies: list[CookieRecord] = Field(default_factory=list)
     footer_links: list[str] = Field(default_factory=list)
     banner: BannerEvidence = Field(default_factory=BannerEvidence)
+    # Set when the page could not be read (it hung, crashed or returned odd data). Checks
+    # must treat such a page as "not checked", not as "no forms, no trackers".
+    capture_error: str | None = None
 
 
 class SiteEvidence(EvidenceModel):
