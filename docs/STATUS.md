@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M2 — Scanner (done, PR open) → next: M3 checks engine
+**Current milestone:** M3 — Checks engine (done, PR open) → next: M3 zoom-out review, then M4 AI assist
 **Last review:** [M1 review, 2026-12-02](05-reviews/review-m1-2026-12-02.md)
 
 ## Milestones
@@ -20,6 +20,13 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M3 checks engine: legal basis of C01–C13 verified (Act from the Gazette; Rules quotes
+  `VERIFY-SOURCE` until Codex compares the MeitY PDF) and Avra adopted the eleven narrowings
+  (Q11, ADR-0020); check interface + registry; all 13 checks (deterministic and keyword-
+  fallback interpretive); fingerprints (ADR-0013) and score (ADR-0006) written with the scan
+  in one transaction; `GET /api/scans/{id}/report` (409 until done) and `GET /api/checks`;
+  Bruno + types. bad-shop yields exactly its planted findings, good-shop none (real Chromium
+  run). RULESET_VERSION 2026.12.3.
 - Q9 hardening (ADR-0019): `canonical_origin` connects only to the addresses the guard
   checked (no DNS rebinding) and stops at a true 5 s wall-clock deadline (slow-drip safe);
   job leases fenced by attempt number, so a stale worker can't renew, complete or fail a job.
@@ -72,7 +79,7 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 → #5 M1 → M2 (stacked); Avra merges
+- M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
 - M1 zoom-out review (CLAUDE.md §8), then M3 Checks engine.
@@ -86,6 +93,10 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
+  RULESET_VERSION bump.
+- C03 sees the links inside a form but not the text around it, so a form explained only in
+  nearby prose is still reported (the fix, adding a link, is cheap).
 - `PageEvidence.capture_error` (new, M2 review) must be read by M3 checks: a failed page is
   "not checked", never "no forms / no trackers".
 - A robots.txt note is stored in `scans.error` while the scan is `done`; the report UI (M5)

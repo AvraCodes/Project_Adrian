@@ -229,8 +229,8 @@ actually stops trackers.
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
 | GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score) |
-| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings + pages + notice draft) |
-| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty) — feeds the home page |
+| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
+| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |
 | GET | `/api/sites/{id}/scans` | – | list of `ScanOut` |
 | POST | `/api/sites/{id}/monitors` | – | `MonitorOut` (new token + verification instructions) |

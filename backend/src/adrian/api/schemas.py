@@ -9,7 +9,7 @@ types follow.
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -62,3 +62,69 @@ class SiteOut(BaseModel):
     id: uuid.UUID
     origin: str
     created_at: datetime
+
+
+# --- Checks and reports ---------------------------------------------------------------------
+# Shapes of the M3 report (ARCHITECTURE §6). Titles and severities come from each check's
+# CheckMeta in code; the legal reasoning lives in docs/03-compliance/DPDP_CHECKS.md.
+
+SeverityValue = Literal["critical", "high", "medium", "low"]
+ResultValue = Literal["fail", "needs_review", "pass"]
+
+
+class CheckMetaOut(BaseModel):
+    """One DPDP check, as listed on the home page."""
+
+    id: str
+    title: str
+    what_we_check: str
+    certainty: Literal["deterministic", "interpretive"]
+    severity: SeverityValue
+
+
+class FindingOut(BaseModel):
+    """One check result in a report: a problem, something to review, or a pass."""
+
+    id: int
+    check_id: str
+    result: ResultValue
+    severity: SeverityValue
+    title: str
+    summary: str
+    fix: str
+    page_url: str | None
+    evidence: dict[str, Any]
+    fingerprint: str
+
+
+class PageOut(BaseModel):
+    """A page we scanned, with a link to its screenshot when we have one."""
+
+    url: str
+    http_status: int | None
+    title: str | None
+    screenshot_url: str | None
+    capture_error: str | None
+
+
+class DeductionOut(BaseModel):
+    """One line of the score maths, e.g. −15 for one check on one page (ADR-0006)."""
+
+    check_id: str
+    title: str
+    result: ResultValue
+    points: float
+    pages: int
+
+
+class ReportOut(BaseModel):
+    """Everything the report page shows for one finished scan."""
+
+    scan: ScanOut
+    findings: list[FindingOut]
+    pages: list[PageOut]
+    score_deductions: list[DeductionOut]
+    notice_draft: str | None
+    # When the duties apply (ADR-0020, L9/L10): month only until the exact day is confirmed.
+    duties_apply_from: str
+    disclaimer: str
