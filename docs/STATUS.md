@@ -20,7 +20,7 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
-- M1 zoom-out review: [review-m1-2026-12-02.md](05-reviews/review-m1-2026-12-02.md); proposed pre-pilot SSRF, timeout and queue-lease hardening is awaiting Avra's decision (Q9).
+- M1 zoom-out review: [review-m1-2026-12-02.md](05-reviews/review-m1-2026-12-02.md); proposed pre-pilot SSRF, timeout and queue-lease hardening was approved by Avra (Q9 → A) and is built in PR #9.
 - Scan rate limit loosened for testing (Avra, 2026-12-02): 10 scan requests per IP per
   **minute** (was per hour, which blocked repeat Bruno runs). Setting renamed to
   `SCAN_RATE_LIMIT_PER_IP_PER_MINUTE`; ADR-0015 amended. Choose the production value before launch (M8).

@@ -84,7 +84,7 @@ be addressed later.** Meanwhile Claude Code runs the architect and QA agents loc
 PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 
 
-## Q9 — Pre-pilot network and queue hardening *(M1 review, pending)*
+## Q9 — Pre-pilot network and queue hardening *(M1 review, answered)*
 
 **Context:** The M1 review found that `canonical_origin` checks a hostname before httpx resolves it again, and its 5-second total budget can be exceeded by a slow-drip response. The queue also has no lease-owner token, so a worker that resumes after expiry can renew or complete a job claimed by another worker. These are proposed plan changes before public pilot traffic and longer M2 captures.
 **Options:**
@@ -92,4 +92,4 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 - B) Defer these changes and accept the residual SSRF, request-duration and duplicate-worker risks until later hardening.
 **Recommendation:** A, because the first two issues affect public URL handling and the third can cause overlapping M2 writes.
 **If no answer:** Keep the current plan unchanged and do not represent canonical-origin network access as fully rebinding-safe; raise again before exposing public scan traffic.
-**Answer:** _pending Avra_
+**Answer (2026-12-02):** A, yes to all three. Built in PR #9 (ADR-0019): pinned, deadline-bound origin check and lease fencing by attempt number.
