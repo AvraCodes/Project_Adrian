@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from adrian.checks import REGISTRY
 from adrian.config import get_settings
 from adrian.db.models import (
     Finding,
@@ -99,7 +100,10 @@ def test_retried_scan_clears_leftover_rows_and_finishes(
     session.expire_all()
     finished = session.get_one(Scan, scan.id)
     assert _count(session, Page, scan) == 1
-    assert _count(session, Finding, scan) == 0
+    # The earlier attempt's finding is gone; this attempt wrote one result per check.
+    fingerprints = session.scalars(select(Finding.fingerprint).where(Finding.scan_id == scan.id))
+    assert "fp" not in set(fingerprints)
+    assert _count(session, Finding, scan) == len(REGISTRY)
     assert finished.status == ScanStatus.DONE
     assert finished.started_at is not None and finished.finished_at is not None
     assert finished.pages_found == 1 and finished.pages_scanned == 1
@@ -200,3 +204,35 @@ def test_scan_whose_job_gave_up_is_failed(session: Session, make_scan: Callable[
     session.expire_all()
     assert session.get_one(Scan, stuck.id).status == ScanStatus.FAILED
     assert session.get_one(Scan, healthy.id).status == ScanStatus.RUNNING
+
+
+def test_findings_and_score_are_saved_with_the_finished_scan(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    # The fake capture returns one bare page: no privacy notice and no privacy contact.
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    rows = session.scalars(select(Finding).where(Finding.scan_id == scan.id)).all()
+    failed = {row.check_id for row in rows if row.result == FindingResult.FAIL}
+    assert {"C01", "C08"} <= failed
+    assert all(len(row.fingerprint) == 32 for row in rows)
+    assert finished.score is not None and finished.score < 100
+    assert "checks" in finished.stage_timings
+
+
+def test_scan_with_no_readable_page_gets_no_findings_and_no_score(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # robots.txt blocked everything: nothing was captured, so there is nothing to judge.
+    monkeypatch.setattr(pipeline, "crawl_site", lambda origin, **_kwargs: CrawlPlan((), 0))
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    assert _count(session, Finding, scan) == 0
+    assert session.get_one(Scan, scan.id).score is None

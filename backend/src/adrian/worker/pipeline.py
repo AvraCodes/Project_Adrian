@@ -1,20 +1,23 @@
 """
 The scan pipeline: what the worker does with one scan job.
 
-The worker clears an earlier attempt, discovers and captures same-origin pages, stores each
-page evidence and screenshot, then marks the scan done. Later milestones add enrichment, checks
-and scoring as described in docs/01-architecture/ARCHITECTURE.md §5.
+The worker clears an earlier attempt, discovers and captures same-origin pages (storing each
+page's evidence and screenshot as it goes), runs every DPDP check on the evidence, scores
+the findings, and marks the scan done (ARCHITECTURE §5, ADR-0011). The AI enrichment stage
+between capture and checks arrives in M4; until then checks use their keyword fallbacks.
 
 What already behaves like the real thing:
 - A retried scan starts by deleting the pages, findings and screenshots an earlier attempt
   left behind, so retries never duplicate rows or leave orphan files (ARCHITECTURE §12).
 - When robots.txt keeps us off the whole site, the scan still finishes, with a plain note
   in `scans.error` telling the user why no pages were scanned.
-- The final results are written in one transaction, then the scan is marked `done`.
+- Findings (with fingerprints, ADR-0013), the score (ADR-0006) and `done` are written in
+  one transaction. A scan with no readable page gets no findings and no score.
 - `mark_scan_failed` and `fail_scans_whose_job_gave_up` turn a scan `failed` with a
   plain-language message once its job has no retries left.
 """
 
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -23,12 +26,19 @@ from sqlalchemy import cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
+from adrian.checks import run_all
+from adrian.checks.base import checked_pages
 from adrian.config import get_settings
 from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
+from adrian.reporting.fingerprint import fingerprint
+from adrian.reporting.score import score
 from adrian.scanner.crawler import crawl_site
 from adrian.scanner.egress_proxy import EgressProxy
+from adrian.scanner.evidence import EnrichedSiteEvidence, SiteEvidence
 from adrian.scanner.page_capture import capture_pages
 from adrian.storage.media import LocalMediaStore, MediaStore
+
+logger = logging.getLogger("adrian.worker")
 
 # What a user sees when a scan could not be finished. Technical detail goes to the logs.
 SCAN_FAILED_MESSAGE = "We couldn't finish scanning this site. Please try again later."
@@ -90,7 +100,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             session.commit()
             renew_lease()
 
-        capture_pages(
+        captured = capture_pages(
             origin,
             plan.urls,
             pages_found=plan.pages_found,
@@ -107,22 +117,63 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
         session.commit()
     capture_seconds = round(time.monotonic() - started, 3)
 
+    # Stages 2-4 (ADR-0011): enrich (AI notes arrive in M4), run every check, score.
+    checks_started = time.monotonic()
+    findings, scan_score = _check_and_score(scan_id, captured.evidence)
+    checks_seconds = round(time.monotonic() - checks_started, 3)
+
     # Last lease check right before we declare the scan done, so a worker that lost its job
     # while capturing can't overwrite the new owner's result (lease fencing, Q9).
     renew_lease()
+    # Findings, score and "done" are written in one transaction: a report is never half
+    # there (ARCHITECTURE §12).
+    session.add_all(findings)
     session.execute(
         update(Scan)
         .where(Scan.id == scan_id)
         .values(
             status=ScanStatus.DONE,
             finished_at=func.now(),
-            stage_timings={"capture": capture_seconds},
+            score=scan_score,
+            stage_timings={"capture": capture_seconds, "checks": checks_seconds},
             pages_found=plan.pages_found,
             pages_scanned=scanned,
             error=ROBOTS_NOTES.get(plan.robots_block) if plan.robots_block else None,
         )
     )
     session.commit()
+
+
+def _check_and_score(
+    scan_id: uuid.UUID, evidence: SiteEvidence
+) -> tuple[list[Finding], int | None]:
+    """Run every check on the evidence; return the finding rows and the score.
+
+    With no readable page (robots.txt blocked us, or every page broke) there is nothing to
+    judge: no findings and no score, rather than a report full of false "not found" results.
+    """
+    site = EnrichedSiteEvidence(evidence=evidence)
+    if not checked_pages(site):
+        return [], None
+    run = run_all(site)
+    if run.crashed_checks:
+        logger.error("Scan %s: checks crashed: %s", scan_id, ", ".join(run.crashed_checks))
+    rows = [
+        Finding(
+            scan_id=scan_id,
+            check_id=finding.check_id,
+            result=finding.result.value,
+            severity=finding.severity.value,
+            title=finding.title,
+            summary=finding.summary,
+            fix=finding.fix,
+            page_url=finding.page_url,
+            evidence=finding.evidence,
+            fingerprint=fingerprint(finding),
+        )
+        for finding in run.findings
+    ]
+    return rows, score(run.findings).value
 
 
 def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> None:
