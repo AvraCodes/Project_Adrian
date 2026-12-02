@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M1 — Data model, scan API, queue (done, PR open) → next: M2 Scanner
+**Current milestone:** M2 — Scanner (done, PR open) → next: M1 zoom-out review, then M3
 **Last review:** [Architecture review, 2026-12-02](05-reviews/review-architecture-2026-12-02.md)
 
 ## Milestones
@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | M0 Bootstrap | Done — PR open | #2 |
 | M1 Data model, scan API, queue | Done — PR open | #5 |
-| M2 Scanner | Not started | |
+| M2 Scanner | Done — PR open | |
 | M3 Checks engine | Not started | |
 | M4 AI assist | Not started | |
 | M5 Report UI | Not started | |
@@ -20,6 +20,11 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M2 2.1–2.8: six-page compliant and planted fixture sites; strict evidence models; tracker
+  catalogue; repository-root media store and `/media/{key}` route; DNS-pinning HTTP/HTTPS
+  egress proxy; robots-aware same-origin crawler; Playwright capture with fresh contexts,
+  request/cookie metadata, forms, banners and screenshots; worker persistence, progress,
+  lease renewal and hard deadline. 202 backend tests; local Chromium browser tests ran.
 - M1 1.5–1.7: `POST /api/scans` (rate limit → validate + canonical origin capped at 3
   redirects / 5 s → reuse recent or active scan → queue scan + job in one transaction),
   `GET /api/scans/{id}`, `GET /api/sites/{id}`, `GET /api/sites/{id}/scans`; in-memory per-IP
@@ -50,11 +55,10 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 (stacked); Avra merges
+- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 → #5 M1 → M2 (stacked); Avra merges
 
 ## Next
-- M1 zoom-out review (CLAUDE.md §8), then M2 Scanner: fixture sites, evidence models,
-  crawler, page capture behind the checking egress proxy (ADR-0018), media store.
+- M1 zoom-out review (CLAUDE.md §8), then M3 Checks engine.
 
 ## Blockers / waiting on Avra
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
@@ -74,11 +78,8 @@
 - `actions/checkout` v4 warns about Node 20 deprecation; Dependabot will offer v5+.
 - CodeQL default setup found no languages (main had no code); re-run its setup after #2 merges.
 - Between retries (during backoff) a scan stays `running`; fine for the UI, revisit in M7.
-- `SCAN_HARD_TIMEOUT_SECONDS` not enforced yet (M2 pipeline).
 - `scans.site_id` / `scans.monitor_id` have no ON DELETE rule; decide with retention (M7) / monitors (M6).
-- `make setup` does not install the Playwright browser yet (CLAUDE.md §9 says it should); add it in M2 when Playwright becomes a dependency.
 - Starlette warns that `TestClient` with `httpx` is deprecated (wants `httpx2`). Tests pass; revisit when it breaks or when we next touch test deps.
-- `MEDIA_DIR=./data/media` is relative to wherever the process starts (`backend/` under `make dev`). Resolve against the repo root in M2 (storage).
 - `LOG_FORMAT` is read but no logging setup exists yet; add with the worker (M1/M7).
 - `make test` needs Postgres running (`make db` first) — the health test uses the real DB on purpose.
 - Web uses ESLint 9 / TypeScript 5.9 because Next 15 and openapi-typescript require them; upgrading means moving to Next 16 later.

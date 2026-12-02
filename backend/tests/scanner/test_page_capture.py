@@ -51,18 +51,20 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
 
     monkeypatch.setattr(net_guard, "resolve_host", offline_tracker_dns)
     monkeypatch.setattr(egress_proxy.socket, "create_connection", refuse_public_connections)
+    screenshots: list[bytes] = []
     with (
         serve_fixture_site(fixture_folder) as origin,
         egress_proxy.EgressProxy(allow_private=True) as proxy,
     ):
         result = capture_pages(
             origin,
-            (f"{origin}/index.html",),
-            pages_found=1,
+            (f"{origin}/index.html", f"{origin}/signup.html"),
+            pages_found=2,
             proxy_url=proxy.url,
             user_agent=USER_AGENT,
             allow_private=True,
             page_timeout_s=8,
+            on_page=lambda _page, screenshot: screenshots.append(screenshot),
         )
 
     page = result.evidence.pages[0]
@@ -87,6 +89,12 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
     assert ("10.0.0.1", 80) in attempts
     assert page.footer_links
     assert "value" not in str(page.model_dump())
+    signup = result.evidence.pages[1]
+    assert signup.forms[0].action.startswith("http://")
+    assert any(field.default_checked for field in signup.forms[0].fields)
+    assert len(screenshots) == 2 and all(
+        screenshot.startswith(b"\x89PNG") for screenshot in screenshots
+    )
 
 
 def test_page_context_is_fresh_for_each_url(chromium_available, serve_fixture_site) -> None:

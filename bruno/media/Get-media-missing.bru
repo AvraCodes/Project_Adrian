@@ -1,0 +1,22 @@
+meta {
+  name: Get missing screenshot
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/media/scans/example/pages/1.png
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns 404 when a screenshot key does not exist", function () {
+    expect(res.getStatus()).to.equal(404);
+  });
+}
+
+docs {
+  A scan page stores its screenshot key in the page record. Use that key after a scan has
+  finished; this request checks the missing-object response without requiring a scan.
+}
