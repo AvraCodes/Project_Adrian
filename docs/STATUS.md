@@ -20,6 +20,13 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M2 review fixes (PR #8): watchdog kills Chromium at the hard deadline and every page call
+  is time-limited (endless-loop page can't hang the worker); a broken page is saved with
+  `capture_error` and the scan continues; forms read via attributes (no DOM clobbering);
+  off-site redirects skipped; crawler cuts slow downloads at the deadline/page clock, plans
+  only 2xx HTML pages, follows robots.txt redirects (RFC 9309, 500 KiB cap) and a full
+  robots block finishes with a note in `scans.error`; 1 s polite delay between page loads;
+  retries delete old screenshots; flag-off and service-worker tests now able to fail.
 - M2 2.1–2.8: six-page compliant and planted fixture sites; strict evidence models; tracker
   catalogue; repository-root media store and `/media/{key}` route; DNS-pinning HTTP/HTTPS
   egress proxy; robots-aware same-origin crawler; Playwright capture with fresh contexts,
@@ -71,6 +78,12 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- `PageEvidence.capture_error` (new, M2 review) must be read by M3 checks: a failed page is
+  "not checked", never "no forms / no trackers".
+- A robots.txt note is stored in `scans.error` while the scan is `done`; the report UI (M5)
+  should show `error` for done scans too, not only failed ones.
+- good-shop's notice discloses Google Analytics though no GA script is planted; harmless
+  over-disclosure, revisit when C12 is implemented (M3).
 - Rate limiter uses `request.client.host`; behind a reverse proxy (deploy, M8) it needs the
   real client IP from a trusted header.
 - The API answers 409 "try again" in the near-impossible case where it loses a race and the

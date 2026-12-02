@@ -25,14 +25,15 @@ def test_fixture_site_is_served_from_a_random_local_port(serve_fixture_site) -> 
     assert Path(site_directory / "index.html").is_file()
 
 
-def test_fixture_sites_have_six_pages_and_one_marked_violation_per_check() -> None:
+def test_fixture_sites_have_their_pages_and_one_marked_violation_per_check() -> None:
     """The bad fixture has exactly one planted example for every check ID."""
     fixtures = REPO_ROOT / "fixtures" / "sites"
     expected_check_ids = {f"C{number:02d}" for number in range(1, 14)}
 
-    for site_name in ("bad-shop", "good-shop"):
+    # good-shop also has privacy-hi.html, the Hindi notice that is its compliant C13 example.
+    for site_name, page_count in (("bad-shop", 6), ("good-shop", 7)):
         html_pages = list((fixtures / site_name).glob("*.html"))
-        assert len(html_pages) == 6
+        assert len(html_pages) == page_count
 
     planted_ids = re.findall(
         r"PLANTED: (C\d{2})",

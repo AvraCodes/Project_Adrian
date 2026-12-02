@@ -3,8 +3,9 @@ Checking HTTP/HTTPS forward proxy for scanner browser traffic.
 
 Big picture: Chromium must not resolve site names itself because DNS can change after a
 Python check. This local proxy resolves each destination once, checks every returned IP
-with net_guard, and opens the socket to one of those exact checked IPs. HTTPS uses CONNECT;
-unsupported protocols such as direct WebSockets are refused.
+with net_guard, and opens the socket to one of those exact checked IPs. HTTPS uses CONNECT.
+Chromium also sends WebSockets (ws:// and wss://) through CONNECT, so they are tunnelled only
+after the same resolve-and-check step; nothing reaches a blocked address.
 """
 
 from __future__ import annotations

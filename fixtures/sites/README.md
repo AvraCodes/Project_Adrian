@@ -3,7 +3,8 @@
 
 Both static sites have six linked pages and a `robots.txt` rule that disallows `/blocked.html`.
 `bad-shop` contains one marked example for each check; `good-shop` shows the corresponding
-compliant pattern. Tracker URLs are real public reference URLs; scanner tests stub DNS for
+compliant pattern, plus a seventh page, `privacy-hi.html`: the Hindi version of its notice,
+linked from `privacy.html` (its C13 example). Tracker URLs are real public reference URLs; scanner tests stub DNS for
 those hosts so requests are recorded but never leave the test machine.
 
 | Check | Page | What's planted | Expected result |
@@ -27,3 +28,7 @@ all forms and fields are captured; screenshots are written; the crawl stays on i
 honours robots.txt; and a private-IP image request is blocked with the safety flag off.
 The private-IP image in bad-shop is a separate network-safety fixture, not a fourteenth
 DPDP check violation.
+
+`hostile/` is not a DPDP fixture and is not part of the tables above. Its `index.html` freezes
+the browser with an endless script loop, to prove a scan still stops at its hard deadline;
+`calm.html` is an ordinary page captured around it.
