@@ -235,6 +235,14 @@ jobs:
         if: failure()
         run: cat /tmp/api.log /tmp/worker.log 2>/dev/null || true
 
+      # Stop the servers we started. While they run, `uv run` holds a lock on uv's cache,
+      # and setup-uv's clean-up step would wait 5 minutes for it and then fail the job.
+      - name: Stop API and worker
+        if: always()
+        run: |
+          pkill -f "uvicorn adrian.api.main" || true
+          pkill -f "adrian.worker.main" || true
+
   # House rules from CLAUDE.md / WORKFLOW.md that a machine can check.
   conventions:
     runs-on: ubuntu-latest
