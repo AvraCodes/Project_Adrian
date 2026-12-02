@@ -2,17 +2,20 @@
 Tests for the M2 scan pipeline in worker/pipeline.py.
 
 Big picture: a scan may be retried after a crash half-way through. The retry must start by
-removing what the earlier attempt wrote, so the report never shows duplicate pages or
-findings (ARCHITECTURE §12).
+removing what the earlier attempt wrote (rows and screenshots), so the report never shows
+duplicate pages or findings and no orphan files stay on disk (ARCHITECTURE §12). Media is
+written to a temporary folder per test.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from adrian.config import get_settings
 from adrian.db.models import (
     Finding,
     FindingResult,
@@ -27,7 +30,21 @@ from adrian.db.models import (
 from adrian.scanner.crawler import CrawlPlan
 from adrian.scanner.evidence import PageEvidence, SiteEvidence
 from adrian.scanner.page_capture import CaptureResult
+from adrian.storage.media import LocalMediaStore
 from adrian.worker import pipeline
+
+# The smallest bytes our media store accepts as a PNG screenshot for these offline tests.
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"test screenshot"
+
+
+@pytest.fixture(autouse=True)
+def media_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Point the media store at a temporary folder, so tests never write into the repo."""
+    folder = tmp_path / "media"
+    monkeypatch.setenv("MEDIA_DIR", str(folder))
+    get_settings.cache_clear()
+    yield folder
+    get_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)
@@ -38,9 +55,12 @@ def no_stub_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     def capture(origin, urls, *, pages_found, on_page, **_kwargs):
-        on_page(PageEvidence(url=urls[0], title="Fresh capture"), b"")
+        # One page per planned URL, like the real capture (an empty plan captures nothing).
+        pages = [PageEvidence(url=url, title="Fresh capture") for url in urls]
+        for page in pages:
+            on_page(page, b"")
         return CaptureResult(
-            SiteEvidence(origin=origin, pages_found=pages_found, pages=[PageEvidence(url=urls[0])]),
+            SiteEvidence(origin=origin, pages_found=pages_found, pages=pages),
             False,
         )
 
@@ -85,6 +105,65 @@ def test_retried_scan_clears_leftover_rows_and_finishes(
     assert finished.pages_found == 1 and finished.pages_scanned == 1
     assert "capture" in finished.stage_timings
     assert renewals, "the pipeline should renew its lease while working"
+
+
+def test_screenshot_bytes_are_saved_through_the_media_store(
+    session: Session,
+    make_scan: Callable[..., Scan],
+    monkeypatch: pytest.MonkeyPatch,
+    media_dir: Path,
+) -> None:
+    # A capture that returns real screenshot bytes for its page.
+    def capture(origin, urls, *, pages_found, on_page, **_kwargs):
+        on_page(PageEvidence(url=urls[0], title="With screenshot"), PNG_BYTES)
+        return CaptureResult(SiteEvidence(origin=origin, pages_found=pages_found), False)
+
+    monkeypatch.setattr(pipeline, "capture_pages", capture)
+    scan = make_scan()
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    page = session.execute(select(Page).where(Page.scan_id == scan.id)).scalar_one()
+    assert page.screenshot_key == f"scans/{scan.id}/pages/1.png"
+    saved = LocalMediaStore(media_dir).path_for(page.screenshot_key)
+    assert saved.read_bytes() == PNG_BYTES
+
+
+def test_retry_deletes_the_earlier_attempts_screenshots(
+    session: Session, make_scan: Callable[..., Scan], media_dir: Path
+) -> None:
+    # An earlier attempt saved a screenshot, then crashed before finishing.
+    scan = make_scan(status=ScanStatus.RUNNING)
+    store = LocalMediaStore(media_dir)
+    store.put(f"scans/{scan.id}/pages/7.png", PNG_BYTES, "image/png")
+    other_scan_file = f"scans/{uuid.uuid4()}/pages/1.png"
+    store.put(other_scan_file, PNG_BYTES, "image/png")
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    assert not store.path_for(f"scans/{scan.id}/pages/7.png").exists()
+    assert store.path_for(other_scan_file).exists()
+
+
+def test_robots_block_finishes_with_a_plain_note(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # robots.txt keeps us off the whole site: no pages, but the user is told why.
+    monkeypatch.setattr(
+        pipeline,
+        "crawl_site",
+        lambda origin, **_kwargs: CrawlPlan((), 0, robots_block="disallowed"),
+    )
+    scan = make_scan()
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.status == ScanStatus.DONE
+    assert finished.pages_scanned == 0
+    assert finished.error == pipeline.ROBOTS_NOTES["disallowed"]
+    assert "robots.txt" in finished.error
 
 
 def test_unknown_scan_raises(session: Session) -> None:

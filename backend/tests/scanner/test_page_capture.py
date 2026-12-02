@@ -3,30 +3,22 @@ Chromium page-capture tests.
 
 Big picture: a fresh browser context captures form defaults, cookie metadata, tracker
 requests, banner buttons and screenshots without typing, clicking, or sending traffic to the
-public internet. CI skips these tests when its runner has no Chromium binary installed.
+public internet. Without Chromium these tests are skipped, except when ADRIAN_REQUIRE_BROWSER
+is "1" (as in CI): then a missing browser fails them (see `chromium_available` in conftest).
 """
 
 import ipaddress
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import sync_playwright
 
 from adrian.scanner import egress_proxy, net_guard
 from adrian.scanner.crawler import crawl_site
 from adrian.scanner.page_capture import capture_pages
+from adrian.scanner.trackers import match_tracker
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 USER_AGENT = "AdrianBot-Test/1.0"
-
-
-@pytest.fixture(scope="module")
-def chromium_available() -> None:
-    """Run browser integration tests only when Chromium was explicitly installed."""
-    with sync_playwright() as playwright:
-        executable = Path(playwright.chromium.executable_path)
-    if not executable.is_file():
-        pytest.skip("Chromium is not installed in this environment")
 
 
 def test_page_capture_records_forms_trackers_and_banner_without_values(
@@ -73,12 +65,15 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
             user_agent=USER_AGENT,
             allow_private=True,
             page_timeout_s=8,
+            polite_delay_s=0,
             on_page=lambda _page, screenshot: screenshots.append(screenshot),
         )
 
     page = result.evidence.pages[0]
     tracker_requests = [
-        request for request in page.requests if "connect.facebook.net" in request.url
+        request
+        for request in page.requests
+        if (tracker := match_tracker(request.url)) is not None and tracker.company == "Meta"
     ]
     private_image_requests = [
         request for request in page.requests if "10.0.0.1/x.png" in request.url
@@ -125,6 +120,7 @@ def test_page_context_is_fresh_for_each_url(chromium_available, serve_fixture_si
             user_agent=USER_AGENT,
             allow_private=True,
             page_timeout_s=5,
+            polite_delay_s=0,
         )
 
     marker_names = [{cookie.name for cookie in page.cookies} for page in result.evidence.pages]
@@ -133,29 +129,92 @@ def test_page_context_is_fresh_for_each_url(chromium_available, serve_fixture_si
 
 
 def test_service_worker_cannot_fetch_a_private_ip(
-    chromium_available, tmp_path: Path, serve_fixture_site
+    chromium_available,
+    serve_routes,
+    pinned_public_host,
 ) -> None:
-    """The browser context blocks service-worker registration before its private fetch runs."""
-    (tmp_path / "index.html").write_text(
-        "<!doctype html><script>navigator.serviceWorker.register('/sw.js')"
-        ".catch(() => {});</script>"
-    )
-    (tmp_path / "sw.js").write_text(
-        "self.addEventListener('install', event => "
-        "event.waitUntil(fetch('http://10.0.0.1/from-service-worker')));"
-    )
-    with (
-        serve_fixture_site(tmp_path) as origin,
-        egress_proxy.EgressProxy(allow_private=True) as proxy,
-    ):
-        result = capture_pages(
-            origin,
-            (f"{origin}/index.html",),
-            pages_found=1,
-            proxy_url=proxy.url,
-            user_agent=USER_AGENT,
-            allow_private=True,
-            page_timeout_s=5,
-        )
+    """With the safety flag off, no service worker registers and nothing reaches 10.x.
 
-    assert not any("10.0.0.1" in request.url for request in result.evidence.pages[0].requests)
+    The page looks public but is served locally. It is called `shop.localhost` because
+    Chromium treats that name as a secure context, and service workers only register on
+    secure contexts; on plain http the test would pass even if service workers were allowed.
+    The page calls `register` through the prototype (Playwright's "block" also swaps the
+    instance method for a no-op that resolves), and the title reports whether a real
+    registration exists. If service workers are allowed, this test fails.
+    """
+    pinned_public_host.host = "shop.localhost"
+    page_markup = (
+        "<!doctype html><title>waiting</title><script>"
+        "ServiceWorkerContainer.prototype.register.call(navigator.serviceWorker, '/sw.js')"
+        ".catch(() => null)"
+        ".then(() => navigator.serviceWorker.getRegistration())"
+        ".then((registration) => {"
+        " document.title = registration ? 'sw-registered' : 'sw-refused'; });"
+        "</script>"
+    )
+    worker_requests: list[str] = []
+
+    def worker_script(handler) -> None:
+        # Chromium fetches the worker's script only if registration is really happening.
+        worker_requests.append(handler.path)
+        body = (
+            b"self.addEventListener('install', event => "
+            b"event.waitUntil(fetch('http://10.0.0.1/from-service-worker').catch(() => {})));"
+        )
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/javascript")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    with serve_routes({"/": page_markup, "/sw.js": worker_script}) as local_origin:
+        pinned_public_host.local_port = int(local_origin.rsplit(":", 1)[1])
+        with egress_proxy.EgressProxy(allow_private=False) as proxy:
+            result = capture_pages(
+                pinned_public_host.origin,
+                (f"{pinned_public_host.origin}/",),
+                pages_found=1,
+                proxy_url=proxy.url,
+                user_agent=USER_AGENT,
+                allow_private=False,
+                page_timeout_s=8,
+                polite_delay_s=0,
+            )
+
+    page = result.evidence.pages[0]
+    assert page.title == "sw-refused"
+    assert worker_requests == []
+    assert not pinned_public_host.attempted("10.0.0.1")
+    assert not any("10.0.0.1" in request.url for request in page.requests)
+
+
+def test_private_image_is_blocked_with_the_safety_flag_off(
+    chromium_available, serve_routes, pinned_public_host
+) -> None:
+    """A "public" page embedding private-IP images: the proxy never even tries to connect."""
+    page_markup = (
+        "<!doctype html><title>Shop</title><h1>Shop</h1>"
+        '<img src="http://10.0.0.1/x.png">'
+        '<img src="http://169.254.169.254/latest/meta-data/">'
+    )
+    with serve_routes({"/": page_markup}) as local_origin:
+        pinned_public_host.local_port = int(local_origin.rsplit(":", 1)[1])
+        with egress_proxy.EgressProxy(allow_private=False) as proxy:
+            result = capture_pages(
+                pinned_public_host.origin,
+                (f"{pinned_public_host.origin}/",),
+                pages_found=1,
+                proxy_url=proxy.url,
+                user_agent=USER_AGENT,
+                allow_private=False,
+                page_timeout_s=8,
+                polite_delay_s=0,
+            )
+
+    page = result.evidence.pages[0]
+    private_requests = [request for request in page.requests if "10.0.0.1" in request.url]
+    assert page.title == "Shop" and page.http_status == 200
+    assert pinned_public_host.attempted(pinned_public_host.public_address)
+    assert not pinned_public_host.attempted("10.0.0.1")
+    assert not pinned_public_host.attempted("169.254.169.254")
+    assert private_requests and private_requests[0].status_code is None

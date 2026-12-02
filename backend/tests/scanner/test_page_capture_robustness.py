@@ -1,0 +1,191 @@
+"""
+Page-capture robustness tests.
+
+Big picture: scanned sites are run by strangers. A page may freeze the browser with an
+endless script, break our parsing, redirect to another site, or name its form inputs so they
+hide the form's real action. None of that may hang the worker, end the scan early, or put
+another site's content into this site's report. These tests use real Chromium; they are
+skipped without it, or fail when ADRIAN_REQUIRE_BROWSER is "1" (see conftest).
+
+Tests that could hang if the protection broke arm `faulthandler` so the run is killed (and
+the test fails) instead of waiting forever.
+"""
+
+import faulthandler
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from adrian.scanner import page_capture
+from adrian.scanner.egress_proxy import EgressProxy
+from adrian.scanner.evidence import FieldEvidence, PageEvidence
+from adrian.scanner.page_capture import capture_pages
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+HOSTILE_SITE = REPO_ROOT / "fixtures" / "sites" / "hostile"
+USER_AGENT = "AdrianBot-Test/1.0"
+
+
+@pytest.fixture
+def hang_guard() -> Iterator[None]:
+    """Kill the whole test run after 90 s, so a regression shows up as a failure, not a hang."""
+    # Write to the real stderr: pytest's captured output is lost when the process exits.
+    faulthandler.dump_traceback_later(90, exit=True, file=sys.__stderr__)
+    yield
+    faulthandler.cancel_dump_traceback_later()
+
+
+def _capture(origin: str, urls: tuple[str, ...], **overrides) -> page_capture.CaptureResult:
+    """Capture through a real checking proxy with test-friendly defaults."""
+    options = {"page_timeout_s": 8, "polite_delay_s": 0} | overrides
+    with EgressProxy(allow_private=True) as proxy:
+        return capture_pages(
+            origin,
+            urls,
+            pages_found=len(urls),
+            proxy_url=proxy.url,
+            user_agent=USER_AGENT,
+            allow_private=True,
+            **options,
+        )
+
+
+def test_frozen_page_cannot_outlive_the_scan_deadline(
+    chromium_available, hang_guard, serve_fixture_site
+) -> None:
+    """A page stuck in `while (true) {}` ends the capture at the deadline, keeping earlier pages."""
+    saved: list[PageEvidence] = []
+    with serve_fixture_site(HOSTILE_SITE) as origin:
+        started = time.monotonic()
+        result = _capture(
+            origin,
+            (f"{origin}/calm.html", f"{origin}/index.html", f"{origin}/calm.html?again"),
+            page_timeout_s=60,
+            deadline=started + 6,
+            on_page=lambda page, _screenshot: saved.append(page),
+        )
+        elapsed = time.monotonic() - started
+
+    assert elapsed < 15
+    assert result.partial is True
+    assert saved[0].url.endswith("/calm.html") and saved[0].title == "Calm page"
+    assert not any(page.url.endswith("?again") for page in saved)
+
+
+def test_watchdog_kills_the_browser_when_a_page_call_has_no_time_limit(
+    chromium_available, hang_guard, monkeypatch: pytest.MonkeyPatch, serve_fixture_site
+) -> None:
+    """Even an unbounded `page.evaluate` on a frozen page is cut off by the deadline watchdog."""
+
+    def unbounded_extract(page, _timeout_ms):
+        # Simulates a future page call that forgot its timeout.
+        page.evaluate("document.title")
+        return None
+
+    monkeypatch.setattr(page_capture, "_extract_page", unbounded_extract)
+    with serve_fixture_site(HOSTILE_SITE) as origin:
+        started = time.monotonic()
+        result = _capture(
+            origin,
+            (f"{origin}/calm.html", f"{origin}/index.html"),
+            page_timeout_s=60,
+            deadline=started + 5,
+        )
+        elapsed = time.monotonic() - started
+
+    assert elapsed < 12
+    assert result.partial is True
+    assert [page.url for page in result.evidence.pages] == [f"{origin}/calm.html"]
+
+
+def test_one_broken_page_is_recorded_as_failed_and_the_scan_continues(
+    chromium_available, monkeypatch: pytest.MonkeyPatch, serve_fixture_site
+) -> None:
+    """A ValidationError on one page marks that page failed; the next page is still captured."""
+    real_extract = page_capture._extract_page
+
+    def extract_or_break(page, timeout_ms):
+        if "broken" in page.url:
+            # Raises pydantic.ValidationError, as odd page data would.
+            FieldEvidence.model_validate({"unexpected": "field"})
+        return real_extract(page, timeout_ms)
+
+    monkeypatch.setattr(page_capture, "_extract_page", extract_or_break)
+    with serve_fixture_site(HOSTILE_SITE) as origin:
+        urls = (f"{origin}/calm.html?broken", f"{origin}/calm.html")
+        result = _capture(origin, urls)
+
+    broken, healthy = result.evidence.pages
+    assert broken.capture_error == page_capture.PAGE_CAPTURE_FAILED
+    assert healthy.capture_error is None and healthy.title == "Calm page"
+    assert result.partial is False
+
+
+def test_hidden_inputs_named_action_or_method_do_not_corrupt_forms(
+    chromium_available, serve_routes
+) -> None:
+    """WordPress/Mailchimp-style hidden `action`/`method` inputs leave the real form intact."""
+    page_markup = (
+        '<!doctype html><title>Forms</title><base href="/news/">'
+        '<form action="subscribe" method="post">'
+        '<input type="hidden" name="action" value="mc_subscribe">'
+        '<input type="hidden" name="method" value="ajax">'
+        '<input type="email" name="email"></form>'
+        '<form><input type="hidden" name="method" value="x"><input name="q"></form>'
+    )
+    with serve_routes({"/": page_markup}) as origin:
+        result = _capture(origin, (f"{origin}/",))
+
+    page = result.evidence.pages[0]
+    assert page.capture_error is None
+    assert [(form.action, form.method) for form in page.forms] == [
+        (f"{origin}/news/subscribe", "POST"),
+        (f"{origin}/", "GET"),
+    ]
+    assert [field.name for field in page.forms[0].fields] == ["action", "method", "email"]
+
+
+def test_page_that_redirects_to_another_site_is_skipped(chromium_available, serve_routes) -> None:
+    """`/go` -> 302 -> another host is not stored under the on-site URL."""
+    routes = {"/": "<!doctype html><title>Home</title><a href='/go'>go</a>"}
+    with serve_routes(routes) as origin:
+        other_site = origin.replace("127.0.0.1", "localhost")
+        routes["/go"] = (302, {"Location": f"{other_site}/elsewhere"}, b"")
+        routes["/elsewhere"] = (
+            "<!doctype html><title>OFF SITE</title><form><input name='email'></form>"
+        )
+        result = _capture(origin, (f"{origin}/go", f"{origin}/"))
+
+    assert [page.url for page in result.evidence.pages] == [f"{origin}/"]
+    assert all(page.title != "OFF SITE" for page in result.evidence.pages)
+
+
+def test_www_and_apex_count_as_the_same_site() -> None:
+    """A redirect from the apex to `www.` (or back) keeps the page; another host does not."""
+    assert not page_capture._left_the_site("https://www.shop.in/a", "https://shop.in")
+    assert not page_capture._left_the_site("https://shop.in/a", "https://www.shop.in")
+    assert page_capture._left_the_site("https://evil.in/a", "https://shop.in")
+    assert not page_capture._left_the_site("chrome-error://chromewebdata/", "https://shop.in")
+
+
+def test_capture_waits_politely_between_page_loads(chromium_available, serve_routes) -> None:
+    """Two page loads are at least the polite delay apart, as seen by the site's server."""
+    load_times: list[float] = []
+
+    def timed_page(handler) -> None:
+        load_times.append(time.monotonic())
+        body = b"<!doctype html><title>Timed</title>"
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    with serve_routes({"/a": timed_page, "/b": timed_page}) as origin:
+        _capture(origin, (f"{origin}/a", f"{origin}/b"), polite_delay_s=1.0)
+
+    assert page_capture.POLITE_DELAY_SECONDS >= 1.0
+    assert len(load_times) == 2 and load_times[1] - load_times[0] >= 1.0

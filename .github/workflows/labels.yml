@@ -21,6 +21,11 @@ jobs:
     timeout-minutes: 5
     # PRs from forks get a read-only token and can't label; skip them quietly.
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # One labelling run per PR at a time, so two quick pushes can't each add a different
+    # size label. A newer waiting run replaces an older waiting one; a running one finishes.
+    concurrency:
+      group: labels-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     steps:
       - uses: actions/labeler@8558fd74291d67161a8a78ce36a881fa63b766a9 # v5
         with:
@@ -34,7 +39,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           lines=$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
-            --jq '.[] | select(.filename | test("(uv\\.lock|pnpm-lock\\.yaml|api-types\\.ts)$") | not) | .additions + .deletions' \
+            --jq '.[] | select(.filename | test("(^|/)(uv\\.lock|pnpm-lock\\.yaml|api-types\\.ts)$") | not) | .additions + .deletions' \
             | awk '{s+=$1} END {print s+0}')
           if   [ "$lines" -lt 50 ];   then size=XS
           elif [ "$lines" -lt 150 ];  then size=S
