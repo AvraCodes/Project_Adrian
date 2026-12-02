@@ -1,0 +1,73 @@
+"""
+Screenshot media storage.
+
+Big picture: the scanner saves screenshot bytes through this interface and records only the
+returned key in Postgres. The API uses the same local store to serve `/media/{key}` in v1.
+Relative media folders are always anchored at the repository root, regardless of cwd.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path, PurePosixPath
+from typing import Protocol
+from urllib.parse import quote
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+class InvalidMediaKey(ValueError):
+    """A media key is malformed or would escape the configured store folder."""
+
+
+class MediaStore(Protocol):
+    """Operations the scanner and cleanup task need from a media backend."""
+
+    def put(self, key: str, content: bytes, content_type: str) -> str:
+        """Save bytes and return their stable key."""
+
+    def url(self, key: str) -> str:
+        """Return the URL the API uses to serve a saved object."""
+
+    def delete(self, key: str) -> None:
+        """Delete an object by key; deleting a missing object is safe."""
+
+
+class LocalMediaStore:
+    """Store media beneath one resolved folder on the local filesystem."""
+
+    def __init__(self, media_dir: str | Path) -> None:
+        configured_path = Path(media_dir).expanduser()
+        root_path = (
+            configured_path if configured_path.is_absolute() else REPO_ROOT / configured_path
+        )
+        self.root = root_path.resolve()
+
+    def path_for(self, key: str) -> Path:
+        """Resolve a key safely and refuse absolute paths, traversal and escaping symlinks."""
+        if not key or "\\" in key or "\x00" in key:
+            raise InvalidMediaKey("invalid media key")
+        relative = PurePosixPath(key)
+        if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+            raise InvalidMediaKey("invalid media key")
+        target = (self.root / Path(*relative.parts)).resolve()
+        if not target.is_relative_to(self.root):
+            raise InvalidMediaKey("media key escapes the configured store")
+        return target
+
+    def put(self, key: str, content: bytes, content_type: str) -> str:
+        """Create parent folders, store the bytes, and return the same opaque key."""
+        if content_type != "image/png" or not key.lower().endswith(".png"):
+            raise ValueError("LocalMediaStore currently stores PNG screenshots only")
+        target = self.path_for(key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        return key
+
+    def url(self, key: str) -> str:
+        """Return a stable API path after validating the key."""
+        self.path_for(key)
+        return f"/media/{quote(key, safe='/')}"
+
+    def delete(self, key: str) -> None:
+        """Remove one saved screenshot if it exists."""
+        self.path_for(key).unlink(missing_ok=True)
