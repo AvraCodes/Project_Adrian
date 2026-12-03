@@ -39,6 +39,8 @@ folder in the [Bruno](https://www.usebruno.com/) app and pick the `local` enviro
 
 Scans work fully without AI. To let Claude grade the privacy notice, classify unclear form
 fields and draft a notice, put `ANTHROPIC_API_KEY=` in `.env` (never commit it). Spending
-stops for the day at `AI_DAILY_BUDGET_USD` (default $5), and an unchanged site is never paid
-for twice. To run the one real-API test (a fraction of a cent):
+stops for the day once `AI_DAILY_BUDGET_USD` (default $5) is reached (checked before each call,
+so the last call may end slightly over), and successful answers are cached, so an unchanged
+site isn't paid for twice. A refused or cut-off answer isn't cached and may be retried (and
+billed) on the next scan. To run the one real-API test (a fraction of a cent):
 `cd backend && RUN_LIVE_AI=1 uv run pytest tests/ai/test_live_ai.py`.

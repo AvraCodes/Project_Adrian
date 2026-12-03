@@ -5,7 +5,8 @@ Big picture: capture gives us `SiteEvidence`; checks read `EnrichedSiteEvidence`
 if AI is available, we:
 1. label the form fields our keyword rules couldn't place (fast model);
 2. grade the privacy notice for C02, C07 and C12 (main model);
-3. draft a privacy notice from a short summary of what the scan found (main model).
+3. draft a privacy notice from a short summary of what the scan found (fast model; the
+   choice of model and effort per task comes from backend/evals/notice_ai.py).
 Each step is independent and guarded: if one fails, it's logged and its notes stay None, and
 the checks use their keyword rules for that part. Enrich never fails a scan.
 
@@ -24,10 +25,21 @@ from dataclasses import dataclass
 from adrian.ai.classify_fields import classify_fields
 from adrian.ai.client import AiClient
 from adrian.ai.notice import draft_notice, grade_notice
-from adrian.checks.c08_privacy_contact import privacy_contact_in
-from adrian.checks.notice_text import notice_of
-from adrian.checks.personal_data import NOT_DATA_INPUT_TYPES, is_personal, personal_fields
-from adrian.scanner.evidence import EnrichedSiteEvidence, FieldEvidence, PageEvidence, SiteEvidence
+from adrian.rules.contact import privacy_contact_in
+from adrian.rules.notice import notice_of
+from adrian.rules.personal_data import (
+    NOT_DATA_INPUT_TYPES,
+    field_key,
+    is_personal,
+    personal_fields,
+)
+from adrian.scanner.evidence import (
+    EnrichedSiteEvidence,
+    FieldAnnotation,
+    FieldEvidence,
+    PageEvidence,
+    SiteEvidence,
+)
 from adrian.scanner.trackers import match_tracker
 
 logger = logging.getLogger("adrian.ai")
@@ -53,7 +65,9 @@ def enrich(evidence: SiteEvidence, ai: AiClient | None, model: str, fast_model: 
     notice = notice_of(pages)
     grade = _guarded("grade notice", lambda: grade_notice(ai, model, notice[1])) if notice else None
     draft = _guarded(
-        "draft notice", lambda: draft_notice(ai, model, _scan_summary(evidence, pages))
+        # Drafts run on the fast model: as good on every eval check, ~1/15th the cost.
+        "draft notice",
+        lambda: draft_notice(ai, fast_model, _scan_summary(evidence, pages, fields)),
     )
 
     site = EnrichedSiteEvidence(
@@ -88,14 +102,21 @@ def _unclassified(pages: list[PageEvidence]) -> list[FieldEvidence]:
     return fields
 
 
-def _scan_summary(evidence: SiteEvidence, pages: list[PageEvidence]) -> str:
-    """The facts a notice draft needs, as short plain text (no page text)."""
+def _scan_summary(
+    evidence: SiteEvidence, pages: list[PageEvidence], ai_fields: list[FieldAnnotation] | None
+) -> str:
+    """The facts a notice draft needs, as short plain text (no page text).
+
+    Fields the keyword rules recognise are listed, plus any the AI labelled personal data.
+    """
+    ai_personal = {note.field_name for note in ai_fields or [] if note.is_personal_data}
     labels = sorted(
         {
             field.label or field.placeholder or field.name or field.tag
             for page in pages
             for form in page.forms
-            for field in personal_fields(form)
+            for field in form.fields
+            if field in personal_fields(form) or field_key(field) in ai_personal
         }
     )
     trackers = sorted(

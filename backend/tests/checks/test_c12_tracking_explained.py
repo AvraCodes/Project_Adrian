@@ -54,3 +54,13 @@ def test_ai_verdict_on_tracking_is_preferred() -> None:
     findings = check.run(graded)
     assert results(findings) == [("needs_review", "/privacy")]
     assert findings[0].evidence["reasoning"] == "Vague."
+
+
+def test_an_ai_rejection_says_the_explanation_is_unclear_not_absent() -> None:
+    from adrian.scanner.evidence import NoticeAnnotation
+
+    graded = site(page("/", requests=[PIXEL]), page("/privacy", text="We use cookies.")).model_copy(
+        update={"notice_annotation": NoticeAnnotation(explains_tracking=False)}
+    )
+    [finding] = check.run(graded)
+    assert "doesn't clearly explain" in finding.summary

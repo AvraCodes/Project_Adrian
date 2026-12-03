@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from adrian.ai.client import AiClient
 from adrian.ai.prompts import load
-from adrian.checks.personal_data import field_key
+from adrian.rules.personal_data import field_key
 from adrian.scanner.evidence import FieldAnnotation, FieldEvidence
 
 # Enough for any real site's forms, and a cap on what one scan can send.

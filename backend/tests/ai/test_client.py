@@ -6,6 +6,7 @@ call; an answer is cached and reused; the daily budget stops calls; failures and
 return None (and a refusal's cost still counts against the budget).
 """
 
+import pytest
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -102,3 +103,44 @@ def test_the_system_prompt_is_the_prompt_file_without_comments(session: Session)
     sent = fake.requests[0]
     assert sent["system"] == PROMPT.text and "<!--" not in sent["system"]
     assert sent["messages"] == [{"role": "user", "content": "notice text"}]
+
+
+def test_a_cut_off_answer_is_counted_even_though_its_json_is_broken(session: Session) -> None:
+    fake = FakeMessages()
+    fake.reply('{"verdict": "comp', stop_reason="max_tokens")  # truncated JSON
+    assert client(session, fake).ask(PROMPT, MODEL, "notice text", Answer, 100) is None
+    assert cache.spent_today(session) > 0  # billed, so it counts against the budget
+
+
+def test_a_complete_answer_that_does_not_match_the_schema_is_counted_and_dropped(
+    session: Session,
+) -> None:
+    fake = FakeMessages()
+    fake.reply({"wrong": "shape"})
+    assert client(session, fake).ask(PROMPT, MODEL, "notice text", Answer, 100) is None
+    assert cache.spent_today(session) > 0
+
+
+def test_the_answer_schema_allows_no_extra_properties() -> None:
+    from adrian.ai.client import json_schema
+
+    assert json_schema(Answer)["additionalProperties"] is False
+
+
+def test_a_failed_cache_write_leaves_the_session_usable(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_commit = session.commit
+    calls = {"n": 0}
+
+    def commit_that_fails_once() -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("database hiccup")
+        real_commit()
+
+    monkeypatch.setattr(session, "commit", commit_that_fails_once)
+    with pytest.raises(RuntimeError):
+        cache.put(session, "k", "grade_notice", {}, 0.01)
+    # The scan's later writes still work on the same session.
+    assert session.scalar(select(func.count()).select_from(AiCache)) == 0

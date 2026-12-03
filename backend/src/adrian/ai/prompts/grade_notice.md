@@ -1,4 +1,8 @@
-<!-- version: 1 -->
+<!-- version: 2 -->
+<!-- effort: low -->
+<!-- Effort chosen by backend/evals/notice_ai.py (2026-12-03): Sonnet 5.5 scored 100% at
+low, medium and high effort; low is cheapest. Haiku 5.5 missed clear items, so grading stays
+on the main model. Re-run the eval before changing either. -->
 <!-- Used by ai/notice.py with the main model. Only the privacy-notice text is sent. -->
 
 You review the privacy notice of an Indian website as part of an automated gap check against

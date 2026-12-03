@@ -24,7 +24,7 @@ from adrian.checks.base import (
     register,
 )
 from adrian.checks.consent_request import is_consent_box
-from adrian.checks.personal_data import field_key
+from adrian.rules.personal_data import field_key
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 

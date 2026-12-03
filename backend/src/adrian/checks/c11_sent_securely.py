@@ -22,8 +22,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.links import is_insecure, path_of
-from adrian.checks.personal_data import personal_fields
+from adrian.rules.links import is_insecure, path_of
+from adrian.rules.personal_data import personal_fields
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 

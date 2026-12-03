@@ -27,7 +27,7 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.personal_data import describe, field_key, is_sensitive_id
+from adrian.rules.personal_data import describe, field_key, is_sensitive_id
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 PURPOSE_WORDS = re.compile(
@@ -91,6 +91,9 @@ class DataMinimisation:
                     if not is_sensitive_id(field) and note is None:
                         continue
                     kind = _kind_of(describe(field))
+                    if kind is None and note is not None and field.label:
+                        # Unknown to our rules ("EPIC number"): a reason must name its label.
+                        kind = re.compile(re.escape(field.label), re.IGNORECASE)
                     if kind is not None and _reason_given(page.visible_text, kind):
                         continue
                     label = field.label or field_key(field)

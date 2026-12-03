@@ -25,16 +25,10 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.links import path_of
-from adrian.checks.personal_data import personal_fields
+from adrian.rules.contact import privacy_contact_in
+from adrian.rules.links import path_of
+from adrian.rules.personal_data import personal_fields
 from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
-
-PRIVACY_WORDS = re.compile(
-    r"privacy|grievance|data protection|(?<![a-z])dpo(?![a-z])|nodal officer|personal data",
-    re.IGNORECASE,
-)
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-PHONE = re.compile(r"(\+91[\s-]?)?(?<!\d)[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 
 # A form whose page or address is about privacy requests or grievances.
 PRIVACY_ROUTE = re.compile(r"privacy|grievance|data-?(request|rights)|dsar|(?<![a-z])dpo", re.I)
@@ -46,9 +40,6 @@ PRIVACY_FORM_WORDING = re.compile(
     r"(enquir|inquir|request|question|complaint|officer|team|contact)",
     re.IGNORECASE,
 )
-
-# How close (in characters) a contact must be to the privacy words to count as theirs.
-NEARBY_CHARS = 200
 
 
 @register
@@ -98,15 +89,4 @@ def _privacy_form_on(page: PageEvidence) -> str | None:
         labelled = PRIVACY_FORM_WORDING.search(form.context_text)
         if personal_fields(form) and (PRIVACY_ROUTE.search(route) or labelled):
             return f"form at {page.url}"
-    return None
-
-
-def privacy_contact_in(text: str) -> str | None:
-    """The first email or phone number within NEARBY_CHARS of a privacy word, if any."""
-    for word in PRIVACY_WORDS.finditer(text):
-        start = max(0, word.start() - NEARBY_CHARS)
-        window = text[start : word.end() + NEARBY_CHARS]
-        contact = EMAIL.search(window) or PHONE.search(window)
-        if contact:
-            return contact.group(0)
     return None

@@ -25,7 +25,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.notice_text import notice_not_found, notice_of
+from adrian.checks.notice_text import notice_not_found
+from adrian.rules.notice import notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 # Keyword fallback: one pattern per required item, in plain words.

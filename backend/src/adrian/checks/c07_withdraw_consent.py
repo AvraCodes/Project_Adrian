@@ -27,8 +27,8 @@ from adrian.checks.base import (
     register,
 )
 from adrian.checks.consent_request import asks_for_consent
-from adrian.checks.notice_text import notice_of
-from adrian.scanner.evidence import EnrichedSiteEvidence, NoticeAnnotation
+from adrian.rules.notice import notice_of
+from adrian.scanner.evidence import EnrichedSiteEvidence, NoticeAnnotation, PageEvidence
 
 WITHDRAWAL_WORDS = re.compile(
     r"withdraw|revoke|opt[- ]?out|unsubscribe|change your (mind|consent|choices)", re.IGNORECASE
@@ -94,7 +94,11 @@ class WithdrawConsent:
         # ever as a pass or a "needs review" (ADR-0005).
         annotation = site.notice_annotation
         if notice and annotation is not None and annotation.explains_withdrawal is not None:
-            return [self._from_ai(notice[0], annotation)]
+            # The AI only read the notice: a route published elsewhere (a settings or
+            # newsletter page) still counts, so look there before agreeing with a "no".
+            elsewhere = [page for page in pages if page.url != notice[0]]
+            if annotation.explains_withdrawal or not _route_on(elsewhere):
+                return [self._from_ai(notice[0], annotation)]
         for page in pages:
             wording = _withdrawal_wording(page.visible_text)
             if wording:
@@ -149,3 +153,8 @@ class WithdrawConsent:
             evidence=evidence,
             identity=("no-withdrawal-route",),
         )
+
+
+def _route_on(pages: list[PageEvidence]) -> bool:
+    """True when one of these pages explains how to withdraw consent (keyword rule)."""
+    return any(_withdrawal_wording(page.visible_text) for page in pages)

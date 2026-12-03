@@ -25,7 +25,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.notice_text import notice_not_found, notice_of
+from adrian.checks.notice_text import notice_not_found
+from adrian.rules.notice import notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 from adrian.scanner.trackers import match_tracker
 
@@ -106,15 +107,24 @@ class TrackingExplained:
                 self.meta,
                 Result.NEEDS_REVIEW,
                 summary=f"Trackers run on your site ({', '.join(companies)}), but your privacy "
-                f"notice doesn't seem to mention tracking. {HUMAN_CONFIRM}",
+                + (
+                    "notice doesn't clearly explain what they collect and why. "
+                    if "reasoning" in evidence
+                    else "notice doesn't seem to mention tracking. "
+                )
+                + HUMAN_CONFIRM,
                 fix="Add a short section on cookies and tracking: what these tools collect, "
                 "what you use it for, and how to refuse it.",
                 page_url=url,
                 evidence=evidence
                 | {
                     "reasoning": evidence.get("reasoning")
-                    or "Keyword check (AI off): no wording about cookies, tracking, pixels, "
-                    "analytics or advertising in the notice."
+                    or (
+                        "The AI notice reader judged the tracking explanation inadequate."
+                        if "reasoning" in evidence
+                        else "Keyword check (AI off): no wording about cookies, tracking, "
+                        "pixels, analytics or advertising in the notice."
+                    )
                 },
                 identity=("tracking-not-explained",),
             )

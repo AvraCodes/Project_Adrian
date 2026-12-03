@@ -32,9 +32,17 @@ def get(session: Session, key: str) -> dict[str, Any] | None:
 
 
 def put(session: Session, key: str, purpose: str, result: dict[str, Any], cost_usd: float) -> None:
-    """Save one answer (and what it cost) and commit, so the spend counts at once."""
-    session.merge(AiCache(key=key, purpose=purpose, result=result, cost_usd=cost_usd))
-    session.commit()
+    """Save one answer (and what it cost) and commit, so the spend counts at once.
+
+    If the write fails, roll the session back before re-raising: the scan shares this
+    session, and a session left mid-failure would break the scan's later writes.
+    """
+    try:
+        session.merge(AiCache(key=key, purpose=purpose, result=result, cost_usd=cost_usd))
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
 
 def spent_today(session: Session) -> float:

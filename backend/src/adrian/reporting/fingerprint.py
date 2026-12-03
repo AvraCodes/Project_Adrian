@@ -14,7 +14,7 @@ Output: a 32-character hex string stored in findings.fingerprint
 import hashlib
 
 from adrian.checks.base import Finding
-from adrian.checks.links import path_of
+from adrian.rules.links import path_of
 
 # A separator that never appears in URLs or field names, so ("a", "bc") ≠ ("ab", "c").
 SEPARATOR = "\x1f"

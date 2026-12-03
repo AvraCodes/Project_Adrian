@@ -9,21 +9,26 @@
 
 | Milestone | Status | PR |
 | --- | --- | --- |
-| M0 Bootstrap | Done — PR open | #2 |
-| M1 Data model, scan API, queue | Done — PR open | #5 |
-| M2 Scanner | Done — PR open | |
-| M3 Checks engine | Not started | |
-| M4 AI assist | Not started | |
+| M0 Bootstrap | Done — merged | #2 |
+| M1 Data model, scan API, queue | Done — merged | #5 |
+| M2 Scanner | Done — merged | #8, #9 |
+| M3 Checks engine | Done — merged | #11, #13 |
+| M4 AI assist | Done — PR open | #14 |
 | M5 Report UI | Not started | |
 | M6 Monitoring + diff | Not started | |
 | M7 Hardening | Not started | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M4 cost tuning (Avra: cheapest without losing quality): eval in `backend/evals/notice_ai.py`.
+  Grading stays on Sonnet 5.5 at low effort (100%, same as high); drafting moves to Haiku 5.5
+  with the disclaimer added by code (all checks pass). About $0.006 per scan instead of $0.026.
+  The live API test passes.
 - M4 AI assist (ADR-0022): `ai/` client (cached, budget-capped, never fails a scan), field
   classification (Haiku 5.5), notice grading with verified quotes and a drafted notice (Sonnet 5.5),
   enrich stage in the pipeline (`ai_used`, `notice_draft`); C02/C07/C12/C10 prefer AI notes
-  (pass or needs review only). With no key, scans are unchanged. 374 tests with a fake Claude;
+  (pass or needs review only). With no key, scans are unchanged. The budget is a pre-call
+  cutoff (a call started just under it may end slightly over). 374 tests with a fake Claude;
   one live test runs with `RUN_LIVE_AI=1` once the key is in `.env`. RULESET_VERSION 2026.12.6.
 - M3 task 3.8, actionable findings (Q12, ADR-0021): each finding carries a yes/no
   `review_question`, its `legal_basis`, a `fix_group` and a `screenshot_url`; a no-cost `tip`
@@ -91,8 +96,8 @@
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M3 zoom-out review (CLAUDE.md §8), then M4 AI assist (notice grading, field classification,
-  notice draft) behind the $5/day budget cap.
+- M5 report UI: home page, scan progress, report, drafted notice with a copy button, print
+  layout, phone layout (375px).
 
 ## Blockers / waiting on Avra
 - **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything

@@ -7,8 +7,10 @@ which, in order:
 1. returns a cached answer if this exact question was answered before (free);
 2. returns None if there is no API key, or today's spend has reached AI_DAILY_BUDGET_USD;
 3. calls Claude with a 30-second timeout and one retry, asking for JSON that must match a
-   Pydantic model (structured outputs), so we never parse free text;
-4. works out the call's cost from its token counts, saves answer and cost, and returns it.
+   Pydantic model's schema (structured outputs), so we never parse free text;
+4. records the call's cost from its token counts *before* looking at the answer (a cut-off
+   or refused answer is billed too), then validates the JSON and saves and returns it.
+The budget is a pre-call cutoff: a call that starts below the limit may end slightly above it.
 Any failure (network, rate limit, refusal, cut-off answer) is logged and returns None: AI is
 optional, and the checks fall back to their keyword rules (ADR-0005).
 
@@ -21,7 +23,7 @@ import uuid
 from typing import Any, Protocol
 
 import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from adrian.ai import cache
@@ -45,7 +47,25 @@ UNKNOWN_MODEL_PRICE = (10.00, 50.00)
 class _MessagesApi(Protocol):
     """The part of the Anthropic client we use (lets tests pass a fake)."""
 
-    def parse(self, **kwargs: Any) -> Any: ...
+    def create(self, **kwargs: Any) -> Any: ...
+
+
+def json_schema(answer_type: type[BaseModel]) -> dict[str, Any]:
+    """The answer model as a JSON schema structured outputs accept: no extra properties."""
+    schema = answer_type.model_json_schema()
+
+    def close(node: Any) -> None:
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                node["additionalProperties"] = False
+            for value in node.values():
+                close(value)
+        elif isinstance(node, list):
+            for value in node:
+                close(value)
+
+    close(schema)
+    return schema
 
 
 def call_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -111,12 +131,12 @@ class AiClient:
         """Make the paid call, record its cost, and keep only a complete, valid answer."""
         assert self._messages is not None
         try:
-            response = self._messages.parse(
+            response = self._messages.create(
                 model=model,
                 max_tokens=max_tokens,
                 system=prompt.text,
                 messages=[{"role": "user", "content": input_text}],
-                output_format=answer_type,
+                output_config=_output_config(prompt, answer_type),
             )
         except anthropic.APIError as error:
             # Network, rate limit, overload, bad request: AI is optional, the scan goes on.
@@ -124,12 +144,15 @@ class AiClient:
             return None
         self.calls_made += 1
 
+        # Count the cost first: a refused or cut-off answer is billed like any other.
         usage = response.usage
         cost = call_cost_usd(model, usage.input_tokens, usage.output_tokens)
-        answer = getattr(response, "parsed_output", None)
-        if response.stop_reason != "end_turn" or answer is None:
-            # A refusal or a cut-off answer is still billed: record its cost under a one-off
-            # key (so it counts against the budget but is never served as an answer).
+        answer = (
+            _valid_answer(response, answer_type) if response.stop_reason == "end_turn" else None
+        )
+        if answer is None:
+            # Record the cost under a one-off key: it counts against the budget but is never
+            # served as an answer, so the same question can be asked (and paid for) again.
             logger.warning("AI answer for %s unusable (%s)", prompt.purpose, response.stop_reason)
             failed_key = f"{key}:unusable:{uuid.uuid4().hex}"
             cache.put(self._session, failed_key, prompt.purpose, {"unusable": True}, cost)
@@ -137,3 +160,22 @@ class AiClient:
 
         cache.put(self._session, key, prompt.purpose, answer.model_dump(mode="json"), cost)
         return answer
+
+
+def _output_config(prompt: Prompt, answer_type: type[BaseModel]) -> dict[str, Any]:
+    """JSON-schema output, plus the prompt's effort level when it sets one."""
+    config: dict[str, Any] = {"format": {"type": "json_schema", "schema": json_schema(answer_type)}}
+    if prompt.effort:
+        config["effort"] = prompt.effort
+    return config
+
+
+def _valid_answer[Answer: BaseModel](response: Any, answer_type: type[Answer]) -> Answer | None:
+    """The response's JSON text as `answer_type`, or None if it doesn't match."""
+    text = next((block.text for block in response.content if block.type == "text"), None)
+    if text is None:
+        return None
+    try:
+        return answer_type.model_validate_json(text)
+    except ValidationError:
+        return None

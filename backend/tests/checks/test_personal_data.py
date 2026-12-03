@@ -2,7 +2,7 @@
 
 import pytest
 
-from adrian.checks.personal_data import is_personal, is_sensitive_id
+from adrian.rules.personal_data import is_personal, is_sensitive_id
 
 from .evidence_builders import field
 

@@ -70,3 +70,13 @@ def test_ai_verdict_is_preferred_and_never_a_fail() -> None:
     findings = check.run(graded)
     assert results(findings) == [("needs_review", "/privacy")]
     assert findings[0].evidence["reasoning"] == "The email bounces."
+
+
+def test_a_route_on_another_page_outweighs_a_negative_ai_verdict_on_the_notice() -> None:
+    from adrian.scanner.evidence import NoticeAnnotation
+
+    settings_page = page("/settings", text="To withdraw consent, email privacy@shop.example.in.")
+    graded = site(
+        page("/", forms=[NEWSLETTER]), page("/privacy", text="We value privacy."), settings_page
+    ).model_copy(update={"notice_annotation": NoticeAnnotation(explains_withdrawal=False)})
+    assert results(check.run(graded)) == [("pass", "/settings")]
