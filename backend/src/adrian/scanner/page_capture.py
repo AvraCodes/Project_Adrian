@@ -418,7 +418,14 @@ def _extract_page(
                 element.innerText || element.value || element.getAttribute('aria-label')
               );
               const accept = /\\b(accept|agree|allow|ok|got it)\\b|स्वीकार/i;
-              const reject = /\\b(reject|decline|deny|necessary only|manage)\\b/i;
+              // Only an actual refusal counts: "Manage preferences" opens more choices, it
+              // doesn't say no (C06 asks whether refusing is as easy as accepting).
+              const reject = new RegExp(
+                // In a JS string a word boundary is written \\b (\b would be a backspace).
+                '\\\\b(reject|decline|deny|refuse|disagree|no,? thanks'
+                + '|only (strictly )?(necessary|essential)'
+                + '|(strictly )?(necessary|essential)( cookies)? only'
+                + '|use (only )?(necessary|essential) cookies)\\\\b', 'i');
               const acceptElement = buttonElements.find((element) =>
                 accept.test(buttonLabel(element)));
               const container = acceptElement && (

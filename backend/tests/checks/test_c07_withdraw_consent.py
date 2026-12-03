@@ -69,7 +69,8 @@ def test_ai_verdict_is_preferred_and_never_a_fail() -> None:
     )
     findings = check.run(graded)
     assert results(findings) == [("needs_review", "/privacy")]
-    assert findings[0].evidence["reasoning"] == "The email bounces."
+    # Its own short point (the AI's whole reading lives on C02, not repeated here).
+    assert "doesn't explain how to withdraw" in findings[0].evidence["reasoning"]
 
 
 def test_a_route_on_another_page_outweighs_a_negative_ai_verdict_on_the_notice() -> None:

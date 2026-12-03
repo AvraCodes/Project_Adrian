@@ -400,8 +400,9 @@ row here. Detailed rules:
   Insight, TikTok Pixel, Criteo, Taboola, Outbrain, Mixpanel, Amplitude, Segment, MoEngage,
   CleverTap, WebEngage. Keep the list in a plain data file; QA adds new ones as found.
 - **C06 banner detection.** Look for visible elements containing accept-like button text
-  (accept, agree, allow, ok, got it, स्वीकार) and check for reject-like text (reject, decline,
-  deny, necessary only, manage) in the same container.
+  (accept, agree, allow, ok, got it, स्वीकार) and check for refusal text (reject, decline,
+  deny, refuse, necessary only, essential only) in the same container. "Manage preferences"
+  is not a refusal: it opens more choices (QA probes, 2026-12-03).
 - **Interpretive results** always include `reasoning` in evidence and the phrase "needs a
   human to confirm" in the summary.
 
@@ -534,3 +535,4 @@ If no answer: Keep medium in code until the CheckMeta PR. Drop "named" from the 
 | 2026-12-03 | CodeRabbit follow-ups on PR #11: C01 catches a notice link that redirects to an error; C03 reads the nearest section around a form; C07 needs a route (email, link, settings) and ignores two-word negations; C08 accepts a form labelled as a privacy or grievance enquiry; C09 needs consent wording for "guardian" too; C13 ignores Indian-script digits; notice text comes only from pages whose address is the notice. RULESET_VERSION 2026.12.4 (same unmerged PR). | Claude (tech lead) |
 | 2026-12-03 | Task 3.8 (Q12, ADR-0021): each check carries a short `legal_basis` copied from this table (a test keeps every cited section/rule present in its row), a `fix_group` and, where it can return needs-review, a yes/no `review_question`. C01's best-practice results are now `tip` (no points). RULESET_VERSION 2026.12.5. | Claude (tech lead) |
 | 2026-12-03 | M4: with an API key, C02, C07 and C12 prefer the AI notice reader's verdict (with quotes copied from the notice; invented quotes are dropped) and C10 also checks identifiers only the AI recognises. AI results are only ever pass or needs review (ADR-0005). Without a key, behaviour is unchanged. RULESET_VERSION 2026.12.6. | Claude (tech lead) |
+| 2026-12-03 | QA probes (Codex): C06 no longer counts "Manage preferences" as a refusal; C09 passes only when the form has a required parent/guardian step (a parent's email or phone, or a required consent box), not wording alone; C07/C12 give their own AI reasoning instead of repeating C02's. C13's switcher rule is unchanged (it is the adopted rule). RULESET_VERSION 2026.12.7. | Claude (tech lead) |
