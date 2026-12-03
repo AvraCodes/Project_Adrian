@@ -298,3 +298,25 @@ def test_checks_not_run_are_saved_with_the_scan(
     session.expire_all()
     assert session.get_one(Scan, crashed.id).checks_not_run == ["C04"]
     assert session.get_one(Scan, empty.id).checks_not_run == sorted(REGISTRY)
+
+
+def test_with_ai_the_draft_notice_is_saved_and_ai_used_is_set(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrian.ai.enrich import Enrichment
+    from adrian.scanner.evidence import EnrichedSiteEvidence
+
+    def fake_enrich(evidence, ai, **_models):
+        site = EnrichedSiteEvidence(evidence=evidence)
+        return Enrichment(site=site, notice_draft="# Draft notice", ai_used=True)
+
+    monkeypatch.setattr(pipeline, "enrich", fake_enrich)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.ai_used is True
+    assert finished.notice_draft == "# Draft notice"
+    assert "enrich" in finished.stage_timings

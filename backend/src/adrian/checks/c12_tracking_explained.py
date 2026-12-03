@@ -78,7 +78,19 @@ class TrackingExplained:
         if notice is None:
             return [notice_not_found(self.meta)]
         url, text = notice
-        if TRACKING_WORDS.search(text):
+        # From M4 the AI reads the notice; its verdict wins over keywords (pass or review only).
+        annotation = site.notice_annotation
+        if annotation is not None and annotation.explains_tracking is not None:
+            explained = annotation.explains_tracking
+            evidence = {
+                "trackers": companies,
+                "reasoning": annotation.reasoning or "",
+                "quotes": annotation.quotes,
+            }
+        else:
+            explained = bool(TRACKING_WORDS.search(text))
+            evidence = {"trackers": companies}
+        if explained:
             return [
                 finding_for(
                     self.meta,
@@ -86,7 +98,7 @@ class TrackingExplained:
                     summary="Your privacy notice explains the tracking on your site.",
                     fix="",
                     page_url=url,
-                    evidence={"trackers": companies},
+                    evidence=evidence,
                 )
             ]
         return [
@@ -98,10 +110,11 @@ class TrackingExplained:
                 fix="Add a short section on cookies and tracking: what these tools collect, "
                 "what you use it for, and how to refuse it.",
                 page_url=url,
-                evidence={
-                    "trackers": companies,
-                    "reasoning": "Keyword check (AI off): no wording about cookies, tracking, "
-                    "pixels, analytics or advertising in the notice.",
+                evidence=evidence
+                | {
+                    "reasoning": evidence.get("reasoning")
+                    or "Keyword check (AI off): no wording about cookies, tracking, pixels, "
+                    "analytics or advertising in the notice."
                 },
                 identity=("tracking-not-explained",),
             )

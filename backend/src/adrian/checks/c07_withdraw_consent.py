@@ -28,7 +28,7 @@ from adrian.checks.base import (
 )
 from adrian.checks.consent_request import asks_for_consent
 from adrian.checks.notice_text import notice_of
-from adrian.scanner.evidence import EnrichedSiteEvidence
+from adrian.scanner.evidence import EnrichedSiteEvidence, NoticeAnnotation
 
 WITHDRAWAL_WORDS = re.compile(
     r"withdraw|revoke|opt[- ]?out|unsubscribe|change your (mind|consent|choices)", re.IGNORECASE
@@ -90,6 +90,11 @@ class WithdrawConsent:
                 )
             ]
         notice = notice_of(pages)
+        # From M4 the AI reads the notice itself; its verdict wins over keywords, but only
+        # ever as a pass or a "needs review" (ADR-0005).
+        annotation = site.notice_annotation
+        if notice and annotation is not None and annotation.explains_withdrawal is not None:
+            return [self._from_ai(notice[0], annotation)]
         for page in pages:
             wording = _withdrawal_wording(page.visible_text)
             if wording:
@@ -120,3 +125,27 @@ class WithdrawConsent:
                 identity=("no-withdrawal-route",),
             )
         ]
+
+    def _from_ai(self, notice_url: str, annotation: NoticeAnnotation) -> Finding:
+        """The AI notice reader's verdict on withdrawal, with its quotes as evidence."""
+        evidence = {"reasoning": annotation.reasoning or "", "quotes": annotation.quotes}
+        if annotation.explains_withdrawal:
+            return finding_for(
+                self.meta,
+                Result.PASS,
+                summary="Your privacy notice explains how to withdraw consent.",
+                fix="",
+                page_url=notice_url,
+                evidence=evidence,
+            )
+        return finding_for(
+            self.meta,
+            Result.NEEDS_REVIEW,
+            summary="Your privacy notice doesn't seem to say how to withdraw consent. "
+            f"{HUMAN_CONFIRM}",
+            fix="In your privacy notice, say how people withdraw consent (for example a settings "
+            "page, an unsubscribe link or an email address) and make it as easy as giving it.",
+            page_url=notice_url,
+            evidence=evidence,
+            identity=("no-withdrawal-route",),
+        )

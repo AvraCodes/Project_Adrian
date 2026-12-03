@@ -127,6 +127,8 @@ class FieldAnnotation(EvidenceModel):
 
     field_name: str
     is_personal_data: bool | None = None
+    # A government or bank identifier the keyword rules didn't recognise (e.g. "Voter ID").
+    is_sensitive_id: bool | None = None
     reasoning: str | None = None
 
 
@@ -135,6 +137,12 @@ class NoticeAnnotation(EvidenceModel):
 
     complete: bool | None = None
     missing_items: list[str] = Field(default_factory=list)
+    # Does the notice tell people how to withdraw consent (C07) / what tracking tools collect
+    # and why (C12)? None when the AI wasn't asked or couldn't tell.
+    explains_withdrawal: bool | None = None
+    explains_tracking: bool | None = None
+    # Short passages copied word for word from the notice that support the judgement.
+    quotes: list[str] = Field(default_factory=list)
     reasoning: str | None = None
 
 

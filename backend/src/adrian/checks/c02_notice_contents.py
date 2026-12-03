@@ -81,9 +81,11 @@ class NoticeContents:
                 else annotation.missing_items or ["items the AI reader could not name"]
             )
             reasoning = annotation.reasoning or "Graded by the AI notice reader."
+            quotes = annotation.quotes
         else:
             missing = [item for item, pattern in REQUIRED_ITEMS.items() if not pattern.search(text)]
             reasoning = "Keyword check (AI off): looked for wording that covers each item."
+            quotes = []
 
         if not missing:
             return [
@@ -93,7 +95,7 @@ class NoticeContents:
                     summary="Your privacy notice appears to cover every required item.",
                     fix="",
                     page_url=url,
-                    evidence={"reasoning": reasoning},
+                    evidence={"reasoning": reasoning, "quotes": quotes},
                 )
             ]
         return [
@@ -105,7 +107,7 @@ class NoticeContents:
                 fix="Add a short section for each missing item, in plain language. Adrian can "
                 "draft a notice for you to adapt.",
                 page_url=url,
-                evidence={"missing_items": missing, "reasoning": reasoning},
+                evidence={"missing_items": missing, "reasoning": reasoning, "quotes": quotes},
                 identity=("notice-incomplete",),
             )
         ]

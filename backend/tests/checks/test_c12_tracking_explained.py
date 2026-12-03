@@ -42,3 +42,15 @@ def test_a_blog_post_linked_next_to_the_notice_is_not_read_as_the_notice() -> No
     blog = page("/blog/privacy-tips", text="Tips: clear your cookies often.", footer=footer)
     findings = check.run(site(home, notice, blog))
     assert results(findings) == [("needs_review", "/privacy")]
+
+
+def test_ai_verdict_on_tracking_is_preferred() -> None:
+    from adrian.scanner.evidence import NoticeAnnotation
+
+    text = "We use advertising cookies."  # keywords would pass
+    graded = site(page("/", requests=[PIXEL]), page("/privacy", text=text)).model_copy(
+        update={"notice_annotation": NoticeAnnotation(explains_tracking=False, reasoning="Vague.")}
+    )
+    findings = check.run(graded)
+    assert results(findings) == [("needs_review", "/privacy")]
+    assert findings[0].evidence["reasoning"] == "Vague."
