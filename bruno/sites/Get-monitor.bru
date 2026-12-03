@@ -1,0 +1,23 @@
+meta {
+  name: Get monitor
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/monitors/{{monitorId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns the monitor with recent scans", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().id).to.equal(bru.getVar("monitorId"));
+    expect(res.getBody().recent_scans).to.be.an("array");
+  });
+}
+
+docs {
+  A monitor: whether it's verified, how to verify, and the site's latest scans.
+}

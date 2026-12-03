@@ -141,3 +141,45 @@ class ReportOut(BaseModel):
     # When the duties apply (ADR-0020, L9/L10): month only until the exact day is confirmed.
     duties_apply_from: str
     disclaimer: str
+
+
+# --- Monitoring (M6) ----------------------------------------------------------------------
+
+
+class VerificationSteps(BaseModel):
+    """The two ways an owner can prove control of the site (either is enough)."""
+
+    meta_tag: str  # exactly what to paste into the home page's <head>
+    dns_txt_name: str  # the domain to add the TXT record to
+    dns_txt_value: str
+
+
+class MonitorOut(BaseModel):
+    """Someone watching a site: verification state, schedule, recent scans."""
+
+    id: uuid.UUID
+    site_id: uuid.UUID
+    origin: str
+    verified: bool
+    verified_at: datetime | None
+    rescan_every_hours: int
+    verification: VerificationSteps
+    # Set only on the reply to a verify request: what we found, in plain words.
+    verification_message: str | None = None
+    recent_scans: list[ScanOut]
+
+
+class DiffOut(BaseModel):
+    """What changed between two scans of the monitored site."""
+
+    from_scan: ScanOut
+    to_scan: ScanOut
+    new: list[FindingOut]
+    fixed: list[FindingOut]
+    # Problems in the older scan that the newer scan couldn't look at again (the page failed
+    # to load, or the check didn't run): neither fixed nor still open.
+    not_rechecked: list[FindingOut]
+    unchanged: list[FindingOut]
+    # True when the two scans used different versions of our checks (ADR-0013): some "new"
+    # or "fixed" items may come from our changes, not the site's.
+    ruleset_changed: bool

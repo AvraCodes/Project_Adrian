@@ -1,0 +1,73 @@
+"""
+The re-scan scheduler (worker/scheduler.py).
+
+Big picture: only verified monitors whose site is due get a scheduled scan; running the
+scheduler twice never creates two scans.
+"""
+
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from adrian.db.models import Job, Monitor, Scan, ScanStatus, ScanTrigger
+from adrian.worker.scheduler import enqueue_due_rescans
+
+
+def monitor_for(session: Session, scan: Scan, verified: bool, every_hours: int = 24) -> Monitor:
+    m = Monitor(
+        site_id=scan.site_id,
+        verification_token="t",
+        verified_at=datetime.now(UTC) if verified else None,
+        rescan_every_hours=every_hours,
+    )
+    session.add(m)
+    session.commit()
+    return m
+
+
+def age(session: Session, scan: Scan, hours: int) -> None:
+    session.execute(
+        update(Scan)
+        .where(Scan.id == scan.id)
+        .values(created_at=func.now() - timedelta(hours=hours))
+    )
+    session.commit()
+
+
+def scheduled(session: Session) -> list[Scan]:
+    return list(session.scalars(select(Scan).where(Scan.trigger == ScanTrigger.SCHEDULED)))
+
+
+def test_due_verified_monitor_gets_one_scheduled_scan(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    old = make_scan(status=ScanStatus.DONE)
+    age(session, old, hours=30)
+    monitor = monitor_for(session, old, verified=True, every_hours=24)
+
+    assert enqueue_due_rescans(session, "v", "test") == 1
+    assert enqueue_due_rescans(session, "v", "test") == 0  # second run: already queued
+
+    [scan] = scheduled(session)
+    assert scan.monitor_id == monitor.id and scan.status == ScanStatus.QUEUED
+    assert session.scalar(select(func.count()).select_from(Job)) == 1
+
+
+def test_unverified_monitor_is_never_scheduled(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    old = make_scan(status=ScanStatus.DONE)
+    age(session, old, hours=500)
+    monitor_for(session, old, verified=False)
+
+    assert enqueue_due_rescans(session, "v", "test") == 0
+
+
+def test_recently_scanned_site_is_not_due(session: Session, make_scan: Callable[..., Scan]) -> None:
+    recent = make_scan(status=ScanStatus.DONE)
+    age(session, recent, hours=2)
+    monitor_for(session, recent, verified=True, every_hours=24)
+
+    assert enqueue_due_rescans(session, "v", "test") == 0

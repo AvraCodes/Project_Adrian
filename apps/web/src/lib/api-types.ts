@@ -104,6 +104,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site_id}/monitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Monitor
+         * @description Start watching a site. Re-scans begin once ownership is verified.
+         */
+        post: operations["create_monitor_api_sites__site_id__monitors_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitors/{monitor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Monitor
+         * @description A monitor: whether it's verified, how to verify, and the site's recent scans.
+         */
+        get: operations["get_monitor_api_monitors__monitor_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitors/{monitor_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Monitor
+         * @description Look for the meta tag or DNS record now; on success, monitoring starts.
+         */
+        post: operations["verify_monitor_api_monitors__monitor_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitors/{monitor_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitor Diff
+         * @description What changed between two finished scans of the site (default: the last two).
+         */
+        get: operations["monitor_diff_api_monitors__monitor_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}": {
         parameters: {
             query?: never;
@@ -219,6 +299,24 @@ export interface components {
             pages: number;
         };
         /**
+         * DiffOut
+         * @description What changed between two scans of the monitored site.
+         */
+        DiffOut: {
+            from_scan: components["schemas"]["ScanOut"];
+            to_scan: components["schemas"]["ScanOut"];
+            /** New */
+            new: components["schemas"]["FindingOut"][];
+            /** Fixed */
+            fixed: components["schemas"]["FindingOut"][];
+            /** Not Rechecked */
+            not_rechecked: components["schemas"]["FindingOut"][];
+            /** Unchanged */
+            unchanged: components["schemas"]["FindingOut"][];
+            /** Ruleset Changed */
+            ruleset_changed: boolean;
+        };
+        /**
          * FindingOut
          * @description One check result in a report: a problem, something to review, or a pass.
          */
@@ -280,6 +378,35 @@ export interface components {
              * @enum {string}
              */
             db: "ok" | "unreachable";
+        };
+        /**
+         * MonitorOut
+         * @description Someone watching a site: verification state, schedule, recent scans.
+         */
+        MonitorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Origin */
+            origin: string;
+            /** Verified */
+            verified: boolean;
+            /** Verified At */
+            verified_at: string | null;
+            /** Rescan Every Hours */
+            rescan_every_hours: number;
+            verification: components["schemas"]["VerificationSteps"];
+            /** Verification Message */
+            verification_message?: string | null;
+            /** Recent Scans */
+            recent_scans: components["schemas"]["ScanOut"][];
         };
         /**
          * PageOut
@@ -411,6 +538,18 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VerificationSteps
+         * @description The two ways an owner can prove control of the site (either is enough).
+         */
+        VerificationSteps: {
+            /** Meta Tag */
+            meta_tag: string;
+            /** Dns Txt Name */
+            dns_txt_name: string;
+            /** Dns Txt Value */
+            dns_txt_value: string;
         };
     };
     responses: never;
@@ -605,6 +744,182 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckMetaOut"][];
+                };
+            };
+        };
+    };
+    create_monitor_api_sites__site_id__monitors_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorOut"];
+                };
+            };
+            /** @description No such site. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_monitor_api_monitors__monitor_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorOut"];
+                };
+            };
+            /** @description No such monitor. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_monitor_api_monitors__monitor_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorOut"];
+                };
+            };
+            /** @description No such monitor. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    monitor_diff_api_monitors__monitor_id__diff_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                monitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiffOut"];
+                };
+            };
+            /** @description No such monitor or scan. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Fewer than two finished scans. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
