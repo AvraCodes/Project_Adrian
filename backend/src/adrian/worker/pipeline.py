@@ -35,10 +35,10 @@ from adrian.config import get_settings
 from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
 from adrian.reporting.fingerprint import fingerprint
 from adrian.reporting.score import score
-from adrian.scanner.crawler import crawl_site
+from adrian.scanner.crawler import CrawlPlan, crawl_site
 from adrian.scanner.egress_proxy import EgressProxy
 from adrian.scanner.evidence import EnrichedSiteEvidence
-from adrian.scanner.page_capture import capture_pages
+from adrian.scanner.page_capture import CaptureResult, capture_pages
 from adrian.storage.media import LocalMediaStore, MediaStore
 
 logger = logging.getLogger("adrian.worker")
@@ -57,6 +57,48 @@ ROBOTS_NOTES = {
         "Please try again later."
     ),
 }
+
+
+def scan_note(plan: CrawlPlan, captured: CaptureResult, scanned: int) -> str | None:
+    """A plain note when the report is incomplete, shown above it (M7 task 7.3).
+
+    Each case says what happened and what the owner can do, so a short or empty report is
+    never a mystery: robots.txt kept us out, the site refused automated visitors, nothing
+    loaded, every page broke, or we ran out of time part-way.
+    """
+    if plan.robots_block:
+        return ROBOTS_NOTES[plan.robots_block]
+    readable = [page for page in captured.evidence.pages if page.capture_error is None]
+    if not readable:
+        home_status = next(
+            (
+                status
+                for url, status in plan.error_pages
+                if url.rstrip("/") == captured.evidence.origin.rstrip("/")
+            ),
+            None,
+        )
+        if home_status in (401, 403, 429):
+            return (
+                f"Your home page answered with an error (HTTP {home_status}). Many sites send "
+                "this to automated visitors, so we couldn't scan any page. If you use a bot "
+                "shield or firewall, allow Adrian's user agent and scan again."
+            )
+        if captured.evidence.pages:
+            return (
+                "Every page we opened froze or failed to load, so nothing could be checked. "
+                "Please try again later."
+            )
+        return (
+            "We couldn't load any page of this site. It may be down, very slow, or blocking "
+            "automated visitors. Please try again later."
+        )
+    if plan.partial or captured.partial:
+        return (
+            f"We hit the time limit before checking every page: this report covers {scanned} "
+            f"of the {plan.pages_found} pages we found."
+        )
+    return None
 
 
 def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], None]) -> None:
@@ -164,7 +206,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             notice_draft=enrichment.notice_draft,
             pages_found=plan.pages_found,
             pages_scanned=scanned,
-            error=ROBOTS_NOTES.get(plan.robots_block) if plan.robots_block else None,
+            error=scan_note(plan, captured, scanned),
         )
     )
     session.commit()
