@@ -36,3 +36,21 @@ def test_consent_banner_also_makes_the_check_apply() -> None:
 
 def test_site_that_never_asks_for_consent_passes() -> None:
     assert results(check.run(site(page("/"), page("/privacy", text="Hello.")))) == [("pass", None)]
+
+
+def test_two_word_negation_is_not_instructions() -> None:
+    text = "It is not possible to opt out once you sign up."
+    findings = check.run(site(page("/", forms=[NEWSLETTER]), page("/privacy", text=text)))
+    assert results(findings) == [("needs_review", "/privacy")]
+
+
+def test_saying_you_can_withdraw_without_saying_how_is_not_enough() -> None:
+    text = "You can withdraw consent."
+    findings = check.run(site(page("/", forms=[NEWSLETTER]), page("/privacy", text=text)))
+    assert results(findings) == [("needs_review", "/privacy")]
+
+
+def test_withdrawal_by_email_passes() -> None:
+    text = "To withdraw consent, email privacy@shop.example.in."
+    findings = check.run(site(page("/", forms=[NEWSLETTER]), page("/privacy", text=text)))
+    assert results(findings) == [("pass", "/privacy")]

@@ -153,7 +153,8 @@ scans      id (uuid) · site_id → sites · monitor_id → monitors (null for o
            region (where the scan ran, e.g. "ap-south-1")
            started_at · finished_at · stage_timings (JSONB: capture/enrich/check/score seconds)
            pages_found · pages_scanned · score (0–100, null until done)
-           ai_used (bool) · notice_draft (text, null) · error (text, null) · created_at
+           ai_used (bool) · notice_draft (text, null) · error (text, null)
+           · checks_not_run (JSONB list of check ids with no result, saved at scan time) · created_at
            UNIQUE partial index: one row per site_id WHERE status IN ('queued','running')
 
 pages      id · scan_id → scans · url · http_status · title

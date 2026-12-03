@@ -16,6 +16,13 @@ from adrian.scanner.evidence import PageEvidence
 # addresses (not their text), so these words are matched against the URL.
 NOTICE_LINK = re.compile(r"privacy|data-?protection|personal-?data|(?<![a-z])dpdp", re.I)
 
+# An address that is the notice itself: /privacy, /privacy-policy.html, /legal/privacy-notice,
+# /data-protection/ (but not /blog/privacy-tips).
+NOTICE_PAGE = re.compile(
+    r"/(privacy([-_]?(policy|notice|statement))?|data[-_]?protection|dpdp)(\.html?|\.php)?/?$",
+    re.IGNORECASE,
+)
+
 LOOPBACK_HOSTS = {"localhost"}
 
 
@@ -82,6 +89,9 @@ def notice_pages(pages: list[PageEvidence]) -> list[PageEvidence]:
     anywhere = [href for page in pages for href in page_links(page) if is_notice_link(href)]
     for links in (footer, anywhere):
         linked = [page for page in pages if any(same_page(page.url, url) for url in links)]
-        if linked:
-            return linked
+        # When a footer links to both /privacy and /blog/privacy-tips, keep only the page
+        # whose address *is* a notice, so an article's text never stands in for the notice.
+        exact = [page for page in linked if NOTICE_PAGE.search(urlsplit(page.url).path)]
+        if exact or linked:
+            return exact or linked
     return [page for page in pages if is_notice_link(page.url)]

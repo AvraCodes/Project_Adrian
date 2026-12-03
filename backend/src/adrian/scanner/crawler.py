@@ -139,6 +139,9 @@ def _discover(
     found: set[str] = set()
     not_pages: set[str] = set()
     error_pages: list[tuple[str, int]] = []
+    # Where each redirect came from, so an error at the end of a chain (/privacy -> /gone ->
+    # 404) is also recorded against the links that pointed into it.
+    redirected_from: dict[str, list[str]] = {}
     page_order = 0
     _enqueue(queue, found, origin_root, origin_root, "home", False, page_order)
     html_pages: list[str] = []
@@ -168,6 +171,7 @@ def _discover(
             not_pages.add(url)
             destination = _redirect_target(url, document.location)
             if destination and _same_origin(destination, origin_root):
+                redirected_from.setdefault(destination, []).append(url)
                 page_order += 1
                 _enqueue(queue, found, origin_root, destination, "", False, page_order)
         elif 200 <= document.status < 300 and _is_html(document):
@@ -191,7 +195,8 @@ def _discover(
             # are remembered, so checks can report a broken link (e.g. to the notice).
             not_pages.add(url)
             if document.status >= 400:
-                error_pages.append((url, document.status))
+                for broken in _redirect_sources(url, redirected_from):
+                    error_pages.append((broken, document.status))
         if queue and polite_delay_s > 0:
             remaining_s = _remaining_timeout(polite_delay_s, deadline)
             if remaining_s > 0:
@@ -336,6 +341,17 @@ def _is_html(document: _Document) -> bool:
     if content_type:
         return "text/html" in content_type or "application/xhtml+xml" in content_type
     return "<html" in document.text[:512].lower()
+
+
+def _redirect_sources(url: str, redirected_from: dict[str, list[str]]) -> list[str]:
+    """`url` plus every URL whose redirects led to it (a chain is at most a few hops)."""
+    found, todo = [url], [url]
+    while todo:
+        for source in redirected_from.get(todo.pop(), []):
+            if source not in found:
+                found.append(source)
+                todo.append(source)
+    return found
 
 
 def _redirect_target(url: str, location: str | None) -> str | None:

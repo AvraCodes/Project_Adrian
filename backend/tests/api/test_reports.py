@@ -36,6 +36,7 @@ def add_finding(session: Session, scan: Scan, check_id: str, result, severity) -
 def finished_scan(session: Session, make_scan: Callable[..., Scan]) -> Scan:
     scan = make_scan(status=ScanStatus.DONE)
     scan.score = 77
+    scan.checks_not_run = ["C08"]
     add_finding(session, scan, "C13", FindingResult.PASS, Severity.LOW)
     add_finding(session, scan, "C05", FindingResult.NEEDS_REVIEW, Severity.HIGH)
     add_finding(session, scan, "C04", FindingResult.FAIL, Severity.CRITICAL)
@@ -62,9 +63,8 @@ def test_report_lists_problems_first_with_the_score_maths(
     assert report["pages"][0]["screenshot_url"] == "/media/scans/a/1.png"
     assert report["duties_apply_from"] == "May 2027"
     assert "not legal advice" in report["disclaimer"]
-    # Only three checks left a result, so the other ten are listed as not run.
-    assert "C01" in report["checks_not_run"] and "C04" not in report["checks_not_run"]
-    assert len(report["checks_not_run"]) == len(REGISTRY) - 3
+    # Saved by the worker at scan time (here: C08 crashed), not worked out from today's code.
+    assert report["checks_not_run"] == ["C08"]
 
 
 def test_report_of_unfinished_scan_is_409(

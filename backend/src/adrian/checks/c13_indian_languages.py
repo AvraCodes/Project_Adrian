@@ -33,6 +33,12 @@ from adrian.scanner.evidence import EnrichedSiteEvidence
 # Devanagari dandas and digits), Ol Chiki, and Arabic letters (Urdu, Kashmiri, Sindhi). We
 # need a run of three, i.e. a word: a stray Arabic comma or a danda is not a language.
 INDIAN_SCRIPT = re.compile("[\u0900-\u0963\u0971-\u0d7f\u1c50-\u1c7f\u0621-\u064a]{3,}")
+# Each Indian script keeps its digits at the same offsets (U+0966-096F in Devanagari,
+# U+09E6-09EF in Bengali ...), plus Ol Chiki digits. Digits alone ("১২৩") aren't language.
+SCRIPT_DIGITS = re.compile(
+    "[\u0966-\u096f\u09e6-\u09ef\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f"
+    "\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef\u0d66-\u0d6f\u1c50-\u1c59]"
+)
 
 
 @register
@@ -51,7 +57,7 @@ class IndianLanguages:
         if notice is None:
             return [notice_not_found(self.meta)]
         url, text = notice
-        if INDIAN_SCRIPT.search(text):
+        if INDIAN_SCRIPT.search(SCRIPT_DIGITS.sub(" ", text)):
             return [
                 finding_for(
                     self.meta,

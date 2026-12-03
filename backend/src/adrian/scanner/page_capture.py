@@ -377,7 +377,11 @@ def _extract_page(
                 return ['GET', 'POST', 'DIALOG'].includes(raw) ? raw : 'GET';
               };
               const formContext = (form) => {
-                const parent = form.parentElement;
+                // The nearest section-like container (past any wrapper divs), or else the
+                // immediate parent; never the whole page.
+                const sectionSelector = 'section, article, aside, fieldset, [role="region"]';
+                const section = form.parentElement && form.parentElement.closest(sectionSelector);
+                const parent = section || form.parentElement;
                 const wholePage = !parent || ['BODY', 'MAIN', 'HTML'].includes(parent.tagName);
                 const scope = wholePage ? form : parent;
                 return {

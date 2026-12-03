@@ -34,13 +34,26 @@ WITHDRAWAL_WORDS = re.compile(
     r"withdraw|revoke|opt[- ]?out|unsubscribe|change your (mind|consent|choices)", re.IGNORECASE
 )
 # "You cannot withdraw", "not possible to opt out": the opposite of instructions.
-NEGATION_BEFORE = re.compile(r"(cannot|can't|can not|unable to|not|no|never)\W+(\w+\W+)?$", re.I)
+NEGATION_BEFORE = re.compile(
+    r"(cannot|can't|can not|unable to|not|no|never)\W+(\w+\W+){0,2}$", re.IGNORECASE
+)
+# A way to actually do it, near the wording: an email, a link, settings, a form or contact.
+ROUTE = re.compile(
+    r"@|settings|account|unsubscribe link|link|form|contact|email|write to|click|preferences",
+    re.IGNORECASE,
+)
+ROUTE_WINDOW_CHARS = 150
 
 
 def _withdrawal_wording(text: str) -> str | None:
     """The first withdrawal wording that isn't negated, if any."""
     for match in WITHDRAWAL_WORDS.finditer(text):
-        if not NEGATION_BEFORE.search(text[max(0, match.start() - 25) : match.start()]):
+        if NEGATION_BEFORE.search(text[max(0, match.start() - 40) : match.start()]):
+            continue
+        # "You can withdraw consent" alone isn't instructions: it must say how.
+        nearby = text[max(0, match.start() - ROUTE_WINDOW_CHARS) : match.end() + ROUTE_WINDOW_CHARS]
+        route = ROUTE.search(nearby.replace(match.group(0), " "))
+        if route:
             return match.group(0)
     return None
 

@@ -41,3 +41,10 @@ def test_privacy_request_form_counts_as_a_contact() -> None:
 def test_general_contact_form_is_not_a_privacy_contact() -> None:
     contact_form = form(field("email", "email"), action=f"{ORIGIN}/contact")
     assert results(check.run(site(page("/contact", forms=[contact_form])))) == [("fail", None)]
+
+
+def test_form_labelled_as_a_privacy_enquiry_counts() -> None:
+    enquiry = form(field("email", "email"), action=f"{ORIGIN}/submit").model_copy(
+        update={"context_text": "Privacy or grievance enquiry. Tell us what you need."}
+    )
+    assert results(check.run(site(page("/contact", forms=[enquiry])))) == [("pass", "/contact")]
