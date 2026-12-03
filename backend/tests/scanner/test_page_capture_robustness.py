@@ -204,3 +204,17 @@ def test_manage_preferences_is_not_recorded_as_a_refusal(chromium_available, ser
     assert page.banner.detected is True
     assert page.banner.accept_buttons == ["Accept all"]
     assert page.banner.reject_buttons == []
+
+
+@pytest.mark.parametrize(
+    "refusal", ["Only necessary", "Necessary cookies only", "Disagree", "No thanks", "Reject all"]
+)
+def test_common_refusal_labels_are_recorded(chromium_available, serve_routes, refusal: str) -> None:
+    banner = (
+        '<html><body><div id="cookie-banner" role="dialog"><p>We use cookies.</p>'
+        f"<button>Accept all</button><button>{refusal}</button></div></body></html>"
+    )
+    with serve_routes({"/": banner}) as origin:
+        result = _capture(origin, (f"{origin}/",))
+
+    assert result.evidence.pages[0].banner.reject_buttons == [refusal]

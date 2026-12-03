@@ -32,14 +32,8 @@ from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence, PageEvid
 
 AGE_FIELD = re.compile(r"(?<![a-z])age(?![a-z])|date of birth|birth|(?<![a-z])dob(?![a-z])", re.I)
 CHILD_PAGE = re.compile(r"kid|child|junior|school|student|teen|minor", re.I)
-# A parent or guardian step: "parent's / guardian's consent, permission, approval, email"
-# or a parent_* / guardian_* field. Not "our parent company", not "Read The Guardian".
-PARENT_WORDS = re.compile(
-    r"(parent|guardian)(al|s|'s)?\W+(\w+\W+){0,3}?"
-    r"(consent|permission|approv|agree|email|phone|verif|sign)"
-    r"|(parent|guardian)[\s_-]?(email|consent|approval|phone|name)",
-    re.IGNORECASE,
-)
+# A form field about a parent or guardian (in a children's form, any such field is one).
+PARENT_FIELD = re.compile(r"(?<![a-z])(parent|guardian)", re.IGNORECASE)
 
 
 def _is_child_form(page: PageEvidence, form: FormEvidence) -> bool:
@@ -53,16 +47,12 @@ def _is_child_form(page: PageEvidence, form: FormEvidence) -> bool:
 def _has_parent_step(form: FormEvidence) -> bool:
     """True when the form itself has a required parent/guardian step.
 
-    Wording on the page ("ask a parent") or an optional, unticked "my parent agrees" box is
-    not a consent step. We look for a parent/guardian field the visitor must fill in: a
-    required consent box, or a parent's email or phone (a way to reach the parent at all).
+    Wording on the page ("ask a parent") or an optional field is not a consent step. We look
+    for a field the visitor *must* fill in whose label is about a parent or guardian: a
+    required "my parent agrees" box, a parent's email, phone or mobile number, or "I am the
+    child's parent or guardian".
     """
-    for field in form.fields:
-        if not PARENT_WORDS.search(describe(field)):
-            continue
-        if field.input_type in ("email", "tel") or field.required:
-            return True
-    return False
+    return any(field.required and PARENT_FIELD.search(describe(field)) for field in form.fields)
 
 
 @register
