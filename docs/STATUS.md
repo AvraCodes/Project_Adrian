@@ -20,6 +20,10 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- QA probes of real-site patterns (Codex, M3): two valid false passes fixed. C06 no longer
+  treats "Manage preferences" as a refusal; C09 passes only with a required parent step, not
+  wording. C07 and C12 no longer repeat C02's AI paragraph. C13's switcher finding declined:
+  the adopted rule accepts a switcher. RULESET_VERSION 2026.12.7.
 - M4 cost tuning (Avra: cheapest without losing quality): eval in `backend/evals/notice_ai.py`.
   Grading stays on Sonnet 5.5 at low effort (100%, same as high); drafting moves to Haiku 5.5
   with the disclaimer added by code (all checks pass). About $0.006 per scan instead of $0.026.
@@ -112,6 +116,8 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
+  follow the switcher and check the linked page is translated (Codex QA probe, 2026-12-03).
 - C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
   RULESET_VERSION bump.
 - C03 sees the links inside a form but not the text around it, so a form explained only in

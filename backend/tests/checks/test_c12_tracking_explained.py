@@ -53,7 +53,7 @@ def test_ai_verdict_on_tracking_is_preferred() -> None:
     )
     findings = check.run(graded)
     assert results(findings) == [("needs_review", "/privacy")]
-    assert findings[0].evidence["reasoning"] == "Vague."
+    assert "doesn't clearly explain" in findings[0].evidence["reasoning"]
 
 
 def test_an_ai_rejection_says_the_explanation_is_unclear_not_absent() -> None:

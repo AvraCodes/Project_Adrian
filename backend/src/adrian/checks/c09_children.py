@@ -3,9 +3,10 @@ C09: children's data is handled carefully.
 
 Big picture: collecting a child's data needs verifiable consent from a parent or guardian.
 We look for forms that ask for an age or date of birth, and for personal-data forms on
-pages aimed at children (the address or title mentions kids, children, school...). If
-neither the form nor its page mentions a parent or guardian, a human should confirm how
-parental consent is handled.
+pages aimed at children (the address or title mentions kids, children, school...). Unless
+the form itself has a required parent or guardian step (a parent's email or phone, or a
+required "my parent agrees" box), a human should confirm how parental consent is handled.
+Wording alone ("ask a parent first") is not a step.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C09.
 
 Input:  EnrichedSiteEvidence (forms, page addresses, titles and text)
@@ -31,14 +32,8 @@ from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence, PageEvid
 
 AGE_FIELD = re.compile(r"(?<![a-z])age(?![a-z])|date of birth|birth|(?<![a-z])dob(?![a-z])", re.I)
 CHILD_PAGE = re.compile(r"kid|child|junior|school|student|teen|minor", re.I)
-# A parent or guardian step: "parent's / guardian's consent, permission, approval, email"
-# or a parent_* / guardian_* field. Not "our parent company", not "Read The Guardian".
-PARENT_WORDS = re.compile(
-    r"(parent|guardian)(al|s|'s)?\W+(\w+\W+){0,3}?"
-    r"(consent|permission|approv|email|phone|verif|sign)"
-    r"|(parent|guardian)[\s_-]?(email|consent|approval|phone|name)",
-    re.IGNORECASE,
-)
+# A form field about a parent or guardian (in a children's form, any such field is one).
+PARENT_FIELD = re.compile(r"(?<![a-z])(parent|guardian)", re.IGNORECASE)
 
 
 def _is_child_form(page: PageEvidence, form: FormEvidence) -> bool:
@@ -49,10 +44,15 @@ def _is_child_form(page: PageEvidence, form: FormEvidence) -> bool:
     return bool(child_page and personal_fields(form))
 
 
-def _mentions_parent(page: PageEvidence, form: FormEvidence) -> bool:
-    """True when the form or its page mentions a parent or guardian."""
-    fields_text = " ".join(describe(field) for field in form.fields)
-    return bool(PARENT_WORDS.search(fields_text) or PARENT_WORDS.search(page.visible_text))
+def _has_parent_step(form: FormEvidence) -> bool:
+    """True when the form itself has a required parent/guardian step.
+
+    Wording on the page ("ask a parent") or an optional field is not a consent step. We look
+    for a field the visitor *must* fill in whose label is about a parent or guardian: a
+    required "my parent agrees" box, a parent's email, phone or mobile number, or "I am the
+    child's parent or guardian".
+    """
+    return any(field.required and PARENT_FIELD.search(describe(field)) for field in form.fields)
 
 
 @register
@@ -76,7 +76,7 @@ class ChildrensData:
         findings = []
         for page in checked_pages(site):
             for form in page.forms:
-                if not _is_child_form(page, form) or _mentions_parent(page, form):
+                if not _is_child_form(page, form) or _has_parent_step(form):
                     continue
                 names = sorted(field_key(field) for field in form.fields)
                 findings.append(
@@ -93,7 +93,8 @@ class ChildrensData:
                             "form_action": form.action,
                             "fields": names,
                             "reasoning": "The form asks for an age or birth date, or sits on a "
-                            "page aimed at children, and nothing mentions a parent or guardian.",
+                            "page aimed at children, and the form has no required parent or "
+                            "guardian step.",
                         },
                         identity=(path_of(form.action), *names),
                     )
