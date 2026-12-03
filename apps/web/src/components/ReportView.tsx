@@ -54,7 +54,8 @@ export function ReportView({ report }: { report: ReportOut }) {
           {siteName(scan.origin)}
         </h1>
         <p className="text-muted">
-          Scanned on {readableDate(scan.finished_at)}. We checked {scan.pages_scanned} of the{" "}
+          {scan.finished_at ? `Scanned on ${readableDate(scan.finished_at)}. ` : ""}We checked{" "}
+          {scan.pages_scanned} of the{" "}
           {scan.pages_found} pages we found.
         </p>
       </header>

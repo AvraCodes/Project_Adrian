@@ -92,7 +92,10 @@ export type CheckMetaOut = components["schemas"]["CheckMetaOut"];
  * show as is. The API's own `detail` message is used when it sends one (it is written for
  * people, e.g. "This web address is too long."); otherwise we say what went wrong.
  */
-export type ApiResult<T> = { ok: true; data: T; status: number } | { ok: false; message: string };
+export type ApiResult<T> =
+  | { ok: true; data: T; status: number }
+  // status is 0 when nothing answered (network error or timeout): worth retrying.
+  | { ok: false; message: string; status: number };
 
 const NO_ANSWER = "Adrian's server didn't answer. Check your connection and try again.";
 
@@ -106,7 +109,7 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Pro
     });
   } catch (error) {
     console.error(`API ${path}: no response`, error);
-    return { ok: false, message: NO_ANSWER };
+    return { ok: false, message: NO_ANSWER, status: 0 };
   }
   let body: unknown = null;
   try {
@@ -119,7 +122,7 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Pro
     // FastAPI validation errors are a list; only a plain string is shown to people.
     const message =
       typeof detail === "string" ? detail : `Something went wrong (error ${response.status}).`;
-    return { ok: false, message };
+    return { ok: false, message, status: response.status };
   }
   return { ok: true, data: body as T, status: response.status };
 }
