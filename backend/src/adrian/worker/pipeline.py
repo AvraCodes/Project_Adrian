@@ -33,6 +33,7 @@ from adrian.checks import REGISTRY, run_all
 from adrian.checks.base import checked_pages
 from adrian.config import get_settings
 from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
+from adrian.logs import set_log_field
 from adrian.reporting.fingerprint import fingerprint
 from adrian.reporting.score import score
 from adrian.scanner.crawler import CrawlPlan, crawl_site
@@ -105,6 +106,8 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     """Capture a bounded set of pages and finish with the evidence collected so far."""
     settings = get_settings()
     media = LocalMediaStore(settings.media_dir)
+    # Log lines from here on name the stage they come from (adrian/logs.py).
+    set_log_field(stage="capture")
     _start_fresh(session, scan_id, media)
     scan = session.get_one(Scan, scan_id)
     origin = session.get_one(Site, scan.site_id).origin
@@ -164,6 +167,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
 
     # Stage 2 (ADR-0011): enrich. With an API key and budget left, the AI adds notes the
     # interpretive checks prefer; without, checks use their keyword rules. Never fails a scan.
+    set_log_field(stage="enrich")
     evidence = captured.evidence.model_copy(update={"error_pages": dict(plan.error_pages)})
     enrich_started = time.monotonic()
     enrichment = enrich(
@@ -179,6 +183,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     enrich_seconds = round(time.monotonic() - enrich_started, 3)
 
     # Stages 3-4: run every check, then score.
+    set_log_field(stage="checks")
     checks_started = time.monotonic()
     findings, scan_score, not_run = _check_and_score(scan_id, enrichment.site)
     checks_seconds = round(time.monotonic() - checks_started, 3)
