@@ -2,8 +2,8 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M3 — Checks engine (done, PR open) → next: M3 zoom-out review, then M4 AI assist
-**Last review:** [M1 review, 2026-12-02](05-reviews/review-m1-2026-12-02.md)
+**Current milestone:** M3 — Checks engine (merged: #11, #13) → next: M4 AI assist
+**Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
 
