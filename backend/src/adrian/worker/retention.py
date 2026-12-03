@@ -51,6 +51,23 @@ def _older_than(days: int) -> ColumnElement[bool]:
     return Scan.created_at < func.now() - timedelta(days=days)
 
 
+def _delete_files(media: MediaStore, scan_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Delete each scan's media folder; return the scans whose files are really gone.
+
+    One folder we can't delete (e.g. a permissions problem) is logged and skipped, so it
+    can't stop the rest of the cleanup. Its rows stay, and the next run tries again.
+    """
+    cleared = []
+    for scan_id in scan_ids:
+        try:
+            media.delete_prefix(f"scans/{scan_id}")
+        except OSError:
+            logger.exception("Retention: couldn't delete the files of scan %s", scan_id)
+            continue
+        cleared.append(scan_id)
+    return cleared
+
+
 def _delete_old_scans(session: Session, media: MediaStore, scan_days: int) -> int:
     """Delete finished scans past the scan retention period, files first."""
     scan_ids = list(
@@ -58,8 +75,7 @@ def _delete_old_scans(session: Session, media: MediaStore, scan_days: int) -> in
             select(Scan.id).where(Scan.status.in_(FINISHED_SCANS), _older_than(scan_days))
         )
     )
-    for scan_id in scan_ids:
-        media.delete_prefix(f"scans/{scan_id}")
+    scan_ids = _delete_files(media, scan_ids)
     if scan_ids:
         # Pages and findings go with the scan (ON DELETE CASCADE).
         session.execute(delete(Scan).where(Scan.id.in_(scan_ids)))
@@ -83,8 +99,7 @@ def _clear_old_screenshots(session: Session, media: MediaStore, screenshot_days:
             )
         )
     )
-    for scan_id in scan_ids:
-        media.delete_prefix(f"scans/{scan_id}")
+    scan_ids = _delete_files(media, scan_ids)
     if scan_ids:
         # The report then simply shows no screenshot for these pages.
         session.execute(update(Page).where(Page.scan_id.in_(scan_ids)).values(screenshot_key=None))

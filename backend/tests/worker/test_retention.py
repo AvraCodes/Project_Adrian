@@ -140,3 +140,25 @@ def test_old_finished_jobs_are_deleted_queued_ones_stay(session: Session, tmp_pa
 
     assert cleanup(session, LocalMediaStore(tmp_path)).jobs_deleted == 2
     assert session.scalar(select(func.count()).select_from(Job)) == 2
+
+
+def test_one_undeletable_folder_does_not_stop_the_cleanup(
+    session: Session, make_scan: Callable[..., Scan], tmp_path: Path
+) -> None:
+    media = LocalMediaStore(tmp_path)
+    stuck, fine = make_scan(status=ScanStatus.DONE), make_scan(status=ScanStatus.DONE)
+    with_screenshot(session, media, stuck)
+    with_screenshot(session, media, fine)
+    age(session, stuck, days=91)
+    age(session, fine, days=91)
+    real_delete = media.delete_prefix
+
+    def delete_prefix(prefix: str) -> None:
+        if str(stuck.id) in prefix:
+            raise PermissionError("read-only folder")
+        real_delete(prefix)
+
+    media.delete_prefix = delete_prefix  # type: ignore[method-assign]
+
+    assert cleanup(session, media).scans_deleted == 1
+    assert session.scalars(select(Scan.id)).all() == [stuck.id]  # kept for the next run
