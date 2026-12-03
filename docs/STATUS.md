@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M5 — Report UI (PR open) → next: M6 verification, monitoring, "what changed"
+**Current milestone:** M6 — Monitoring (PR open) → next: M7 hardening and real-world run
 **Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
@@ -15,11 +15,18 @@
 | M3 Checks engine | Done — merged | #11, #13 |
 | M4 AI assist | Done — merged | #14 |
 | M5 Report UI | Done — PR open | |
-| M6 Monitoring + diff | Not started | |
+| M6 Monitoring + diff | Done — PR open | |
 | M7 Hardening | Not started | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M6 monitoring: monitors with a random token; ownership verified by a home-page meta tag (one
+  guarded GET through the pinned transport) or a DNS TXT record (`dnspython`); the worker's
+  scheduler queues re-scans every 10 minutes for verified, due monitors only (the one-active-
+  scan index prevents duplicates); "what changed" by fingerprint with a `ruleset_changed`
+  flag; monitor page (verification steps with copy buttons, check now, scan now, what changed,
+  history) and "Watch this site for changes" on the report. Acceptance: verify a local site,
+  add a tracker, re-scan, the tracker shows under "new" (test). 400 backend tests.
 - M5 report UI: home (URL form, plain-English errors from the API, the checks list from
   `GET /api/checks`, link to Adrian's own privacy page), scan page (polls every 2 s, then the
   report), report (score with a deduction strip that shows the maths, "Fix these first", problems,
@@ -103,7 +110,7 @@
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M6: ownership verification, scheduled re-scans, "what changed since last scan".
+- M7: hardening and the real-world run (needs Avra's Q5 site list and the Q4 hosting choice).
 
 ## Blockers / waiting on Avra
 - **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything

@@ -9,7 +9,7 @@ of the API: health, scans and sites (monitors join in M6).
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from adrian.api.routes import checks, health, media, reports, scans, sites
+from adrian.api.routes import checks, health, media, monitors, reports, scans, sites
 from adrian.config import get_settings
 
 app = FastAPI(title="Adrian API", version="0.1.0")
@@ -27,5 +27,6 @@ app.include_router(health.router)
 app.include_router(scans.router)
 app.include_router(reports.router)
 app.include_router(checks.router)
+app.include_router(monitors.router)
 app.include_router(sites.router)
 app.include_router(media.router)

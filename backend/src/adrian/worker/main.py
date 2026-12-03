@@ -3,6 +3,7 @@ The worker process: `python -m adrian.worker.main` (started by `make dev-worker`
 
 Big picture: the API only puts scan jobs in the queue; this loop does the work. Every
 couple of seconds it:
+  0. every 10 minutes, queues re-scans of verified monitors that are due (scheduler.py);
   1. takes back jobs from workers that died (expired leases) and closes scans whose job
      has run out of retries,
   2. claims the oldest due job,
@@ -18,14 +19,16 @@ session for the next.
 import logging
 import signal
 import threading
+import time
 import uuid
 from types import FrameType
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from adrian.config import get_settings
 from adrian.db.models import Job
 from adrian.db.session import get_session_factory
-from adrian.worker import pipeline, queue
+from adrian.worker import pipeline, queue, scheduler
 
 logger = logging.getLogger("adrian.worker")
 
@@ -96,10 +99,22 @@ def process_job(session_factory: sessionmaker[Session], job: Job) -> None:
             logger.error("Job %s: scan %s failed for good", job.id, scan_id)
 
 
+def run_scheduler(session_factory: sessionmaker[Session]) -> None:
+    """Queue re-scans of verified monitors that are due (see worker/scheduler.py)."""
+    settings = get_settings()
+    with session_factory() as session:
+        scheduler.enqueue_due_rescans(session, settings.ruleset_version, settings.scan_region)
+
+
 def run_forever(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
     """Keep running rounds until `stop` is set. Unexpected loop errors are logged, not fatal."""
+    # The scheduler runs at start-up, then every SCHEDULE_EVERY_SECONDS.
+    next_schedule = time.monotonic()
     while not stop.is_set():
         try:
+            if time.monotonic() >= next_schedule:
+                next_schedule = time.monotonic() + scheduler.SCHEDULE_EVERY_SECONDS
+                run_scheduler(session_factory)
             processed = run_once(session_factory)
         except Exception:
             # E.g. the database restarted. Log it and try again after the usual pause.

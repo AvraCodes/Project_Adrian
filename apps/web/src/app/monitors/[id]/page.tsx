@@ -1,0 +1,201 @@
+/**
+ * Monitor page: prove you own the site, then see what changed between scans (M6).
+ *
+ * Big picture: an owner lands here after choosing "Watch this site" on a report. Until the
+ * site is verified, the page shows the two ways to prove control (a meta tag or a DNS
+ * record) and a button to check now. Once verified, Adrian re-scans on a schedule, and this
+ * page shows what changed since the previous scan (new problems, fixed ones, ones still
+ * open) and the scan history. There are no accounts yet, so this page's link is the way back.
+ */
+"use client";
+
+import Link from "next/link";
+import { use, useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/Button";
+import { CopyButton } from "@/components/CopyButton";
+import { EmptyState } from "@/components/EmptyState";
+import { FindingItem } from "@/components/FindingItem";
+import {
+  createScan,
+  type DiffOut,
+  getDiff,
+  getMonitor,
+  type MonitorOut,
+  verifyMonitor,
+} from "@/lib/api";
+import { readableDate, siteName } from "@/lib/report";
+import { useRouter } from "next/navigation";
+
+export default function MonitorPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
+  const [monitor, setMonitor] = useState<MonitorOut | null>(null);
+  const [diff, setDiff] = useState<DiffOut | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const result = await getMonitor(id);
+    if (!result.ok) return setProblem(result.message);
+    setMonitor(result.data);
+    const changes = await getDiff(id);
+    setDiff(changes.ok ? changes.data : null);
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function checkNow() {
+    setChecking(true);
+    const result = await verifyMonitor(id);
+    setChecking(false);
+    if (!result.ok) return setMessage(result.message);
+    setMonitor(result.data);
+    setMessage(result.data.verification_message ?? null);
+  }
+
+  async function scanNow() {
+    if (!monitor) return;
+    const result = await createScan(monitor.origin);
+    if (result.ok) router.push(`/scan/${result.data.id}`);
+    else setMessage(result.message);
+  }
+
+  if (problem) {
+    return (
+      <section className="space-y-3">
+        <h1 className="text-2xl font-semibold">We couldn&rsquo;t open this monitor</h1>
+        <p>{problem}</p>
+        <Link href="/">Start a new scan</Link>
+      </section>
+    );
+  }
+  if (!monitor) return <p className="text-muted">Loading the monitor.</p>;
+
+  const site = siteName(monitor.origin);
+  const days = Math.round(monitor.rescan_every_hours / 24);
+  return (
+    <div className="space-y-12">
+      <header className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight break-words">Watching {site}</h1>
+        <p className="text-muted">
+          {monitor.verified
+            ? `Verified on ${readableDate(monitor.verified_at)}. Adrian re-scans the site every ${days} days and shows what changed.`
+            : "Not verified yet. Re-scans start once you prove you run this site."}{" "}
+          Bookmark this page: without accounts, its link is how you come back.
+        </p>
+      </header>
+
+      {!monitor.verified ? (
+        <section aria-labelledby="verify-heading" className="space-y-5">
+          <h2 id="verify-heading" className="text-xl font-semibold">
+            Prove you run this site
+          </h2>
+          <p>Do one of these, then check. Either is enough.</p>
+          <div className="space-y-2">
+            <h3 className="font-medium">Add a tag to your home page</h3>
+            <p className="text-muted">Paste this inside the &lt;head&gt; of {site}&rsquo;s home page.</p>
+            <pre className="overflow-x-auto rounded-base border border-border bg-surface p-3 text-sm">
+              <code>{monitor.verification.meta_tag}</code>
+            </pre>
+            <CopyButton text={monitor.verification.meta_tag} label="Copy the tag" />
+          </div>
+          <div className="space-y-2">
+            <h3 className="font-medium">Or add a DNS record</h3>
+            <p className="text-muted">
+              Add a TXT record to <span className="font-mono">{monitor.verification.dns_txt_name}</span>{" "}
+              with this value. DNS changes can take a while to show.
+            </p>
+            <pre className="overflow-x-auto rounded-base border border-border bg-surface p-3 text-sm">
+              <code>{monitor.verification.dns_txt_value}</code>
+            </pre>
+            <CopyButton text={monitor.verification.dns_txt_value} label="Copy the value" />
+          </div>
+          <div className="space-y-2" aria-live="polite">
+            <Button type="button" onClick={checkNow} disabled={checking}>
+              {checking ? "Checking" : "Check now"}
+            </Button>
+            {message ? <p>{message}</p> : null}
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-2" aria-live="polite">
+          <Button type="button" variant="quiet" onClick={scanNow}>
+            Scan now
+          </Button>
+          {message ? <p>{message}</p> : null}
+        </section>
+      )}
+
+      <section aria-labelledby="changes-heading" className="space-y-4">
+        <h2 id="changes-heading" className="text-xl font-semibold">
+          What changed
+        </h2>
+        {diff ? (
+          <>
+            <p className="text-muted">
+              Between the scan on {readableDate(diff.from_scan.finished_at)} and the one on{" "}
+              {readableDate(diff.to_scan.finished_at)}.
+            </p>
+            {diff.ruleset_changed ? (
+              <p className="rounded-base border border-warning px-3 py-2 text-sm">
+                Our checks were updated between these two scans, so some items below may have
+                changed because of us, not your site.
+              </p>
+            ) : null}
+            <h3 className="text-lg font-semibold">New issues ({diff.new.length})</h3>
+            {diff.new.length ? (
+              <div className="space-y-4">
+                {diff.new.map((f) => (
+                  <FindingItem key={f.id} finding={f} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState>No new issues since the previous scan.</EmptyState>
+            )}
+            <h3 className="text-lg font-semibold">Fixed ({diff.fixed.length})</h3>
+            {diff.fixed.length ? (
+              <ul className="list-disc space-y-1 pl-5">
+                {diff.fixed.map((f) => (
+                  <li key={f.id}>{f.title}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">Nothing fixed since the previous scan.</p>
+            )}
+            <p className="text-muted">Still open: {diff.unchanged.length}.</p>
+          </>
+        ) : (
+          <EmptyState>
+            After the next scan of this site, the differences from the previous one show here.
+          </EmptyState>
+        )}
+      </section>
+
+      <section aria-labelledby="history-heading" className="space-y-3">
+        <h2 id="history-heading" className="text-xl font-semibold">
+          Scan history
+        </h2>
+        <ul className="divide-y divide-border border-y border-border">
+          {monitor.recent_scans.map((scan) => (
+            <li key={scan.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+              <Link href={`/scan/${scan.id}`}>{readableDate(scan.created_at)}</Link>
+              <span className="text-muted">
+                {scan.status === "done"
+                  ? scan.score === null
+                    ? "No score"
+                    : `Score ${scan.score}`
+                  : scan.status === "failed"
+                    ? "Couldn't finish"
+                    : "In progress"}
+                {scan.trigger === "scheduled" ? ", scheduled" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

@@ -70,7 +70,7 @@ def get_report(scan_id: uuid.UUID, session: DbSession) -> ReportOut:
     }
     return ReportOut(
         scan=to_scan_out(scan, origin),
-        findings=[_finding_out(finding, screenshots) for finding in _report_order(findings)],
+        findings=[finding_out(finding, screenshots) for finding in _report_order(findings)],
         pages=[_page_out(page) for page in pages],
         score_deductions=_deductions(findings),
         checks_not_run=scan.checks_not_run,
@@ -88,7 +88,7 @@ def _report_order(findings: list[Finding]) -> list[Finding]:
     )
 
 
-def _finding_out(finding: Finding, screenshots: dict[str, str]) -> FindingOut:
+def finding_out(finding: Finding, screenshots: dict[str, str]) -> FindingOut:
     """A stored finding plus what helps an owner act on it (ADR-0021).
 
     The question, legal basis and fix group come from the check's CheckMeta in code, so

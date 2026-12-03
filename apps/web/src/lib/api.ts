@@ -157,3 +157,32 @@ export function listChecks(): Promise<ApiResult<CheckMetaOut[]>> {
 export function mediaUrl(path: string): string {
   return `${API_URL}${path}`;
 }
+
+// --- Monitoring (M6) -------------------------------------------------------------------
+
+export type MonitorOut = components["schemas"]["MonitorOut"];
+export type DiffOut = components["schemas"]["DiffOut"];
+
+/** Start watching a site (from its report). Re-scans begin once the owner verifies. */
+export function createMonitor(siteId: string): Promise<ApiResult<MonitorOut>> {
+  return call<MonitorOut>(`/api/sites/${encodeURIComponent(siteId)}/monitors`, { method: "POST" });
+}
+
+/** A monitor: verification state, the steps to verify, recent scans. */
+export function getMonitor(monitorId: string): Promise<ApiResult<MonitorOut>> {
+  return call<MonitorOut>(`/api/monitors/${encodeURIComponent(monitorId)}`);
+}
+
+/** Look for the verification tag or DNS record now (can take a few seconds). */
+export function verifyMonitor(monitorId: string): Promise<ApiResult<MonitorOut>> {
+  return call<MonitorOut>(
+    `/api/monitors/${encodeURIComponent(monitorId)}/verify`,
+    { method: "POST" },
+    30000,
+  );
+}
+
+/** What changed between the site's last two finished scans (409 until there are two). */
+export function getDiff(monitorId: string): Promise<ApiResult<DiffOut>> {
+  return call<DiffOut>(`/api/monitors/${encodeURIComponent(monitorId)}/diff`);
+}

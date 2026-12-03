@@ -8,10 +8,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ReportView } from "@/components/ReportView";
-import { getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
+import { createMonitor, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
 import { siteName } from "@/lib/report";
 
 const POLL_MS = 2000;
@@ -24,6 +25,7 @@ type View =
 
 export default function ScanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const router = useRouter();
   const [view, setView] = useState<View>({ kind: "loading" });
 
   useEffect(() => {
@@ -57,7 +59,16 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
     };
   }, [id]);
 
-  if (view.kind === "report") return <ReportView report={view.report} />;
+  // From a report, an owner can start watching the site (M6 monitoring).
+  async function watch(siteId: string) {
+    const result = await createMonitor(siteId);
+    if (result.ok) router.push(`/monitors/${result.data.id}`);
+  }
+
+  if (view.kind === "report") {
+    const siteId = view.report.scan.site_id;
+    return <ReportView report={view.report} onWatch={() => watch(siteId)} />;
+  }
   if (view.kind === "failed") {
     return (
       <section className="space-y-4" aria-live="polite">

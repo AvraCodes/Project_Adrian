@@ -20,6 +20,8 @@ dependencies = [
     # run real Chromium so page capture sees browser requests and form defaults
     "playwright>=1.65.3",
     "anthropic>=2.16.0",
+    # DNS TXT lookups for site-ownership verification (the standard library cannot query TXT)
+    "dnspython>=2.9.2",
 ]
 
 [dependency-groups]

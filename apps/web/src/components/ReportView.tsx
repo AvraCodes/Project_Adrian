@@ -23,6 +23,7 @@ import {
   siteName,
   verdict,
 } from "@/lib/report";
+import { Button } from "./Button";
 import { CopyButton } from "./CopyButton";
 import { DeductionStrip } from "./DeductionStrip";
 import { Disclaimer } from "./Disclaimer";
@@ -30,7 +31,7 @@ import { EmptyState } from "./EmptyState";
 import { FindingItem } from "./FindingItem";
 import { MarkdownText } from "./MarkdownText";
 
-export function ReportView({ report }: { report: ReportOut }) {
+export function ReportView({ report, onWatch }: { report: ReportOut; onWatch?: () => void }) {
   const { scan } = report;
   const groups = groupFindings(report.findings);
   // Same order as "Fix these first", so the bar and the list read the same way.
@@ -57,6 +58,13 @@ export function ReportView({ report }: { report: ReportOut }) {
           Scanned on {readableDate(scan.finished_at)}. We checked {scan.pages_scanned} of the{" "}
           {scan.pages_found} pages we found.
         </p>
+        {onWatch ? (
+          <div className="pt-2">
+            <Button type="button" variant="quiet" onClick={onWatch}>
+              Watch this site for changes
+            </Button>
+          </div>
+        ) : null}
       </header>
 
       <section aria-labelledby="score-heading" className="space-y-5">
