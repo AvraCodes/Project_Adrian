@@ -9,7 +9,7 @@ types follow.
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -62,3 +62,82 @@ class SiteOut(BaseModel):
     id: uuid.UUID
     origin: str
     created_at: datetime
+
+
+# --- Checks and reports ---------------------------------------------------------------------
+# Shapes of the M3 report (ARCHITECTURE §6). Titles and severities come from each check's
+# CheckMeta in code; the legal reasoning lives in docs/03-compliance/DPDP_CHECKS.md.
+
+SeverityValue = Literal["critical", "high", "medium", "low"]
+ResultValue = Literal["fail", "needs_review", "pass", "tip"]
+FixGroupValue = Literal["privacy_notice", "consent_banner", "forms", "security"]
+
+
+class CheckMetaOut(BaseModel):
+    """One DPDP check, as listed on the home page."""
+
+    id: str
+    title: str  # the requirement, e.g. "No trackers before consent"
+    problem_title: str  # the problem, e.g. "Trackers load before consent"
+    what_we_check: str
+    certainty: Literal["deterministic", "interpretive"]
+    severity: SeverityValue
+    legal_basis: str
+    fix_group: FixGroupValue
+
+
+class FindingOut(BaseModel):
+    """One check result in a report: a problem, something to review, or a pass."""
+
+    id: int
+    check_id: str
+    result: ResultValue
+    severity: SeverityValue
+    title: str
+    summary: str
+    fix: str
+    page_url: str | None
+    evidence: dict[str, Any]
+    fingerprint: str
+    # Added so an owner can act on a finding (ADR-0021): the yes/no question that settles a
+    # "needs review", the law it rests on, a screenshot of the page, and which fix sorts it.
+    review_question: str | None
+    legal_basis: str | None  # None only for a finding from a check no longer in the code
+    fix_group: FixGroupValue | None
+    screenshot_url: str | None
+
+
+class PageOut(BaseModel):
+    """A page we scanned, with a link to its screenshot when we have one."""
+
+    url: str
+    http_status: int | None
+    title: str | None
+    screenshot_url: str | None
+    capture_error: str | None
+
+
+class DeductionOut(BaseModel):
+    """One line of the score maths, e.g. −15 for one check on one page (ADR-0006)."""
+
+    check_id: str
+    title: str
+    result: ResultValue
+    points: float
+    pages: int
+
+
+class ReportOut(BaseModel):
+    """Everything the report page shows for one finished scan."""
+
+    scan: ScanOut
+    findings: list[FindingOut]
+    pages: list[PageOut]
+    score_deductions: list[DeductionOut]
+    # Checks with no result in this scan (one crashed, or no page could be read). The score
+    # leaves them out, so the report must say so rather than look complete.
+    checks_not_run: list[str]
+    notice_draft: str | None
+    # When the duties apply (ADR-0020, L9/L10): month only until the exact day is confirmed.
+    duties_apply_from: str
+    disclaimer: str

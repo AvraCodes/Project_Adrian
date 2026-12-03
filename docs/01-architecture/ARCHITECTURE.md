@@ -153,14 +153,15 @@ scans      id (uuid) · site_id → sites · monitor_id → monitors (null for o
            region (where the scan ran, e.g. "ap-south-1")
            started_at · finished_at · stage_timings (JSONB: capture/enrich/check/score seconds)
            pages_found · pages_scanned · score (0–100, null until done)
-           ai_used (bool) · notice_draft (text, null) · error (text, null) · created_at
+           ai_used (bool) · notice_draft (text, null) · error (text, null)
+           · checks_not_run (JSONB list of check ids with no result, saved at scan time) · created_at
            UNIQUE partial index: one row per site_id WHERE status IN ('queued','running')
 
 pages      id · scan_id → scans · url · http_status · title
            screenshot_key (media-store key, not a file path) · evidence (JSONB = PageEvidence)
            created_at
 
-findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|pass
+findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|tip|pass
            severity: critical|high|medium|low · title · summary (plain language)
            fix (plain language steps) · page_url (null = site-wide) · evidence (JSONB)
            fingerprint (hash of check_id + page path + the evidence that identifies the problem,
@@ -169,8 +170,10 @@ findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|need
 jobs       id · kind: scan · payload (JSONB, e.g. {"scan_id": …}) · status: queued|running|done|failed
            run_after · attempts · max_attempts (3) · lease_expires_at · last_error · created_at
 
-ai_cache   key (hash of purpose + model + prompt version + input text) · result (JSONB) · created_at
-           — identical inputs (an unchanged privacy notice) are never paid for twice
+ai_cache   key (hash of purpose + model + prompt version + input text) · purpose · result (JSONB)
+           · cost_usd · created_at — a successful answer is reused for identical inputs (an
+           unchanged privacy notice); each paid call is one row, so today's spend is one sum;
+           refused or cut-off answers aren't reused and may be retried (ADR-0022)
 ```
 
 Why JSONB for evidence: evidence shapes will change often while we tune checks; a column
@@ -229,8 +232,8 @@ actually stops trackers.
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
 | GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score) |
-| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings + pages + notice draft) |
-| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty) — feeds the home page |
+| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first, each with `review_question`, `legal_basis`, `fix_group`, `screenshot_url` (ADR-0021) + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
+| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |
 | GET | `/api/sites/{id}/scans` | – | list of `ScanOut` |
 | POST | `/api/sites/{id}/monitors` | – | `MonitorOut` (new token + verification instructions) |

@@ -27,6 +27,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -75,6 +76,7 @@ class FindingResult(StrEnum):
     FAIL = "fail"
     NEEDS_REVIEW = "needs_review"
     PASS = "pass"
+    TIP = "tip"  # best-practice advice, costs no points (ADR-0021)
 
 
 class Severity(StrEnum):
@@ -181,6 +183,11 @@ class Scan(Base):
     score: Mapped[int | None] = mapped_column(Integer)
     ai_used: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     notice_draft: Mapped[str | None] = mapped_column(Text)
+    # Check ids that gave no result in this scan (crashed, or no page could be read), saved
+    # at scan time so the report stays right after checks are added or removed later.
+    checks_not_run: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     # Plain-language message shown to the user when the scan failed.
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
@@ -264,5 +271,10 @@ class AiCache(Base):
     __tablename__ = "ai_cache"
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
+    # What the answer was for ("classify_fields", "grade_notice", "draft_notice").
+    purpose: Mapped[str] = mapped_column(Text, server_default=text("''"))
     result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # What the call that produced this answer cost. Every paid call stores exactly one row,
+    # so today's spend is the sum of today's rows (the daily budget, ARCHITECTURE §11).
+    cost_usd: Mapped[float] = mapped_column(Float, server_default=text("0"))
     created_at: Mapped[datetime] = created_at_column()

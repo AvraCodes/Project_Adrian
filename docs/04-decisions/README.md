@@ -24,6 +24,9 @@ write a new ADR that supersedes it and link both ways.
 | 0017 | [Review board, AI reviewers, "nothing breaks main"](ADR-0017-review-board.md) | Accepted |
 | 0018 | [Browser reaches the internet only through a checking proxy](ADR-0018-browser-egress-proxy.md) | Accepted (refines 0010) |
 | 0019 | [Pinned, deadline-bound origin check and fenced job leases](ADR-0019-pinned-origin-check-and-lease-fencing.md) | Accepted |
+| 0020 | [Legal scope of the v1 checks](ADR-0020-legal-scope-of-v1-checks.md) | Accepted |
+| 0021 | [Actionable findings and a no-cost "tip" result](ADR-0021-actionable-findings.md) | Accepted |
+| 0022 | [How Adrian calls Claude (M4)](ADR-0022-how-adrian-calls-claude.md) | Accepted |
 
 ## Template
 

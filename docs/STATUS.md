@@ -2,24 +2,45 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M2 — Scanner (done, PR open) → next: M3 checks engine
-**Last review:** [M1 review, 2026-12-02](05-reviews/review-m1-2026-12-02.md)
+**Current milestone:** M4 — AI assist (PR open) → next: M5 report UI
+**Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
 
 | Milestone | Status | PR |
 | --- | --- | --- |
-| M0 Bootstrap | Done — PR open | #2 |
-| M1 Data model, scan API, queue | Done — PR open | #5 |
-| M2 Scanner | Done — PR open | |
-| M3 Checks engine | Not started | |
-| M4 AI assist | Not started | |
+| M0 Bootstrap | Done — merged | #2 |
+| M1 Data model, scan API, queue | Done — merged | #5 |
+| M2 Scanner | Done — merged | #8, #9 |
+| M3 Checks engine | Done — merged | #11, #13 |
+| M4 AI assist | Done — PR open | #14 |
 | M5 Report UI | Not started | |
 | M6 Monitoring + diff | Not started | |
 | M7 Hardening | Not started | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M4 cost tuning (Avra: cheapest without losing quality): eval in `backend/evals/notice_ai.py`.
+  Grading stays on Sonnet 5.5 at low effort (100%, same as high); drafting moves to Haiku 5.5
+  with the disclaimer added by code (all checks pass). About $0.006 per scan instead of $0.026.
+  The live API test passes.
+- M4 AI assist (ADR-0022): `ai/` client (cached, budget-capped, never fails a scan), field
+  classification (Haiku 5.5), notice grading with verified quotes and a drafted notice (Sonnet 5.5),
+  enrich stage in the pipeline (`ai_used`, `notice_draft`); C02/C07/C12/C10 prefer AI notes
+  (pass or needs review only). With no key, scans are unchanged. The budget is a pre-call
+  cutoff (a call started just under it may end slightly over). 374 tests with a fake Claude;
+  one live test runs with `RUN_LIVE_AI=1` once the key is in `.env`. RULESET_VERSION 2026.12.6.
+- M3 task 3.8, actionable findings (Q12, ADR-0021): each finding carries a yes/no
+  `review_question`, its `legal_basis`, a `fix_group` and a `screenshot_url`; a no-cost `tip`
+  result for best practice (C01). One migration. RULESET_VERSION 2026.12.5.
+- M3 checks engine: legal basis of C01–C13 verified (Act from the Gazette; Rules quotes
+  `VERIFY-SOURCE` until Codex compares the MeitY PDF) and Avra adopted the eleven narrowings
+  (Q11, ADR-0020); check interface + registry; all 13 checks (deterministic and keyword-
+  fallback interpretive); fingerprints (ADR-0013) and score (ADR-0006) written with the scan
+  in one transaction; `GET /api/scans/{id}/report` (409 until done) and `GET /api/checks`;
+  Bruno + types. bad-shop yields exactly its planted findings, good-shop none (real Chromium
+  run). RULESET_VERSION 2026.12.4 after the CodeRabbit review (one manual
+  `@coderabbitai review` per PR into main: the repo has under 10 stars, so no auto-review).
 - Q9 hardening (ADR-0019): `canonical_origin` connects only to the addresses the guard
   checked (no DNS rebinding) and stops at a true 5 s wall-clock deadline (slow-drip safe);
   job leases fenced by attempt number, so a stale worker can't renew, complete or fail a job.
@@ -72,13 +93,18 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 → #5 M1 → M2 (stacked); Avra merges
+- M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M1 zoom-out review (CLAUDE.md §8), then M3 Checks engine.
+- M5 report UI: home page, scan progress, report, drafted notice with a copy button, print
+  layout, phone layout (375px).
 
 ## Blockers / waiting on Avra
-- **Q9:** approve or defer the proposed pre-pilot DNS pinning, absolute timeout and worker lease-fencing tasks from the M1 review.
+- **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything
+  still works without it (keyword fallbacks).
+- **Codex:** compare the Rules quotes with the official MeitY PDF (HANDOFF_PROMPTS.md, Prompt D).
+- **Before launch:** a privacy lawyer reviews L1–L11 (ADR-0020).
+- **Q5:** the list of real sites for the pilot scans.
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
@@ -86,6 +112,10 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
+  RULESET_VERSION bump.
+- C03 sees the links inside a form but not the text around it, so a form explained only in
+  nearby prose is still reported (the fix, adding a link, is cheap).
 - `PageEvidence.capture_error` (new, M2 review) must be read by M3 checks: a failed page is
   "not checked", never "no forms / no trackers".
 - A robots.txt note is stored in `scans.error` while the scan is `done`; the report UI (M5)
