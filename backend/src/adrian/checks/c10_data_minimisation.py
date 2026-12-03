@@ -69,6 +69,12 @@ class DataMinimisation:
         what_we_check="Forms asking for Aadhaar, PAN or bank details say why they need them.",
         certainty="interpretive",
         severity=Severity.MEDIUM,
+        legal_basis="Act s.6(1), s.5(1)(i); Rules r.3(b)",
+        fix_group="forms",
+        review_question=(
+            "Do you really need this ID for this form? If yes, say why next to the field; "
+            "if not, remove it."
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

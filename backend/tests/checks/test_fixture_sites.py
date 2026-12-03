@@ -26,7 +26,7 @@ TRACKER_HOSTS = {"connect.facebook.net"}
 # (check, page, result) for every problem planted in bad-shop. None = about the whole site.
 # Keep in step with the table in fixtures/sites/README.md.
 BAD_SHOP_EXPECTED = {
-    ("C01", "/kids-club.html", "needs_review"),
+    ("C01", "/kids-club.html", "tip"),
     ("C02", "/privacy.html", "needs_review"),
     ("C03", "/", "fail"),
     ("C03", "/kids-club.html", "needs_review"),

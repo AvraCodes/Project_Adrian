@@ -75,6 +75,7 @@ class FindingResult(StrEnum):
     FAIL = "fail"
     NEEDS_REVIEW = "needs_review"
     PASS = "pass"
+    TIP = "tip"  # best-practice advice, costs no points (ADR-0021)
 
 
 class Severity(StrEnum):

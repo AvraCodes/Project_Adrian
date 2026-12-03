@@ -191,6 +191,13 @@ export interface components {
              * @enum {string}
              */
             severity: "critical" | "high" | "medium" | "low";
+            /** Legal Basis */
+            legal_basis: string;
+            /**
+             * Fix Group
+             * @enum {string}
+             */
+            fix_group: "privacy_notice" | "consent_banner" | "forms" | "security";
         };
         /**
          * DeductionOut
@@ -205,7 +212,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "fail" | "needs_review" | "pass";
+            result: "fail" | "needs_review" | "pass" | "tip";
             /** Points */
             points: number;
             /** Pages */
@@ -224,7 +231,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "fail" | "needs_review" | "pass";
+            result: "fail" | "needs_review" | "pass" | "tip";
             /**
              * Severity
              * @enum {string}
@@ -244,6 +251,14 @@ export interface components {
             };
             /** Fingerprint */
             fingerprint: string;
+            /** Review Question */
+            review_question: string | null;
+            /** Legal Basis */
+            legal_basis: string | null;
+            /** Fix Group */
+            fix_group: ("privacy_notice" | "consent_banner" | "forms" | "security") | null;
+            /** Screenshot Url */
+            screenshot_url: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

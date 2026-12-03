@@ -3,10 +3,11 @@ The scan score, out of 100, and the maths behind it (ADR-0006).
 
 Big picture: start at 100 and subtract for each problem by severity: critical 15, high 8,
 medium 4, low 1. A "needs review" problem counts half, because a human may decide it's
-fine. When one check fails on many pages, it counts once at full weight plus 1 point per
-extra distinct page, capped at double its weight, so one site-wide template problem doesn't sink
-the score 30 times over. The score never goes below 0. Every deduction is kept with a
-plain-language reason so the report can show the maths.
+fine; a "tip" (good practice, not a legal gap) costs nothing. When one check fails on
+many pages, it counts once at full weight plus 1 point per extra distinct page, capped at
+double its weight, so one site-wide template problem doesn't sink the score 30 times over.
+The score never goes below 0. Every deduction is kept with a plain-language reason so the
+report can show the maths.
 
 Input:  the findings of one scan
 Output: Score (the number and its deductions)
@@ -57,7 +58,7 @@ def score(findings: list[Finding]) -> Score:
     """The score for a scan, with one deduction per (check, result) group."""
     groups: dict[tuple[str, Result], list[Finding]] = defaultdict(list)
     for finding in findings:
-        if finding.result != Result.PASS:
+        if finding.result not in (Result.PASS, Result.TIP):
             groups[(finding.check_id, finding.result)].append(finding)
 
     deductions = [

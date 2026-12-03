@@ -14,7 +14,7 @@ def test_pass_when_every_page_links_to_the_notice() -> None:
 def test_page_without_a_notice_link_is_only_a_low_tip() -> None:
     findings = check.run(site(page("/"), page("/kids", footer=[])))
 
-    assert results(findings) == [("needs_review", "/kids")]
+    assert results(findings) == [("tip", "/kids")]
     assert findings[0].severity.value == "low"
 
 
@@ -44,7 +44,7 @@ def test_privacy_contact_without_a_notice_page_is_only_a_low_tip() -> None:
     contact = page("/contact", footer=[], text="Privacy questions: privacy@shop.example.in")
     findings = check.run(site(page("/", footer=[]), contact))
 
-    assert results(findings) == [("needs_review", None)]
+    assert results(findings) == [("tip", None)]
     assert findings[0].severity.value == "low"
 
 

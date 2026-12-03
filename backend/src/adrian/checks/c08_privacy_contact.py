@@ -60,6 +60,8 @@ class PrivacyContact:
         what_we_check="A privacy or grievance contact (email, phone or form) is published.",
         certainty="deterministic",
         severity=Severity.HIGH,  # L11 (ADR-0020): the clearest website duty in the law
+        legal_basis="Act s.8(9), s.8(10), s.13(1)–(2); Rules r.9",
+        fix_group="privacy_notice",
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

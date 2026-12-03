@@ -64,6 +64,12 @@ class ChildrensData:
         what_we_check="Forms that may collect children's data include a parental consent step.",
         certainty="interpretive",
         severity=Severity.HIGH,
+        legal_basis="Act s.9(1), s.9(3); Rules r.10",
+        fix_group="forms",
+        review_question=(
+            "Can under-18s use this form? If yes, add a step where a parent or guardian "
+            "gives consent."
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

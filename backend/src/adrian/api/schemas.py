@@ -69,7 +69,8 @@ class SiteOut(BaseModel):
 # CheckMeta in code; the legal reasoning lives in docs/03-compliance/DPDP_CHECKS.md.
 
 SeverityValue = Literal["critical", "high", "medium", "low"]
-ResultValue = Literal["fail", "needs_review", "pass"]
+ResultValue = Literal["fail", "needs_review", "pass", "tip"]
+FixGroupValue = Literal["privacy_notice", "consent_banner", "forms", "security"]
 
 
 class CheckMetaOut(BaseModel):
@@ -81,6 +82,8 @@ class CheckMetaOut(BaseModel):
     what_we_check: str
     certainty: Literal["deterministic", "interpretive"]
     severity: SeverityValue
+    legal_basis: str
+    fix_group: FixGroupValue
 
 
 class FindingOut(BaseModel):
@@ -96,6 +99,12 @@ class FindingOut(BaseModel):
     page_url: str | None
     evidence: dict[str, Any]
     fingerprint: str
+    # Added so an owner can act on a finding (ADR-0021): the yes/no question that settles a
+    # "needs review", the law it rests on, a screenshot of the page, and which fix sorts it.
+    review_question: str | None
+    legal_basis: str | None  # None only for a finding from a check no longer in the code
+    fix_group: FixGroupValue | None
+    screenshot_url: str | None
 
 
 class PageOut(BaseModel):

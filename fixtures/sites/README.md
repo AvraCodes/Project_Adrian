@@ -9,7 +9,7 @@ those hosts so requests are recorded but never leave the test machine.
 
 | Check | Page | What's planted | Expected result |
 | --- | --- | --- | --- |
-| C01 | kids-club.html | Missing privacy notice link on this page | Needs review (low tip, ADR-0020) |
+| C01 | kids-club.html | Missing privacy notice link on this page | Tip (no points; ADR-0020, ADR-0021) |
 | C02 | privacy.html | Notice omits itemised data and purposes | Needs review |
 | C03 | index.html | Newsletter form (asks for consent) has no nearby privacy notice | Fail |
 | C03 | kids-club.html | Club form collects an email with no notice; it doesn't ask for consent | Needs review (ADR-0020) |

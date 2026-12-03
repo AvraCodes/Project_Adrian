@@ -35,11 +35,16 @@ class Severity(StrEnum):
 
 
 class Result(StrEnum):
-    """A check's verdict. `needs_review` = we can't be sure without a human (interpretive)."""
+    """A check's verdict.
+
+    `needs_review`: we can't be sure without a human (interpretive). `tip`: not a legal gap,
+    just good practice worth doing; it costs no points (ADR-0021).
+    """
 
     FAIL = "fail"
     NEEDS_REVIEW = "needs_review"
     PASS = "pass"
+    TIP = "tip"
 
 
 # Every interpretive finding says this in its summary (DPDP_CHECKS.md, "Interpretive
@@ -61,6 +66,13 @@ class CheckMeta(BaseModel):
     what_we_check: str  # one plain sentence for the home page
     certainty: Literal["deterministic", "interpretive"]
     severity: Severity  # default; a single finding may override it
+    # Short citation copied from the catalogue's legal-basis column (DPDP_CHECKS.md); a test
+    # keeps every section/rule cited here present in that row.
+    legal_basis: str
+    # Which fix sorts this out, so a report can group work ("one new notice fixes four").
+    fix_group: Literal["privacy_notice", "consent_banner", "forms", "security"]
+    # For "needs review" results: the yes/no question the site owner answers to decide.
+    review_question: str | None = None
 
 
 class Finding(BaseModel):

@@ -89,7 +89,8 @@ Adrian is a gap finder, not legal advice. Every report and every check descripti
 | medium | Partial compliance or weak implementation | −4 |
 | low | Best practice / clarity improvement | −1 |
 
-`needs_review` findings count at half weight. Score floors at 0. (ADR-0006)
+`needs_review` findings count at half weight. A `tip` (good practice, not a legal gap) costs
+nothing (ADR-0021). Score floors at 0. (ADR-0006)
 
 ## The checks (v1)
 
@@ -531,3 +532,4 @@ If no answer: Keep medium in code until the CheckMeta PR. Drop "named" from the 
 | 2026-12-02 | CodeRabbit review of PR #11 applied: C01 site-wide fail only when no privacy information at all (L2 as adopted) and broken links detected from crawler errors; C03 reads the form's container; C04 ignores sales-terms boxes; C07 applies only where consent is asked and ignores negations; C08 accepts a privacy-request form; C09/C10/C12/C13 wording rules tightened. RULESET_VERSION 2026.12.4. | Claude (tech lead) |
 | 2026-12-02 | M3 review (Codex + user advocate): each check gets a problem-phrased title for failures (C05's requirement title becomes "No trackers before consent"); plainer summaries; C01 counts header links and captured notice pages; C04 no longer reads "update my address" as consent. No change in what is legal basis or severity. | Claude (tech lead) |
 | 2026-12-03 | CodeRabbit follow-ups on PR #11: C01 catches a notice link that redirects to an error; C03 reads the nearest section around a form; C07 needs a route (email, link, settings) and ignores two-word negations; C08 accepts a form labelled as a privacy or grievance enquiry; C09 needs consent wording for "guardian" too; C13 ignores Indian-script digits; notice text comes only from pages whose address is the notice. RULESET_VERSION 2026.12.4 (same unmerged PR). | Claude (tech lead) |
+| 2026-12-03 | Task 3.8 (Q12, ADR-0021): each check carries a short `legal_basis` copied from this table (a test keeps every cited section/rule present in its row), a `fix_group` and, where it can return needs-review, a yes/no `review_question`. C01's best-practice results are now `tip` (no points). RULESET_VERSION 2026.12.5. | Claude (tech lead) |
