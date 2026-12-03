@@ -309,6 +309,8 @@ export interface components {
             new: components["schemas"]["FindingOut"][];
             /** Fixed */
             fixed: components["schemas"]["FindingOut"][];
+            /** Not Rechecked */
+            not_rechecked: components["schemas"]["FindingOut"][];
             /** Unchanged */
             unchanged: components["schemas"]["FindingOut"][];
             /** Ruleset Changed */

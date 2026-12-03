@@ -41,6 +41,16 @@ def _load(session: Session, monitor_id: uuid.UUID) -> tuple[Monitor, Site]:
     return row[0], row[1]
 
 
+def _limit_per_visitor(request: Request) -> None:
+    """Share the per-IP scan limit (ADR-0015): answer 429 when this visitor is over it."""
+    limit = get_settings().scan_rate_limit_per_ip_per_minute
+    client_ip = request.client.host if request.client else "unknown"
+    if not scan_rate_limiter.allow(client_ip, limit):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests. Please wait a minute."
+        )
+
+
 def _monitor_out(
     session: Session, monitor: Monitor, site: Site, message: str | None = None
 ) -> MonitorOut:
@@ -72,10 +82,15 @@ def _monitor_out(
     "/api/sites/{site_id}/monitors",
     response_model=MonitorOut,
     status_code=status.HTTP_201_CREATED,
-    responses={404: {"description": "No such site."}},
+    responses={
+        404: {"description": "No such site."},
+        429: {"description": "Too many requests."},
+    },
 )
-def create_monitor(site_id: uuid.UUID, session: DbSession) -> MonitorOut:
+def create_monitor(site_id: uuid.UUID, request: Request, session: DbSession) -> MonitorOut:
     """Start watching a site. Re-scans begin once ownership is verified."""
+    # No logins in v1, so the per-visitor limit stops anyone flooding us with monitors.
+    _limit_per_visitor(request)
     site = session.get(Site, site_id)
     if site is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Site not found.")
@@ -110,12 +125,8 @@ def verify_monitor(monitor_id: uuid.UUID, request: Request, session: DbSession) 
     if monitor.verified_at is not None:
         return _monitor_out(session, monitor, site, "This site is already verified.")
     # Verifying makes an outbound request, so it shares the per-visitor limit with scans.
+    _limit_per_visitor(request)
     settings = get_settings()
-    client_ip = request.client.host if request.client else "unknown"
-    if not scan_rate_limiter.allow(client_ip, settings.scan_rate_limit_per_ip_per_minute):
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests. Please wait a minute."
-        )
     result = verify_site(
         site.origin,
         monitor.verification_token,
@@ -168,19 +179,26 @@ def monitor_diff(
     def findings_of(scan: Scan) -> list[Finding]:
         return list(session.scalars(select(Finding).where(Finding.scan_id == scan.id)))
 
+    newer_pages = list(session.scalars(select(Page).where(Page.scan_id == newer.id)))
     screenshots = {
-        page.url: f"/media/{page.screenshot_key}"
-        for page in session.scalars(select(Page).where(Page.scan_id == newer.id))
-        if page.screenshot_key
+        page.url: f"/media/{page.screenshot_key}" for page in newer_pages if page.screenshot_key
     }
+    # Pages the newer scan read properly; a problem on any other page isn't "fixed".
+    pages_read = [page.url for page in newer_pages if not page.evidence.get("capture_error")]
     result = diff_findings(
-        findings_of(older), findings_of(newer), older.ruleset_version, newer.ruleset_version
+        findings_of(older),
+        findings_of(newer),
+        older.ruleset_version,
+        newer.ruleset_version,
+        newer_checks_not_run=newer.checks_not_run,
+        newer_pages_read=pages_read,
     )
     return DiffOut(
         from_scan=to_scan_out(older, site.origin),
         to_scan=to_scan_out(newer, site.origin),
         new=[finding_out(f, screenshots) for f in result.new],
         fixed=[finding_out(f, {}) for f in result.fixed],
+        not_rechecked=[finding_out(f, {}) for f in result.not_rechecked],
         unchanged=[finding_out(f, screenshots) for f in result.unchanged],
         ruleset_changed=result.ruleset_changed,
     )

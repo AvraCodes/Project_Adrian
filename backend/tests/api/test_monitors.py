@@ -51,6 +51,18 @@ def test_unknown_site_and_monitor_are_404(client: TestClient) -> None:
     assert client.get(f"/api/monitors/{UNKNOWN}").status_code == 404
 
 
+def test_creating_monitors_is_rate_limited_per_visitor(
+    client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No logins in v1: without a limit anyone could fill the table with monitors.
+    monkeypatch.setattr(get_settings(), "scan_rate_limit_per_ip_per_minute", 2)
+    site = new_site(session)
+
+    codes = [client.post(f"/api/sites/{site.id}/monitors").status_code for _ in range(3)]
+
+    assert codes == [201, 201, 429]
+
+
 def test_verify_fails_with_a_plain_reason_when_the_tag_is_missing(
     client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -126,4 +138,5 @@ def test_acceptance_added_tracker_shows_as_new_after_a_rescan(
     c05 = next(f for f in diff["new"] if f["check_id"] == "C05")
     assert "Meta" in c05["summary"]
     assert diff["fixed"] == []
+    assert diff["not_rechecked"] == []
     assert diff["ruleset_changed"] is False
