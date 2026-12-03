@@ -3,7 +3,8 @@ The worker process: `python -m adrian.worker.main` (started by `make dev-worker`
 
 Big picture: the API only puts scan jobs in the queue; this loop does the work. Every
 couple of seconds it:
-  0. every 10 minutes, queues re-scans of verified monitors that are due (scheduler.py);
+  0. every 10 minutes, queues re-scans of verified monitors that are due (scheduler.py),
+     and once a day deletes data past its retention period (retention.py);
   1. takes back jobs from workers that died (expired leases) and closes scans whose job
      has run out of retries,
   2. claims the oldest due job,
@@ -28,7 +29,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from adrian.config import get_settings
 from adrian.db.models import Job
 from adrian.db.session import get_session_factory
-from adrian.worker import pipeline, queue, scheduler
+from adrian.logs import log_fields, setup_logging
+from adrian.storage.media import LocalMediaStore
+from adrian.worker import pipeline, queue, retention, scheduler
 
 logger = logging.getLogger("adrian.worker")
 
@@ -60,6 +63,12 @@ def run_once(session_factory: sessionmaker[Session]) -> bool:
 def process_job(session_factory: sessionmaker[Session], job: Job) -> None:
     """Run the scan a job points at, then record success or failure on the job."""
     scan_id = uuid.UUID(job.payload["scan_id"])
+    # Every log line written while we handle this job carries its job and scan ids.
+    with log_fields(job_id=job.id, scan_id=scan_id):
+        _process_job(session_factory, job, scan_id)
+
+
+def _process_job(session_factory: sessionmaker[Session], job: Job, scan_id: uuid.UUID) -> None:
     logger.info("Job %s: starting scan %s (attempt %d)", job.id, scan_id, job.attempts)
 
     # Lease renewals get their own session so they commit independently of the pipeline.
@@ -106,15 +115,31 @@ def run_scheduler(session_factory: sessionmaker[Session]) -> None:
         scheduler.enqueue_due_rescans(session, settings.ruleset_version, settings.scan_region)
 
 
+def run_cleanup(session_factory: sessionmaker[Session]) -> None:
+    """Delete scans, screenshots and jobs past their retention period (worker/retention.py)."""
+    settings = get_settings()
+    with session_factory() as session:
+        retention.run_cleanup(
+            session,
+            LocalMediaStore(settings.media_dir),
+            screenshot_days=settings.retention_screenshot_days,
+            scan_days=settings.retention_scan_days,
+        )
+
+
 def run_forever(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
     """Keep running rounds until `stop` is set. Unexpected loop errors are logged, not fatal."""
-    # The scheduler runs at start-up, then every SCHEDULE_EVERY_SECONDS.
-    next_schedule = time.monotonic()
+    # The scheduler and the cleanup run at start-up, then every SCHEDULE_EVERY_SECONDS and
+    # CLEANUP_EVERY_SECONDS. Each is safe to run on several workers at once.
+    next_schedule = next_cleanup = time.monotonic()
     while not stop.is_set():
         try:
             if time.monotonic() >= next_schedule:
                 next_schedule = time.monotonic() + scheduler.SCHEDULE_EVERY_SECONDS
                 run_scheduler(session_factory)
+            if time.monotonic() >= next_cleanup:
+                next_cleanup = time.monotonic() + retention.CLEANUP_EVERY_SECONDS
+                run_cleanup(session_factory)
             processed = run_once(session_factory)
         except Exception:
             # E.g. the database restarted. Log it and try again after the usual pause.
@@ -127,7 +152,7 @@ def run_forever(session_factory: sessionmaker[Session], stop: threading.Event) -
 
 def main() -> None:
     """Entry point: set up logging and signal handling, then run the loop."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    setup_logging(get_settings().log_format)
     stop = threading.Event()
 
     # SIGINT / SIGTERM only set the stop flag; the current job finishes before we exit.

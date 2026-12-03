@@ -320,3 +320,45 @@ def test_with_ai_the_draft_notice_is_saved_and_ai_used_is_set(
     assert finished.ai_used is True
     assert finished.notice_draft == "# Draft notice"
     assert "enrich" in finished.stage_timings
+
+
+# --- notes for incomplete scans (M7 task 7.3) ---------------------------------------------
+
+
+def _plan(**fields) -> CrawlPlan:
+    return CrawlPlan(urls=fields.pop("urls", ()), pages_found=fields.pop("found", 0), **fields)
+
+
+def _captured(pages, partial: bool = False) -> CaptureResult:
+    return CaptureResult(SiteEvidence(origin="https://shop.example.in", pages=pages), partial)
+
+
+def test_note_when_the_home_page_refuses_automated_visitors() -> None:
+    plan = _plan(error_pages=(("https://shop.example.in/", 403),))
+    note = pipeline.scan_note(plan, _captured([]), scanned=0)
+    assert note is not None and "HTTP 403" in note and "allow Adrian" in note
+
+
+def test_note_when_nothing_loaded() -> None:
+    note = pipeline.scan_note(_plan(), _captured([]), scanned=0)
+    assert note is not None and note.startswith("We couldn't load any page")
+
+
+def test_note_when_every_page_broke() -> None:
+    broken = PageEvidence(url="https://shop.example.in/", capture_error="froze")
+    note = pipeline.scan_note(_plan(found=1), _captured([broken]), scanned=1)
+    assert note is not None and note.startswith("Every page we opened froze")
+
+
+def test_note_when_the_time_limit_cut_the_scan_short() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    note = pipeline.scan_note(_plan(found=12), _captured([ok], partial=True), scanned=1)
+    assert note == (
+        "We hit the time limit before checking every page: this report covers 1 of the 12 "
+        "pages we found."
+    )
+
+
+def test_no_note_for_a_complete_scan() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    assert pipeline.scan_note(_plan(found=1), _captured([ok]), scanned=1) is None

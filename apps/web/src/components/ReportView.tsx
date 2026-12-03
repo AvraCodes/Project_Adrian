@@ -69,6 +69,13 @@ export function ReportView({
           {scan.pages_scanned} of the{" "}
           {scan.pages_found} pages we found.
         </p>
+        {/* A finished scan can still be incomplete (robots.txt, a bot shield, the time limit):
+            the worker explains why in plain words, and it belongs above everything else. */}
+        {scan.error ? (
+          <p role="note" className="rounded-base border border-warning bg-surface px-3 py-2">
+            {scan.error}
+          </p>
+        ) : null}
         {onWatch ? (
           <div className="pt-2">
             <Button type="button" variant="quiet" onClick={onWatch} disabled={watching}>

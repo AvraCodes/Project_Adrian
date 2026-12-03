@@ -379,7 +379,10 @@ notice; secrets only in env vars.
 - **Logs:** structured (JSON in production) with `scan_id`, `job_id`, `stage`, `url`;
   `stage_timings` saved on every scan. An error tracker (e.g. Sentry) comes when we deploy —
   ask Avra first.
-- **Cleanup:** a daily job applies the retention rules in §11.
+- **Cleanup:** once a day the worker (`worker/retention.py`) applies the retention rules in
+  §11: finished scans older than 90 days are deleted with their files; screenshots of scans
+  older than 30 days are deleted unless the site has a *verified* monitor; done or failed
+  jobs older than 7 days are deleted. Queued and running scans are never touched.
 
 ## 13. Scaling path (when → what)
 

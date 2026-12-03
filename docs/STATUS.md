@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M6 — Monitoring (PR open) → next: M7 hardening and real-world run
+**Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
 **Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
@@ -14,12 +14,24 @@
 | M2 Scanner | Done — merged | #8, #9 |
 | M3 Checks engine | Done — merged | #11, #13 |
 | M4 AI assist | Done — merged | #14 |
-| M5 Report UI | Done — PR open | |
-| M6 Monitoring + diff | Done — PR open | |
-| M7 Hardening | Not started | |
+| M5 Report UI | Done — merged | #15 |
+| M6 Monitoring + diff | Done — merged | #17 |
+| M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M7 7.4 retention: once a day the worker deletes finished scans older than 90 days with their
+  files, screenshots older than 30 days unless the site has a verified monitor, and done or
+  failed jobs older than 7 days (files before rows, so a failure never strands files).
+- M7 7.4 logs: `LOG_FORMAT=json` gives one JSON object per line; lines written during a job
+  carry `job_id`, `scan_id` and `stage` (`adrian/logs.py`). Checked live on a real worker run.
+- M7 acceptance: a test kills a worker mid-scan (after it saved a page); nobody can take the
+  job while the lease holds; once it expires, the next worker round re-runs the scan from
+  scratch and finishes it.
+- M7 measurements (input for Q4): a 21-page local site scans in 57 s on average (62 s with
+  uncached AI); peak memory of the worker and Chromium is 478 MB
+  ([measurements](05-reviews/m7-measurements-2026-12-04.md)).
+- M7 7.6 README: how it works, a 10-minute demo script on bad-shop, retention and logs.
 - M6 monitoring: monitors with a random token; ownership verified by a home-page meta tag (one
   guarded GET through the pinned transport) or a DNS TXT record (`dnspython`); the worker's
   scheduler queues re-scans every 10 minutes for verified, due monitors only (the one-active-
@@ -139,6 +151,9 @@
   address before launch.
 - C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
   follow the switcher and check the linked page is translated (Codex QA probe, 2026-12-03).
+- "Scan now" on the monitor page goes through `POST /api/scans`, which returns the previous
+  scan if it finished in the last `SCAN_REUSE_MINUTES` (15). An owner who fixes something and
+  re-scans at once sees the old result. Verified monitors should be able to skip reuse.
 - Host-name lookups (`net_guard.resolve_host`, plain `getaddrinfo`) have no timeout of their
   own, so a very slow DNS server can hold `POST /api/scans` or monitor verification past the
   5 s / 10 s deadlines (CodeRabbit on #17). Fix in net_guard with a bounded lookup.
@@ -169,6 +184,5 @@
 - Between retries (during backoff) a scan stays `running`; fine for the UI, revisit in M7.
 - `scans.site_id` / `scans.monitor_id` have no ON DELETE rule; decide with retention (M7) / monitors (M6).
 - Starlette warns that `TestClient` with `httpx` is deprecated (wants `httpx2`). Tests pass; revisit when it breaks or when we next touch test deps.
-- `LOG_FORMAT` is read but no logging setup exists yet; add with the worker (M1/M7).
 - `make test` needs Postgres running (`make db` first) — the health test uses the real DB on purpose.
 - Web uses ESLint 9 / TypeScript 5.9 because Next 15 and openapi-typescript require them; upgrading means moving to Next 16 later.
