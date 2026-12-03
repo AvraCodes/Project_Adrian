@@ -2,24 +2,34 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M3 — Checks engine (merged: #11, #13) → next: M4 AI assist
+**Current milestone:** M4 — AI assist (PR open) → next: M5 report UI
 **Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
 
 | Milestone | Status | PR |
 | --- | --- | --- |
-| M0 Bootstrap | Done — PR open | #2 |
-| M1 Data model, scan API, queue | Done — PR open | #5 |
-| M2 Scanner | Done — PR open | |
-| M3 Checks engine | Not started | |
-| M4 AI assist | Not started | |
+| M0 Bootstrap | Done — merged | #2 |
+| M1 Data model, scan API, queue | Done — merged | #5 |
+| M2 Scanner | Done — merged | #8, #9 |
+| M3 Checks engine | Done — merged | #11, #13 |
+| M4 AI assist | Done — PR open | #14 |
 | M5 Report UI | Not started | |
 | M6 Monitoring + diff | Not started | |
 | M7 Hardening | Not started | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M4 cost tuning (Avra: cheapest without losing quality): eval in `backend/evals/notice_ai.py`.
+  Grading stays on Sonnet 5.5 at low effort (100%, same as high); drafting moves to Haiku 5.5
+  with the disclaimer added by code (all checks pass). About $0.006 per scan instead of $0.026.
+  The live API test passes.
+- M4 AI assist (ADR-0022): `ai/` client (cached, budget-capped, never fails a scan), field
+  classification (Haiku 5.5), notice grading with verified quotes and a drafted notice (Sonnet 5.5),
+  enrich stage in the pipeline (`ai_used`, `notice_draft`); C02/C07/C12/C10 prefer AI notes
+  (pass or needs review only). With no key, scans are unchanged. The budget is a pre-call
+  cutoff (a call started just under it may end slightly over). 374 tests with a fake Claude;
+  one live test runs with `RUN_LIVE_AI=1` once the key is in `.env`. RULESET_VERSION 2026.12.6.
 - M3 task 3.8, actionable findings (Q12, ADR-0021): each finding carries a yes/no
   `review_question`, its `legal_basis`, a `fix_group` and a `screenshot_url`; a no-cost `tip`
   result for best practice (C01). One migration. RULESET_VERSION 2026.12.5.
@@ -86,8 +96,8 @@
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M3 zoom-out review (CLAUDE.md §8), then M4 AI assist (notice grading, field classification,
-  notice draft) behind the $5/day budget cap.
+- M5 report UI: home page, scan progress, report, drafted notice with a copy button, print
+  layout, phone layout (375px).
 
 ## Blockers / waiting on Avra
 - **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything

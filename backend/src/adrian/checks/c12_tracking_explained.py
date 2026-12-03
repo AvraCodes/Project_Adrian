@@ -25,7 +25,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.notice_text import notice_not_found, notice_of
+from adrian.checks.notice_text import notice_not_found
+from adrian.rules.notice import notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 from adrian.scanner.trackers import match_tracker
 
@@ -78,7 +79,19 @@ class TrackingExplained:
         if notice is None:
             return [notice_not_found(self.meta)]
         url, text = notice
-        if TRACKING_WORDS.search(text):
+        # From M4 the AI reads the notice; its verdict wins over keywords (pass or review only).
+        annotation = site.notice_annotation
+        if annotation is not None and annotation.explains_tracking is not None:
+            explained = annotation.explains_tracking
+            evidence = {
+                "trackers": companies,
+                "reasoning": annotation.reasoning or "",
+                "quotes": annotation.quotes,
+            }
+        else:
+            explained = bool(TRACKING_WORDS.search(text))
+            evidence = {"trackers": companies}
+        if explained:
             return [
                 finding_for(
                     self.meta,
@@ -86,7 +99,7 @@ class TrackingExplained:
                     summary="Your privacy notice explains the tracking on your site.",
                     fix="",
                     page_url=url,
-                    evidence={"trackers": companies},
+                    evidence=evidence,
                 )
             ]
         return [
@@ -94,14 +107,24 @@ class TrackingExplained:
                 self.meta,
                 Result.NEEDS_REVIEW,
                 summary=f"Trackers run on your site ({', '.join(companies)}), but your privacy "
-                f"notice doesn't seem to mention tracking. {HUMAN_CONFIRM}",
+                + (
+                    "notice doesn't clearly explain what they collect and why. "
+                    if "reasoning" in evidence
+                    else "notice doesn't seem to mention tracking. "
+                )
+                + HUMAN_CONFIRM,
                 fix="Add a short section on cookies and tracking: what these tools collect, "
                 "what you use it for, and how to refuse it.",
                 page_url=url,
-                evidence={
-                    "trackers": companies,
-                    "reasoning": "Keyword check (AI off): no wording about cookies, tracking, "
-                    "pixels, analytics or advertising in the notice.",
+                evidence=evidence
+                | {
+                    "reasoning": evidence.get("reasoning")
+                    or (
+                        "The AI notice reader judged the tracking explanation inadequate."
+                        if "reasoning" in evidence
+                        else "Keyword check (AI off): no wording about cookies, tracking, "
+                        "pixels, analytics or advertising in the notice."
+                    )
                 },
                 identity=("tracking-not-explained",),
             )

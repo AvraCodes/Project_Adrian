@@ -41,3 +41,34 @@ def test_passport_field_is_checked() -> None:
     assert results(check.run(site(page("/visa", forms=[travel], text="Apply.")))) == [
         ("needs_review", "/visa")
     ]
+
+
+def test_an_identifier_only_the_ai_recognises_needs_review() -> None:
+    from adrian.scanner.evidence import FieldAnnotation
+
+    voter = form(field("epic", label="EPIC number"))
+    annotated = site(page("/vote", forms=[voter], text="Register.")).model_copy(
+        update={
+            "field_annotations": [
+                FieldAnnotation(field_name="epic", is_sensitive_id=True, reasoning="Voter ID.")
+            ]
+        }
+    )
+    findings = check.run(annotated)
+    assert results(findings) == [("needs_review", "/vote")]
+    assert findings[0].evidence["reasoning"] == "Voter ID."
+    # Without the AI note the same form passes (the keyword rules don't know "EPIC").
+    assert results(check.run(site(page("/vote", forms=[voter], text="Register.")))) == [
+        ("pass", None)
+    ]
+
+
+def test_a_reason_given_for_an_ai_only_identifier_counts() -> None:
+    from adrian.scanner.evidence import FieldAnnotation
+
+    voter = form(field("epic", label="EPIC number"))
+    text = "We need your EPIC number to verify your registration. Fill in the form."
+    annotated = site(page("/vote", forms=[voter], text=text)).model_copy(
+        update={"field_annotations": [FieldAnnotation(field_name="epic", is_sensitive_id=True)]}
+    )
+    assert results(check.run(annotated)) == [("pass", None)]

@@ -170,8 +170,10 @@ findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|need
 jobs       id · kind: scan · payload (JSONB, e.g. {"scan_id": …}) · status: queued|running|done|failed
            run_after · attempts · max_attempts (3) · lease_expires_at · last_error · created_at
 
-ai_cache   key (hash of purpose + model + prompt version + input text) · result (JSONB) · created_at
-           — identical inputs (an unchanged privacy notice) are never paid for twice
+ai_cache   key (hash of purpose + model + prompt version + input text) · purpose · result (JSONB)
+           · cost_usd · created_at — a successful answer is reused for identical inputs (an
+           unchanged privacy notice); each paid call is one row, so today's spend is one sum;
+           refused or cut-off answers aren't reused and may be retried (ADR-0022)
 ```
 
 Why JSONB for evidence: evidence shapes will change often while we tune checks; a column

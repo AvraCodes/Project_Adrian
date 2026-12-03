@@ -25,8 +25,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.links import path_of
-from adrian.checks.personal_data import describe, field_key, personal_fields
+from adrian.rules.links import path_of
+from adrian.rules.personal_data import describe, field_key, personal_fields
 from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence, PageEvidence
 
 AGE_FIELD = re.compile(r"(?<![a-z])age(?![a-z])|date of birth|birth|(?<![a-z])dob(?![a-z])", re.I)

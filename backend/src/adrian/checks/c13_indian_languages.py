@@ -25,7 +25,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.notice_text import notice_not_found, notice_of
+from adrian.checks.notice_text import notice_not_found
+from adrian.rules.notice import notice_of
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 # Letters of the Indian scripts used by Eighth Schedule languages: Devanagari, Bengali,

@@ -32,8 +32,8 @@ from adrian.checks.base import (
     register,
 )
 from adrian.checks.consent_request import asks_for_consent
-from adrian.checks.links import is_notice_link, path_of
-from adrian.checks.personal_data import field_key, personal_fields
+from adrian.rules.links import is_notice_link, path_of
+from adrian.rules.personal_data import field_key, personal_fields
 from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence
 
 # Wording next to a form that explains or points to the notice.

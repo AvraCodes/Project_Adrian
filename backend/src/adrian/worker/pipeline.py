@@ -3,8 +3,9 @@ The scan pipeline: what the worker does with one scan job.
 
 The worker clears an earlier attempt, discovers and captures same-origin pages (storing each
 page's evidence and screenshot as it goes), runs every DPDP check on the evidence, scores
-the findings, and marks the scan done (ARCHITECTURE §5, ADR-0011). The AI enrichment stage
-between capture and checks arrives in M4; until then checks use their keyword fallbacks.
+the findings, and marks the scan done (ARCHITECTURE §5, ADR-0011). Between capture and checks,
+the optional AI enrich stage (ai/enrich.py) adds notes and drafts a notice; without an API key
+it does nothing and the checks use their keyword rules.
 
 What already behaves like the real thing:
 - A retried scan starts by deleting the pages, findings and screenshots an earlier attempt
@@ -26,6 +27,8 @@ from sqlalchemy import cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
+from adrian.ai.client import AiClient
+from adrian.ai.enrich import enrich
 from adrian.checks import REGISTRY, run_all
 from adrian.checks.base import checked_pages
 from adrian.config import get_settings
@@ -34,7 +37,7 @@ from adrian.reporting.fingerprint import fingerprint
 from adrian.reporting.score import score
 from adrian.scanner.crawler import crawl_site
 from adrian.scanner.egress_proxy import EgressProxy
-from adrian.scanner.evidence import EnrichedSiteEvidence, SiteEvidence
+from adrian.scanner.evidence import EnrichedSiteEvidence
 from adrian.scanner.page_capture import capture_pages
 from adrian.storage.media import LocalMediaStore, MediaStore
 
@@ -117,10 +120,25 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
         session.commit()
     capture_seconds = round(time.monotonic() - started, 3)
 
-    # Stages 2-4 (ADR-0011): enrich (AI notes arrive in M4), run every check, score.
-    checks_started = time.monotonic()
+    # Stage 2 (ADR-0011): enrich. With an API key and budget left, the AI adds notes the
+    # interpretive checks prefer; without, checks use their keyword rules. Never fails a scan.
     evidence = captured.evidence.model_copy(update={"error_pages": dict(plan.error_pages)})
-    findings, scan_score, not_run = _check_and_score(scan_id, evidence)
+    enrich_started = time.monotonic()
+    enrichment = enrich(
+        evidence,
+        AiClient(
+            session,
+            settings.anthropic_api_key.get_secret_value(),
+            settings.ai_daily_budget_usd,
+        ),
+        model=settings.adrian_ai_model,
+        fast_model=settings.adrian_ai_fast_model,
+    )
+    enrich_seconds = round(time.monotonic() - enrich_started, 3)
+
+    # Stages 3-4: run every check, then score.
+    checks_started = time.monotonic()
+    findings, scan_score, not_run = _check_and_score(scan_id, enrichment.site)
     checks_seconds = round(time.monotonic() - checks_started, 3)
 
     # Last lease check right before we declare the scan done, so a worker that lost its job
@@ -137,7 +155,13 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             finished_at=func.now(),
             score=scan_score,
             checks_not_run=not_run,
-            stage_timings={"capture": capture_seconds, "checks": checks_seconds},
+            stage_timings={
+                "capture": capture_seconds,
+                "enrich": enrich_seconds,
+                "checks": checks_seconds,
+            },
+            ai_used=enrichment.ai_used,
+            notice_draft=enrichment.notice_draft,
             pages_found=plan.pages_found,
             pages_scanned=scanned,
             error=ROBOTS_NOTES.get(plan.robots_block) if plan.robots_block else None,
@@ -147,14 +171,13 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
 
 
 def _check_and_score(
-    scan_id: uuid.UUID, evidence: SiteEvidence
+    scan_id: uuid.UUID, site: EnrichedSiteEvidence
 ) -> tuple[list[Finding], int | None, list[str]]:
     """Run every check on the evidence; return the finding rows, score and checks not run.
 
     With no readable page (robots.txt blocked us, or every page broke) there is nothing to
     judge: no findings and no score, rather than a report full of false "not found" results.
     """
-    site = EnrichedSiteEvidence(evidence=evidence)
     if not checked_pages(site):
         return [], None, sorted(REGISTRY)
     run = run_all(site)
@@ -205,6 +228,8 @@ def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> Non
             score=None,
             stage_timings={},
             checks_not_run=[],
+            ai_used=False,
+            notice_draft=None,
         )
     )
     # A job pointing at a scan that no longer exists is a bug worth failing loudly on.

@@ -27,8 +27,8 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.c08_privacy_contact import privacy_contact_in
-from adrian.checks.links import is_notice_link, page_links, path_of, same_page
+from adrian.rules.contact import privacy_contact_in
+from adrian.rules.links import is_notice_link, page_links, path_of, same_page
 from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
 
 # Wording about people's rights over their data, counted as published privacy information.

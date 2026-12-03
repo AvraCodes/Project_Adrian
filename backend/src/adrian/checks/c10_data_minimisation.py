@@ -5,7 +5,8 @@ Big picture: government and bank identifiers (Aadhaar, PAN, bank account, IFSC, 
 are the most sensitive things a form can ask for. When a form asks for one, the page
 should say why it's needed. We flag each such field unless a sentence on the page names
 that same identifier together with a reason ("to verify", "for KYC", "required for
-invoices"); a reason given for Aadhaar doesn't cover a bank-account field.
+invoices"); a reason given for Aadhaar doesn't cover a bank-account field. From M4, an
+identifier the keyword rules don't know but the AI flags (e.g. "Voter ID") is checked too.
 Whether the data is truly necessary is a judgement, so this is always for a human to confirm.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C10.
 
@@ -26,7 +27,7 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.checks.personal_data import describe, field_key, is_sensitive_id
+from adrian.rules.personal_data import describe, field_key, is_sensitive_id
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 PURPOSE_WORDS = re.compile(
@@ -79,12 +80,20 @@ class DataMinimisation:
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
         findings = []
+        # Fields the AI (M4) flagged as identifiers our keyword rules don't know, by field key.
+        ai_flagged = {
+            note.field_name: note for note in site.field_annotations or [] if note.is_sensitive_id
+        }
         for page in checked_pages(site):
             for form in page.forms:
                 for field in form.fields:
-                    if not is_sensitive_id(field):
+                    note = None if is_sensitive_id(field) else ai_flagged.get(field_key(field))
+                    if not is_sensitive_id(field) and note is None:
                         continue
                     kind = _kind_of(describe(field))
+                    if kind is None and note is not None and field.label:
+                        # Unknown to our rules ("EPIC number"): a reason must name its label.
+                        kind = re.compile(re.escape(field.label), re.IGNORECASE)
                     if kind is not None and _reason_given(page.visible_text, kind):
                         continue
                     label = field.label or field_key(field)
@@ -100,7 +109,8 @@ class DataMinimisation:
                             evidence={
                                 "field": field_key(field),
                                 "label": field.label,
-                                "reasoning": "A government or bank identifier is collected and "
+                                "reasoning": (note.reasoning if note else None)
+                                or "A government or bank identifier is collected and "
                                 "no sentence on the page gives a reason for it.",
                             },
                             identity=(field_key(field),),

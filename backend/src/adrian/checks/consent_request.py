@@ -11,7 +11,7 @@ newsletter or subscription).
 
 import re
 
-from adrian.checks.personal_data import describe
+from adrian.rules.personal_data import describe
 from adrian.scanner.evidence import FieldEvidence, FormEvidence
 
 # Wording that makes a checkbox a consent choice: about marketing, sharing or using data.
