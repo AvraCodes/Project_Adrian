@@ -34,3 +34,11 @@ Open http://localhost:3000. The page should say **API: healthy**.
 Other commands: `make test`, `make lint`, `make types` (regenerate the web app's API types),
 `make help` (list everything). API requests for manual testing live in `bruno/`: open the
 folder in the [Bruno](https://www.usebruno.com/) app and pick the `local` environment.
+
+### Optional: AI assist
+
+Scans work fully without AI. To let Claude grade the privacy notice, classify unclear form
+fields and draft a notice, put `ANTHROPIC_API_KEY=` in `.env` (never commit it). Spending
+stops for the day at `AI_DAILY_BUDGET_USD` (default $5), and an unchanged site is never paid
+for twice. To run the one real-API test (a fraction of a cent):
+`cd backend && RUN_LIVE_AI=1 uv run pytest tests/ai/test_live_ai.py`.

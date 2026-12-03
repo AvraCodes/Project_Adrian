@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M3 — Checks engine (merged: #11, #13) → next: M4 AI assist
+**Current milestone:** M4 — AI assist (PR open) → next: M5 report UI
 **Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
@@ -20,6 +20,11 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M4 AI assist (ADR-0022): `ai/` client (cached, budget-capped, never fails a scan), field
+  classification (Haiku 5.5), notice grading with verified quotes and a drafted notice (Sonnet 5.5),
+  enrich stage in the pipeline (`ai_used`, `notice_draft`); C02/C07/C12/C10 prefer AI notes
+  (pass or needs review only). With no key, scans are unchanged. 374 tests with a fake Claude;
+  one live test runs with `RUN_LIVE_AI=1` once the key is in `.env`. RULESET_VERSION 2026.12.6.
 - M3 task 3.8, actionable findings (Q12, ADR-0021): each finding carries a yes/no
   `review_question`, its `legal_basis`, a `fix_group` and a `screenshot_url`; a no-cost `tip`
   result for best practice (C01). One migration. RULESET_VERSION 2026.12.5.
