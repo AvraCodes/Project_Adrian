@@ -7,9 +7,12 @@ random token. The owner proves control in one of two ways:
 1. a meta tag on the home page: <meta name="adrian-verification" content="TOKEN">;
 2. a DNS TXT record on the domain: adrian-verification=TOKEN.
 
-The meta-tag check makes one GET of the home page through the network guard and the same
-pinned, deadline-bound transport as the API's redirect check (ADR-0010, ADR-0019): no
-redirects followed, 10 seconds in total, at most 1 MB read. The DNS check asks the system's
+The meta-tag check GETs the home page through the network guard and the same pinned,
+deadline-bound transport as the API's redirect check (ADR-0010, ADR-0019): 10 seconds in
+total, at most 1 MB read. We store a site without "www.", so a site that lives at www (or
+moves http to https) answers with a redirect; we follow up to two redirects, but only within
+the same site, and the guard checks every hop. A compressed page is unpacked with a hard
+size cap, so a tiny "zip bomb" can't fill our memory. The DNS check asks the system's
 resolvers for TXT records (it contacts DNS servers, never the site).
 
 Input:  the site's origin, the monitor's token
@@ -17,6 +20,7 @@ Output: Verification (how it was verified, or a plain reason it wasn't)
 """
 
 import time
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -34,6 +38,7 @@ META_NAME = "adrian-verification"
 TXT_PREFIX = "adrian-verification="
 TOTAL_TIMEOUT_SECONDS = 10.0
 MAX_HTML_BYTES = 1_000_000
+MAX_SAME_SITE_REDIRECTS = 2
 DNS_TIMEOUT_SECONDS = 5.0
 
 
@@ -65,6 +70,40 @@ def has_meta_tag(html: str, token: str) -> bool:
     return token in finder.tokens
 
 
+def _same_site(origin: str, url: str) -> bool:
+    """True when `url` is on the same site as `origin` (www. or not, http or https)."""
+    target = httpx.URL(url)
+    return target.scheme in ("http", "https") and target.host.removeprefix("www.") == httpx.URL(
+        origin
+    ).host.removeprefix("www.")
+
+
+def _read_capped(response: httpx.Response) -> bytes | None:
+    """The body, unpacked if gzip/deflate, never more than MAX_HTML_BYTES in memory.
+
+    We read the raw bytes ourselves instead of letting httpx unpack them, because httpx
+    unpacks a whole chunk before we could check its size. Other encodings (br, zstd) are
+    rare for home pages when we ask for none; we give up on them (DNS still works).
+    """
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding not in ("", "identity", "gzip", "x-gzip", "deflate"):
+        return None
+    # wbits=47 accepts both gzip and zlib headers.
+    unpacker = None if encoding in ("", "identity") else zlib.decompressobj(wbits=47)
+    body, raw_read = b"", 0
+    try:
+        for chunk in response.iter_raw():
+            raw_read += len(chunk)
+            if unpacker is not None:
+                chunk = unpacker.decompress(chunk, MAX_HTML_BYTES - len(body))
+            body += chunk
+            if len(body) >= MAX_HTML_BYTES or raw_read >= MAX_HTML_BYTES:
+                break
+    except zlib.error:
+        return None
+    return body[:MAX_HTML_BYTES]
+
+
 def fetch_home_html(
     origin: str,
     allow_private: bool,
@@ -82,23 +121,34 @@ def fetch_home_html(
         return None
     with httpx.Client(
         transport=transport or build_transport(backend),
-        follow_redirects=False,  # the origin is already canonical; never follow unchecked
-        headers={"User-Agent": user_agent},
+        follow_redirects=False,  # we follow same-site redirects ourselves, each one checked
+        headers={"User-Agent": user_agent, "Accept-Encoding": "identity"},
         timeout=TOTAL_TIMEOUT_SECONDS,
         trust_env=False,
     ) as client:
-        try:
-            with client.stream("GET", url) as response:
-                if response.status_code != 200:
-                    return None
-                body = b""
-                for chunk in response.iter_bytes():
-                    body += chunk
-                    if len(body) >= MAX_HTML_BYTES:
-                        break
-                return body[:MAX_HTML_BYTES].decode(response.encoding or "utf-8", "replace")
-        except httpx.HTTPError:
-            return None
+        for _hop in range(MAX_SAME_SITE_REDIRECTS + 1):
+            try:
+                with client.stream("GET", url) as response:
+                    location = response.headers.get("location")
+                    if not (response.is_redirect and location):
+                        if response.status_code != 200:
+                            return None
+                        body = _read_capped(response)
+                        if body is None:
+                            return None
+                        return body.decode(response.encoding or "utf-8", "replace")
+                next_url = str(httpx.URL(url).join(location))
+            except (httpx.HTTPError, httpx.InvalidURL):
+                return None
+            # Only follow a redirect that stays on this site, and check it like any URL.
+            if not _same_site(origin, next_url):
+                return None
+            try:
+                _check_and_pin(next_url, allow_private, backend)
+            except (InvalidUrlError, ValueError):
+                return None
+            url = next_url
+    return None
 
 
 def has_dns_txt(host: str, token: str, resolver: dns.resolver.Resolver | None = None) -> bool:

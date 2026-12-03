@@ -5,11 +5,18 @@ Big picture: the meta tag is read from a real local web server through the real 
 transport; DNS is faked with a tiny stand-in resolver, so no test contacts the internet.
 """
 
+import gzip
 from types import SimpleNamespace
 
 import dns.exception
 
-from adrian.scanner.verify import fetch_home_html, has_dns_txt, has_meta_tag, verify_site
+from adrian.scanner.verify import (
+    MAX_HTML_BYTES,
+    fetch_home_html,
+    has_dns_txt,
+    has_meta_tag,
+    verify_site,
+)
 
 TOKEN = "tok_123"
 
@@ -33,10 +40,40 @@ def test_a_private_address_is_refused_without_the_test_flag(serve_routes) -> Non
         assert fetch_home_html(origin, allow_private=False, user_agent="AdrianBot-Test") is None
 
 
-def test_redirects_are_not_followed(serve_routes) -> None:
-    routes = {"/": (302, {"Location": "/elsewhere"}, b""), "/elsewhere": "<html></html>"}
+def test_a_same_site_redirect_is_followed(serve_routes) -> None:
+    # E.g. example.com -> www.example.com/: the owner put the tag where the site really lives.
+    page = f'<meta name="adrian-verification" content="{TOKEN}">'
+    routes = {"/": (302, {"Location": "/home"}, b""), "/home": page}
+    with serve_routes(routes) as origin:
+        html = fetch_home_html(origin, allow_private=True, user_agent="AdrianBot-Test")
+    assert html is not None and has_meta_tag(html, TOKEN)
+
+
+def test_a_redirect_to_another_site_is_not_followed(serve_routes) -> None:
+    with serve_routes({"/": "<html></html>"}) as other:
+        elsewhere = other.replace("127.0.0.1", "localhost")
+        with serve_routes({"/": (302, {"Location": elsewhere + "/"}, b"")}) as origin:
+            assert fetch_home_html(origin, allow_private=True, user_agent="AdrianBot-Test") is None
+
+
+def test_endless_same_site_redirects_give_up(serve_routes) -> None:
+    routes = {"/": (302, {"Location": "/a"}, b""), "/a": (302, {"Location": "/"}, b"")}
     with serve_routes(routes) as origin:
         assert fetch_home_html(origin, allow_private=True, user_agent="AdrianBot-Test") is None
+
+
+def test_a_gzip_page_is_unpacked_and_a_zip_bomb_is_capped(serve_routes) -> None:
+    page = f'<meta name="adrian-verification" content="{TOKEN}">'.encode()
+    bomb = gzip.compress(b"a" * 50_000_000)  # ~50 KB on the wire, 50 MB unpacked
+    routes = {
+        "/": (200, {"Content-Encoding": "gzip"}, gzip.compress(page)),
+        "/bomb/": (200, {"Content-Encoding": "gzip"}, bomb),
+    }
+    with serve_routes(routes) as origin:
+        html = fetch_home_html(origin, allow_private=True, user_agent="AdrianBot-Test")
+        capped = fetch_home_html(origin + "/bomb", allow_private=True, user_agent="AdrianBot-Test")
+    assert html is not None and has_meta_tag(html, TOKEN)
+    assert capped is not None and len(capped) == MAX_HTML_BYTES
 
 
 class FakeResolver:

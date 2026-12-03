@@ -31,6 +31,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   const router = useRouter();
   const [monitor, setMonitor] = useState<MonitorOut | null>(null);
   const [diff, setDiff] = useState<DiffOut | null>(null);
+  // Set when the comparison failed for a reason other than "not two scans yet" (409).
+  const [diffError, setDiffError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
     setMonitor(result.data);
     const changes = await getDiff(id);
     setDiff(changes.ok ? changes.data : null);
+    setDiffError(changes.ok || changes.status === 409 ? null : changes.message);
   }, [id]);
 
   useEffect(() => {
@@ -183,6 +186,13 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
             ) : null}
             <p className="text-muted">Still open: {diff.unchanged.length}.</p>
           </>
+        ) : diffError ? (
+          <div className="space-y-2">
+            <p>We couldn&rsquo;t load the comparison. {diffError}</p>
+            <Button type="button" variant="quiet" onClick={load}>
+              Try again
+            </Button>
+          </div>
         ) : (
           <EmptyState>
             After the next scan of this site, the differences from the previous one show here.

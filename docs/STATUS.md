@@ -15,7 +15,7 @@
 | M3 Checks engine | Done — merged | #11, #13 |
 | M4 AI assist | Done — merged | #14 |
 | M5 Report UI | Done — merged | #15 |
-| M6 Monitoring + diff | Done — PR open | #17 |
+| M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
 
@@ -41,7 +41,10 @@
   add a tracker, re-scan, the tracker shows under "new" (test). 400 backend tests.
 - M6 review fix: a problem the newer scan couldn't look at again (its page failed to load, or
   its check didn't run) is listed under "Not checked this time", never "Fixed". Creating a
-  monitor now shares the per-visitor rate limit.
+  monitor now shares the per-visitor rate limit. CodeRabbit on #17: verification follows up
+  to two same-site redirects (apex to www), each checked by the guard, and unpacks gzip with a
+  1 MB cap (no zip bomb); the monitor page tells a failed comparison from "no history yet";
+  "Watch this site" can't be double-clicked into two monitors and shows its errors.
 - M5 report UI: home (URL form, plain-English errors from the API, the checks list from
   `GET /api/checks`, link to Adrian's own privacy page), scan page (polls every 2 s, then the
   report), report (score with a deduction strip that shows the maths, "Fix these first", problems,
@@ -151,6 +154,9 @@
 - "Scan now" on the monitor page goes through `POST /api/scans`, which returns the previous
   scan if it finished in the last `SCAN_REUSE_MINUTES` (15). An owner who fixes something and
   re-scans at once sees the old result. Verified monitors should be able to skip reuse.
+- Host-name lookups (`net_guard.resolve_host`, plain `getaddrinfo`) have no timeout of their
+  own, so a very slow DNS server can hold `POST /api/scans` or monitor verification past the
+  5 s / 10 s deadlines (CodeRabbit on #17). Fix in net_guard with a bounded lookup.
 - C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
   RULESET_VERSION bump.
 - C03 sees the links inside a form but not the text around it, so a form explained only in
