@@ -1,65 +1,107 @@
 /**
- * Home page — M0 placeholder.
+ * Home page: start a scan, and see what Adrian checks.
  *
- * Big picture: says in one sentence what Adrian will do, and shows whether the API
- * is up by calling GET /api/health once when the page opens. The real home page
- * (URL form + list of checks) replaces this in M5.
- *
- * This is a client page because the health check runs in the visitor's browser,
- * which is also the path every later API call from the UI will take.
+ * Big picture: one job: take a website address and start a scan. The API cleans up what
+ * people type ("Example.com" works), refuses addresses it won't scan with a plain reason we
+ * show under the field, and hands back a scan id; we then open the scan page. Below the
+ * form, the checks list comes straight from GET /api/checks, so it always matches the code.
  */
 "use client";
 
-import { useEffect, useState } from "react";
-import { getHealth, type HealthResult } from "@/lib/api";
-
-// While the first request is in flight we have no result yet.
-type StatusState = HealthResult | { kind: "checking" };
-
-// What the status line says, and which token colour the dot uses, for each state.
-const STATUS_DISPLAY: Record<StatusState["kind"], { label: string; dotClass: string }> = {
-  checking: { label: "API: checking…", dotClass: "bg-muted" },
-  healthy: { label: "API: healthy", dotClass: "bg-success" },
-  "db-down": { label: "API: running, database unreachable", dotClass: "bg-warning" },
-  unreachable: { label: "API: unreachable", dotClass: "bg-error" },
-};
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useEffect, useState } from "react";
+import { Button } from "@/components/Button";
+import { TextInput } from "@/components/TextInput";
+import { type CheckMetaOut, createScan, listChecks } from "@/lib/api";
 
 export default function HomePage() {
-  const [status, setStatus] = useState<StatusState>({ kind: "checking" });
+  const router = useRouter();
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [checks, setChecks] = useState<CheckMetaOut[] | null>(null);
 
-  // Ask the API once on mount. The `active` flag stops a late answer from
-  // updating the page after it has been closed (or re-mounted in dev strict mode).
   useEffect(() => {
     let active = true;
-    getHealth().then((result) => {
-      if (active) setStatus(result);
+    listChecks().then((result) => {
+      if (active && result.ok) setChecks(result.data);
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const display = STATUS_DISPLAY[status.kind];
+  async function start(event: FormEvent) {
+    event.preventDefault();
+    if (!url.trim()) {
+      setError("Enter a website address, like example.com.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await createScan(url.trim());
+    if (result.ok) {
+      router.push(`/scan/${result.data.id}`);
+    } else {
+      setError(result.message);
+      setBusy(false);
+    }
+  }
 
   return (
-    <section aria-labelledby="home-heading" className="space-y-6">
-      <h1 id="home-heading" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-        Check a website against India&rsquo;s privacy law
-      </h1>
-      <p className="max-w-prose leading-relaxed text-muted">
-        Adrian will scan the public pages of a website for gaps against India&rsquo;s
-        Digital Personal Data Protection Act 2023 and DPDP Rules 2025, and explain how
-        to fix each one.
-      </p>
+    <div className="space-y-14">
+      <section aria-labelledby="home-heading" className="space-y-6">
+        <h1 id="home-heading" className="max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">
+          Find the gaps between your website and India&rsquo;s privacy law
+        </h1>
+        <p className="max-w-prose text-lg leading-relaxed text-muted">
+          Adrian opens your site in a real browser, reads up to 30 public pages, and checks
+          them against the DPDP Act 2023 and DPDP Rules 2025. You get a score, the proof
+          behind every issue, and how to fix it.
+        </p>
+        <form onSubmit={start} noValidate className="max-w-xl space-y-3">
+          <TextInput
+            id="site-url"
+            label="Website address"
+            name="url"
+            inputMode="url"
+            autoComplete="url"
+            placeholder="example.com"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            error={error}
+          />
+          <Button type="submit" disabled={busy}>
+            {busy ? "Starting the scan" : "Check this website"}
+          </Button>
+        </form>
+        <p className="text-sm text-muted">
+          We only read public pages and never fill in your forms. See{" "}
+          <Link href="/privacy">how Adrian handles data</Link>.
+        </p>
+      </section>
 
-      {/* Status line. role="status" lets screen readers announce the change from "checking" to the result. */}
-      <p
-        role="status"
-        className="inline-flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm"
-      >
-        <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${display.dotClass}`} />
-        {display.label}
-      </p>
-    </section>
+      <section aria-labelledby="checks-heading" className="space-y-4">
+        <h2 id="checks-heading" className="text-xl font-semibold">
+          What Adrian checks
+        </h2>
+        {checks ? (
+          <ul className="divide-y divide-border border-y border-border">
+            {checks.map((check) => (
+              <li key={check.id} className="py-3">
+                <p className="font-medium">{check.title}</p>
+                <p className="text-muted">
+                  {check.what_we_check}
+                  {check.certainty === "interpretive" ? " A person confirms the result." : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted">Loading the list of checks.</p>
+        )}
+      </section>
+    </div>
   );
 }
