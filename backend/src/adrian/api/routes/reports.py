@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from adrian.api.routes.scans import to_scan_out
 from adrian.api.schemas import DeductionOut, FindingOut, PageOut, ReportOut
+from adrian.checks import REGISTRY
 from adrian.checks.base import Finding as CheckFinding
 from adrian.checks.base import Result, Severity
 from adrian.db.models import Finding, Page, Scan, ScanStatus, Site
