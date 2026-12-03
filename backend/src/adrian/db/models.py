@@ -27,6 +27,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -270,5 +271,10 @@ class AiCache(Base):
     __tablename__ = "ai_cache"
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
+    # What the answer was for ("classify_fields", "grade_notice", "draft_notice").
+    purpose: Mapped[str] = mapped_column(Text, server_default=text("''"))
     result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # What the call that produced this answer cost. Every paid call stores exactly one row,
+    # so today's spend is the sum of today's rows (the daily budget, ARCHITECTURE §11).
+    cost_usd: Mapped[float] = mapped_column(Float, server_default=text("0"))
     created_at: Mapped[datetime] = created_at_column()

@@ -1,0 +1,104 @@
+"""
+Tests for the AI client (ai/client.py) and cache (ai/cache.py), with a fake Claude.
+
+Big picture: the client must never spend money it shouldn't. These prove: no key means no
+call; an answer is cached and reused; the daily budget stops calls; failures and refusals
+return None (and a refusal's cost still counts against the budget).
+"""
+
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from adrian.ai import cache
+from adrian.ai.client import AiClient, call_cost_usd
+from adrian.ai.prompts import load
+from adrian.db.models import AiCache
+
+from .fake_claude import FakeMessages
+
+PROMPT = load("grade_notice")
+MODEL = "claude-sonnet-5-5"
+
+
+class Answer(BaseModel):
+    verdict: str
+
+
+def client(session: Session, fake: FakeMessages | None, budget: float = 5.0) -> AiClient:
+    return AiClient(session, api_key="", daily_budget_usd=budget, messages=fake)
+
+
+def test_no_key_means_no_call_and_no_answer(session: Session) -> None:
+    ai = AiClient(session, api_key="", daily_budget_usd=5.0)
+    assert ai.enabled is False
+    assert ai.ask(PROMPT, MODEL, "notice text", Answer, 100) is None
+
+
+def test_answer_is_cached_so_asking_again_costs_nothing(session: Session) -> None:
+    fake = FakeMessages()
+    fake.reply({"verdict": "complete"})
+    ai = client(session, fake)
+
+    first = ai.ask(PROMPT, MODEL, "notice text", Answer, 100)
+    second = ai.ask(PROMPT, MODEL, "notice text", Answer, 100)
+
+    assert first == second == Answer(verdict="complete")
+    assert len(fake.requests) == 1  # the second answer came from the cache
+
+
+def test_a_changed_input_or_prompt_version_asks_again(session: Session) -> None:
+    key = cache.cache_key("grade_notice", MODEL, 1, "notice text")
+    assert key != cache.cache_key("grade_notice", MODEL, 2, "notice text")
+    assert key != cache.cache_key("grade_notice", MODEL, 1, "notice text, edited")
+
+
+def test_cost_is_recorded_from_token_counts(session: Session) -> None:
+    fake = FakeMessages()
+    fake.reply({"verdict": "ok"})
+    client(session, fake).ask(PROMPT, MODEL, "notice text", Answer, 100)
+
+    # 1000 input tokens at $2/M + 500 output tokens at $10/M.
+    assert call_cost_usd(MODEL, 1000, 500) == 0.007
+    assert abs(cache.spent_today(session) - 0.007) < 1e-9
+
+
+def test_budget_reached_means_no_call(session: Session) -> None:
+    session.add(AiCache(key="earlier", purpose="grade_notice", result={}, cost_usd=5.0))
+    session.commit()
+    fake = FakeMessages()
+
+    assert client(session, fake, budget=5.0).ask(PROMPT, MODEL, "new text", Answer, 100) is None
+    assert fake.requests == []
+
+
+def test_network_failure_returns_none(session: Session) -> None:
+    fake = FakeMessages()
+    fake.fail()
+    assert client(session, fake).ask(PROMPT, MODEL, "notice text", Answer, 100) is None
+
+
+def test_refusal_returns_none_but_its_cost_counts(session: Session) -> None:
+    fake = FakeMessages()
+    fake.reply({}, stop_reason="refusal")
+    ai = client(session, fake)
+
+    assert ai.ask(PROMPT, MODEL, "notice text", Answer, 100) is None
+    assert cache.spent_today(session) > 0
+    # Never served as an answer: asking again makes a new call.
+    fake.reply({"verdict": "ok"})
+    assert ai.ask(PROMPT, MODEL, "notice text", Answer, 100) == Answer(verdict="ok")
+    usable = session.scalar(
+        select(func.count()).select_from(AiCache).where(AiCache.key.not_like("%:unusable:%"))
+    )
+    assert usable == 1
+
+
+def test_the_system_prompt_is_the_prompt_file_without_comments(session: Session) -> None:
+    fake = FakeMessages()
+    fake.reply({"verdict": "ok"})
+    client(session, fake).ask(PROMPT, MODEL, "notice text", Answer, 100)
+
+    sent = fake.requests[0]
+    assert sent["system"] == PROMPT.text and "<!--" not in sent["system"]
+    assert sent["messages"] == [{"role": "user", "content": "notice text"}]
