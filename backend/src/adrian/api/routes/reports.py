@@ -40,7 +40,7 @@ DISCLAIMER = (
 )
 
 # The order a report lists results in: problems first, passes last.
-RESULT_ORDER = {"fail": 0, "needs_review": 1, "pass": 2}
+RESULT_ORDER = {"fail": 0, "needs_review": 1, "tip": 2, "pass": 3}
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -65,9 +65,12 @@ def get_report(scan_id: uuid.UUID, session: DbSession) -> ReportOut:
 
     findings = session.scalars(select(Finding).where(Finding.scan_id == scan_id)).all()
     pages = session.scalars(select(Page).where(Page.scan_id == scan_id).order_by(Page.id)).all()
+    screenshots = {
+        page.url: f"/media/{page.screenshot_key}" for page in pages if page.screenshot_key
+    }
     return ReportOut(
         scan=to_scan_out(scan, origin),
-        findings=[_finding_out(finding) for finding in _report_order(findings)],
+        findings=[_finding_out(finding, screenshots) for finding in _report_order(findings)],
         pages=[_page_out(page) for page in pages],
         score_deductions=_deductions(findings),
         checks_not_run=sorted(set(REGISTRY) - {finding.check_id for finding in findings}),
@@ -85,7 +88,15 @@ def _report_order(findings: list[Finding]) -> list[Finding]:
     )
 
 
-def _finding_out(finding: Finding) -> FindingOut:
+def _finding_out(finding: Finding, screenshots: dict[str, str]) -> FindingOut:
+    """A stored finding plus what helps an owner act on it (ADR-0021).
+
+    The question, legal basis and fix group come from the check's CheckMeta in code, so
+    improving their wording needs no re-scan. The screenshot is the finding's page, or for a
+    site-wide finding the page it was seen on (`seen_on` in its evidence), if captured.
+    """
+    meta = REGISTRY[finding.check_id].meta if finding.check_id in REGISTRY else None
+    shown_page = finding.page_url or (finding.evidence or {}).get("seen_on")
     return FindingOut(
         id=finding.id,
         check_id=finding.check_id,
@@ -97,6 +108,10 @@ def _finding_out(finding: Finding) -> FindingOut:
         page_url=finding.page_url,
         evidence=finding.evidence,
         fingerprint=finding.fingerprint,
+        review_question=meta.review_question if meta and finding.result == "needs_review" else None,
+        legal_basis=meta.legal_basis if meta else None,
+        fix_group=meta.fix_group if meta else None,
+        screenshot_url=screenshots.get(shown_page) if shown_page else None,
     )
 
 

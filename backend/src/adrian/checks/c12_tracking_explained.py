@@ -47,6 +47,11 @@ class TrackingExplained:
         what_we_check="When trackers run, the notice says what they collect and why.",
         certainty="interpretive",
         severity=Severity.LOW,  # L7 (ADR-0020): naming companies isn't required
+        legal_basis="Act s.5(1)(i); Rules r.3(b)",
+        fix_group="privacy_notice",
+        review_question=(
+            "Does your privacy notice explain what your tracking tools collect and why?"
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

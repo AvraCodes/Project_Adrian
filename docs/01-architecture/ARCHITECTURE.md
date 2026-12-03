@@ -160,7 +160,7 @@ pages      id · scan_id → scans · url · http_status · title
            screenshot_key (media-store key, not a file path) · evidence (JSONB = PageEvidence)
            created_at
 
-findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|pass
+findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|tip|pass
            severity: critical|high|medium|low · title · summary (plain language)
            fix (plain language steps) · page_url (null = site-wide) · evidence (JSONB)
            fingerprint (hash of check_id + page path + the evidence that identifies the problem,
@@ -229,7 +229,7 @@ actually stops trackers.
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
 | GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score) |
-| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
+| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first, each with `review_question`, `legal_basis`, `fix_group`, `screenshot_url` (ADR-0021) + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
 | GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |
 | GET | `/api/sites/{id}/scans` | – | list of `ScanOut` |

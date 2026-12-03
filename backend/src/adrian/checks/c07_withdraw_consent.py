@@ -54,6 +54,11 @@ class WithdrawConsent:
         what_we_check="The site explains how to withdraw consent, with a link, email or form.",
         certainty="interpretive",
         severity=Severity.HIGH,
+        legal_basis="Act s.6(4), s.5(1)(ii); Rules r.3(c)(i)",
+        fix_group="privacy_notice",
+        review_question=(
+            "Does your site tell people how to withdraw consent, and is it as easy as giving it?"
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

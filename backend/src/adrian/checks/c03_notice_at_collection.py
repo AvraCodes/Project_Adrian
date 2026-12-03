@@ -57,6 +57,13 @@ class NoticeAtCollection:
         what_we_check="Every form that asks for personal data links to the privacy notice.",
         certainty="deterministic",
         severity=Severity.CRITICAL,
+        legal_basis="Act s.5(1)",
+        fix_group="forms",
+        review_question=(
+            "Is this form only used to reply to the person who fills it in? If yes, it can "
+            "likely stay as it is; if you also use the data for anything else, add a notice "
+            "next to it."
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

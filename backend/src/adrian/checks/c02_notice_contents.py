@@ -56,6 +56,13 @@ class NoticeContents:
         "complain.",
         certainty="interpretive",
         severity=Severity.HIGH,
+        legal_basis="Act s.5(1)(i)–(iii); Rules r.3(a)–(c)",
+        fix_group="privacy_notice",
+        review_question=(
+            "Does your notice list each piece of data you collect, what you use it for, how "
+            "to withdraw consent, how to use their rights, and how to complain to the Data "
+            "Protection Board?"
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

@@ -41,6 +41,12 @@ class TrackersBeforeConsent:
         "chooses.",
         certainty="interpretive",
         severity=Severity.HIGH,
+        legal_basis="Act s.4(1), s.6(1), s.7, s.2(t)",
+        fix_group="consent_banner",
+        review_question=(
+            "Is this tool needed just to make your site work (not for ads or analytics)? If "
+            "not, load it only after the visitor agrees."
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

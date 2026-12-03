@@ -44,6 +44,11 @@ class IndianLanguages:
         what_we_check="The notice is available in at least one scheduled Indian language.",
         certainty="interpretive",
         severity=Severity.LOW,
+        legal_basis="Act s.5(3), s.6(3)",
+        fix_group="privacy_notice",
+        review_question=(
+            "Do many of your visitors prefer an Indian language? If yes, offer your notice in it."
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

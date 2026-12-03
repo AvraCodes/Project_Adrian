@@ -35,6 +35,11 @@ class RejectAsEasy:
         what_we_check="A consent banner offers a reject option alongside accept.",
         certainty="interpretive",
         severity=Severity.MEDIUM,  # L5 (ADR-0020): no provision covers refusing up front
+        legal_basis="Act s.6(1) (by inference)",
+        fix_group="consent_banner",
+        review_question=(
+            "Can a visitor refuse on the banner's first screen as easily as they can accept?"
+        ),
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

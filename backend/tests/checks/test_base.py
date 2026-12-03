@@ -22,6 +22,8 @@ META = CheckMeta(
     what_we_check="Nothing real.",
     certainty="deterministic",
     severity=Severity.MEDIUM,
+    legal_basis="Act s.1",
+    fix_group="forms",
 )
 
 
