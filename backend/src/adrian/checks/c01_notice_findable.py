@@ -7,7 +7,7 @@ not require a link on every page (ADR-0020, L2). So:
   wording about people's rights): fail (high), once for the site;
 - privacy information is published but there is no notice page: a low-severity tip;
 - the notice link leads to an error page (the crawler records 4xx/5xx answers): fail (high);
-- some pages have no link to it: a low-severity tip (needs review), because a footer link on
+- some pages have no link to it: a tip (costs no points, ADR-0021), because a footer link on
   every page is good practice and makes the notice easy to find.
 Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C01.
 
@@ -52,6 +52,8 @@ class NoticeFindable:
         what_we_check="The site publishes a privacy notice that opens, linked from its pages.",
         certainty="deterministic",
         severity=Severity.HIGH,
+        legal_basis="Rules r.9, r.14(1) (closest; no rule requires a link on every page)",
+        fix_group="privacy_notice",
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
@@ -76,7 +78,7 @@ class NoticeFindable:
                 findings.append(
                     finding_for(
                         self.meta,
-                        Result.NEEDS_REVIEW,
+                        Result.TIP,
                         severity=Severity.LOW,
                         summary="Good practice: this page has no link to your privacy notice. "
                         "The law doesn't require one on every page, but visitors look for it "
@@ -114,7 +116,7 @@ class NoticeFindable:
         if published:
             return finding_for(
                 self.meta,
-                Result.NEEDS_REVIEW,
+                Result.TIP,
                 severity=Severity.LOW,
                 summary="You publish some privacy information, but we found no privacy notice "
                 "page to link to.",

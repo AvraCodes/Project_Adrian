@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M3 task 3.8, actionable findings (Q12, ADR-0021): each finding carries a yes/no
+  `review_question`, its `legal_basis`, a `fix_group` and a `screenshot_url`; a no-cost `tip`
+  result for best practice (C01). One migration. RULESET_VERSION 2026.12.5.
 - M3 checks engine: legal basis of C01–C13 verified (Act from the Gazette; Rules quotes
   `VERIFY-SOURCE` until Codex compares the MeitY PDF) and Avra adopted the eleven narrowings
   (Q11, ADR-0020); check interface + registry; all 13 checks (deterministic and keyword-

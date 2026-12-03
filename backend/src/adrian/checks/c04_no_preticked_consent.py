@@ -37,6 +37,8 @@ class NoPretickedConsent:
         what_we_check="No consent or marketing checkbox is already ticked when the page loads.",
         certainty="deterministic",
         severity=Severity.CRITICAL,
+        legal_basis="Act s.6(1)",
+        fix_group="forms",
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

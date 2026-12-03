@@ -36,6 +36,8 @@ class SentSecurely:
         what_we_check="Forms that collect personal data use HTTPS end to end.",
         certainty="deterministic",
         severity=Severity.CRITICAL,
+        legal_basis="Act s.8(5); Rules r.6(1)(a)",
+        fix_group="security",
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:

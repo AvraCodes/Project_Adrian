@@ -58,3 +58,7 @@ def test_two_problems_on_the_same_page_count_one_page() -> None:
     ]
     result = score(same_page)
     assert [(d.points, d.pages) for d in result.deductions] == [(4, 1)]
+
+
+def test_tips_cost_nothing() -> None:
+    assert score([finding("C01", Severity.LOW, Result.TIP)]).value == 100

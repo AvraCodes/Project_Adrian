@@ -61,6 +61,12 @@ def test_report_lists_problems_first_with_the_score_maths(
         ("C05", 4),
     ]
     assert report["pages"][0]["screenshot_url"] == "/media/scans/a/1.png"
+    # Actionable fields (ADR-0021): only a needs-review finding gets the yes/no question.
+    by_check = {f["check_id"]: f for f in report["findings"]}
+    assert by_check["C05"]["review_question"] == REGISTRY["C05"].meta.review_question
+    assert by_check["C04"]["review_question"] is None
+    assert by_check["C04"]["legal_basis"] == "Act s.6(1)"
+    assert by_check["C04"]["fix_group"] == "forms"
     assert report["duties_apply_from"] == "May 2027"
     assert "not legal advice" in report["disclaimer"]
     # Saved by the worker at scan time (here: C08 crashed), not worked out from today's code.
@@ -94,4 +100,6 @@ def test_checks_list_matches_the_registry(client: TestClient) -> None:
         "what_we_check": REGISTRY["C04"].meta.what_we_check,
         "certainty": "deterministic",
         "severity": "critical",
+        "legal_basis": "Act s.6(1)",
+        "fix_group": "forms",
     }
