@@ -45,3 +45,26 @@
     font-family: var(--font-mono);
   }
 }
+
+/* While the crawler is still finding pages there is no total yet: a short segment moves
+   across the progress bar instead of a made-up percentage. Still for reduced motion. */
+@keyframes progress-unknown {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(400%); }
+}
+.progress-unknown {
+  animation: progress-unknown 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-unknown { animation: none; }
+}
+
+/* Print: "Print → Save as PDF" gives a clean report. No header chrome or buttons, black
+   text, links show where they point, and findings never split across pages. */
+@media print {
+  body > header, body > footer, button, a[href="#main"] { display: none !important; }
+  html, body { background: #fff !important; color: #000 !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  article { break-inside: avoid; }
+  pre, .draft-notice { max-height: none !important; overflow: visible !important; }
+}

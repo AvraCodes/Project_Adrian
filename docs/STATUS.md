@@ -2,7 +2,7 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M4 — AI assist (PR open) → next: M5 report UI
+**Current milestone:** M5 — Report UI (PR open) → next: M6 verification, monitoring, "what changed"
 **Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
 
 ## Milestones
@@ -13,13 +13,20 @@
 | M1 Data model, scan API, queue | Done — merged | #5 |
 | M2 Scanner | Done — merged | #8, #9 |
 | M3 Checks engine | Done — merged | #11, #13 |
-| M4 AI assist | Done — PR open | #14 |
-| M5 Report UI | Not started | |
+| M4 AI assist | Done — merged | #14 |
+| M5 Report UI | Done — PR open | |
 | M6 Monitoring + diff | Not started | |
 | M7 Hardening | Not started | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M5 report UI: home (URL form, plain-English errors from the API, the checks list from
+  `GET /api/checks`, link to Adrian's own privacy page), scan page (polls every 2 s, then the
+  report), report (score with a deduction strip that shows the maths, "Fix these first", problems,
+  review items with their yes/no question, tips, passed folded, proof folded under "What we saw",
+  legal basis, drafted notice rendered from Markdown with a copy button, pages checked,
+  disclaimer), print stylesheet, 375px layout. Screenshots in `docs/05-reviews/m5-screens/`.
+  Verified with a real scan of the bad-shop fixture through API, worker and real AI.
 - M4 cost tuning (Avra: cheapest without losing quality): eval in `backend/evals/notice_ai.py`.
   Grading stays on Sonnet 5.5 at low effort (100%, same as high); drafting moves to Haiku 5.5
   with the disclaimer added by code (all checks pass). About $0.006 per scan instead of $0.026.
@@ -96,8 +103,7 @@
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M5 report UI: home page, scan progress, report, drafted notice with a copy button, print
-  layout, phone layout (375px).
+- M6: ownership verification, scheduled re-scans, "what changed since last scan".
 
 ## Blockers / waiting on Avra
 - **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything
@@ -112,6 +118,8 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- Adrian's own privacy page has a `[privacy contact email]` placeholder: needs Avra's real
+  address before launch.
 - C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
   RULESET_VERSION bump.
 - C03 sees the links inside a form but not the text around it, so a form explained only in
