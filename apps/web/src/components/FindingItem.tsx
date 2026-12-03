@@ -52,7 +52,8 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
   const showSeverity = finding.result === "fail" || finding.result === "needs_review";
   return (
     <article
-      className={`space-y-3 border-l-4 bg-surface py-4 pl-4 pr-4 sm:pl-5 ${
+      id={`finding-${finding.id}`}
+      className={`scroll-mt-6 space-y-3 border-l-4 bg-surface py-4 pl-4 pr-4 sm:pl-5 ${
         showSeverity ? RULE[finding.severity] : "border-l-border"
       } border-y border-r border-y-border border-r-border rounded-r-base`}
     >
@@ -70,7 +71,13 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
         <h3 className="text-lg font-semibold leading-snug">{finding.title}</h3>
       </header>
 
-      <p className="leading-relaxed">{finding.summary}</p>
+      {/* The yes/no question below already asks the reader to confirm, so the generic
+          "This needs a human to confirm." would only repeat it. */}
+      <p className="leading-relaxed">
+        {finding.review_question
+          ? finding.summary.replace(/\s*This needs a human to confirm\.\s*$/, "")
+          : finding.summary}
+      </p>
 
       {finding.review_question ? (
         <p className="rounded-base bg-background px-3 py-2 leading-relaxed">
@@ -87,7 +94,9 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
       ) : null}
 
       {rows.length > 0 || finding.screenshot_url ? (
-        <details className="group">
+        // A certain problem shows its proof straight away, so a report sent to a client
+        // carries the evidence; other results keep it folded.
+        <details className="group" open={finding.result === "fail"}>
           <summary className="cursor-pointer text-sm font-medium text-accent">
             What we saw
           </summary>

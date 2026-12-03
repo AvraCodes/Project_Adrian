@@ -56,9 +56,30 @@ export function deductionSeverity(deduction: DeductionOut, findings: FindingOut[
   return matching.sort(bySeverity)[0]?.severity ?? "low";
 }
 
+/**
+ * The deductions in priority order: most points first; on a tie, the more severe check
+ * first, then a certain problem before one that needs review.
+ */
+export function byPriority(report: ReportOut): DeductionOut[] {
+  return [...report.score_deductions].sort(
+    (a, b) =>
+      b.points - a.points ||
+      SEVERITY_RANK[deductionSeverity(a, report.findings)] -
+        SEVERITY_RANK[deductionSeverity(b, report.findings)] ||
+      (a.result === "fail" ? 0 : 1) - (b.result === "fail" ? 0 : 1),
+  );
+}
+
 /** The deductions that cost the most points: what to fix first (at most `count`). */
 export function fixFirst(report: ReportOut, count = 3): DeductionOut[] {
-  return [...report.score_deductions].sort((a, b) => b.points - a.points).slice(0, count);
+  return byPriority(report).slice(0, count);
+}
+
+/** The first finding behind a deduction (its card is where "Fix these first" links to). */
+export function findingFor(deduction: DeductionOut, findings: FindingOut[]): FindingOut | undefined {
+  return findings
+    .filter((f) => f.check_id === deduction.check_id && f.result === deduction.result)
+    .sort(bySeverity)[0];
 }
 
 /** "-15" or "-7.5": a deduction as people read it. */

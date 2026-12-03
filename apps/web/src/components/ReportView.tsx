@@ -12,7 +12,9 @@ import { useEffect } from "react";
 import type { ReportOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
 import {
+  byPriority,
   deductionSeverity,
+  findingFor,
   fixFirst,
   formatPoints,
   groupFindings,
@@ -31,7 +33,8 @@ import { MarkdownText } from "./MarkdownText";
 export function ReportView({ report }: { report: ReportOut }) {
   const { scan } = report;
   const groups = groupFindings(report.findings);
-  const segments = report.score_deductions.map((deduction) => ({
+  // Same order as "Fix these first", so the bar and the list read the same way.
+  const segments = byPriority(report).map((deduction) => ({
     deduction,
     severity: deductionSeverity(deduction, report.findings),
   }));
@@ -82,17 +85,27 @@ export function ReportView({ report }: { report: ReportOut }) {
             Fix these first
           </h2>
           <ol className="space-y-2">
-            {first.map((d) => (
-              <li key={`${d.check_id}-${d.result}`} className="flex gap-3">
-                <span className="w-12 shrink-0 text-right font-medium tabular-nums text-critical">
-                  {formatPoints(d.points)}
-                </span>
-                <span>
-                  {d.title}
-                  {d.pages > 1 ? <span className="text-muted"> ({d.pages} pages)</span> : null}
-                </span>
-              </li>
-            ))}
+            {first.map((d) => {
+              const card = findingFor(d, report.findings);
+              const where = card ? pagePath(card.page_url) ?? "whole site" : null;
+              return (
+                <li key={`${d.check_id}-${d.result}`} className="flex gap-3">
+                  <span className="w-20 shrink-0 text-right font-medium tabular-nums text-critical">
+                    {formatPoints(d.points)} points
+                  </span>
+                  <span>
+                    {card ? <a href={`#finding-${card.id}`}>{d.title}</a> : d.title}
+                    {where ? (
+                      <span className="text-muted">
+                        {" "}
+                        on <span className="font-mono text-sm">{where}</span>
+                        {d.pages > 1 ? ` and ${d.pages - 1} more` : ""}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
           </ol>
         </section>
       ) : null}
