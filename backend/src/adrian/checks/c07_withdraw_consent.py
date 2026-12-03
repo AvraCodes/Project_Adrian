@@ -1,0 +1,117 @@
+"""
+C07: there is a way to withdraw consent.
+
+Big picture: people who said yes must be able to change their mind, and be told how. This
+only applies where the site asks for consent (a consent box, a newsletter or subscription,
+or a consent banner). We then read every page we captured for wording about withdrawing
+consent, unsubscribing or opting out, ignoring negations ("you cannot withdraw"). If we
+find none, a human should confirm, because the instructions might sit somewhere we
+didn't scan.
+Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C07.
+
+Input:  EnrichedSiteEvidence (notice text and the text of every page)
+Output: one Finding (needs review, or pass)
+"""
+
+import re
+from typing import ClassVar
+
+from adrian.checks.base import (
+    HUMAN_CONFIRM,
+    CheckMeta,
+    Finding,
+    Result,
+    Severity,
+    checked_pages,
+    finding_for,
+    register,
+)
+from adrian.checks.consent_request import asks_for_consent
+from adrian.checks.notice_text import notice_of
+from adrian.scanner.evidence import EnrichedSiteEvidence
+
+WITHDRAWAL_WORDS = re.compile(
+    r"withdraw|revoke|opt[- ]?out|unsubscribe|change your (mind|consent|choices)", re.IGNORECASE
+)
+# "You cannot withdraw", "not possible to opt out": the opposite of instructions.
+NEGATION_BEFORE = re.compile(
+    r"(cannot|can't|can not|unable to|not|no|never)\W+(\w+\W+){0,2}$", re.IGNORECASE
+)
+# A way to actually do it, near the wording: an email, a link, settings, a form or contact.
+ROUTE = re.compile(
+    r"@|settings|account|unsubscribe link|link|form|contact|email|write to|click|preferences",
+    re.IGNORECASE,
+)
+ROUTE_WINDOW_CHARS = 150
+
+
+def _withdrawal_wording(text: str) -> str | None:
+    """The first withdrawal wording that isn't negated, if any."""
+    for match in WITHDRAWAL_WORDS.finditer(text):
+        if NEGATION_BEFORE.search(text[max(0, match.start() - 40) : match.start()]):
+            continue
+        # "You can withdraw consent" alone isn't instructions: it must say how.
+        nearby = text[max(0, match.start() - ROUTE_WINDOW_CHARS) : match.end() + ROUTE_WINDOW_CHARS]
+        route = ROUTE.search(nearby.replace(match.group(0), " "))
+        if route:
+            return match.group(0)
+    return None
+
+
+@register
+class WithdrawConsent:
+    meta: ClassVar[CheckMeta] = CheckMeta(
+        id="C07",
+        title="A way to withdraw consent",
+        problem_title="No clear way to withdraw consent",
+        what_we_check="The site explains how to withdraw consent, with a link, email or form.",
+        certainty="interpretive",
+        severity=Severity.HIGH,
+    )
+
+    def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
+        pages = checked_pages(site)
+        asks = any(page.banner.detected for page in pages) or any(
+            asks_for_consent(form) for page in pages for form in page.forms
+        )
+        if not asks:
+            return [
+                finding_for(
+                    self.meta,
+                    Result.PASS,
+                    summary="We didn't see the site ask for consent, so there was nothing to "
+                    "withdraw.",
+                    fix="",
+                )
+            ]
+        notice = notice_of(pages)
+        for page in pages:
+            wording = _withdrawal_wording(page.visible_text)
+            if wording:
+                return [
+                    finding_for(
+                        self.meta,
+                        Result.PASS,
+                        summary="Your site explains how to withdraw consent.",
+                        fix="",
+                        page_url=page.url,
+                        evidence={"wording_found": wording},
+                    )
+                ]
+        return [
+            finding_for(
+                self.meta,
+                Result.NEEDS_REVIEW,
+                summary="We couldn't find any explanation of how to withdraw consent "
+                f"(unsubscribe, opt out, withdraw). {HUMAN_CONFIRM}",
+                fix="In your privacy notice, say how people withdraw consent (for example a "
+                "settings page, an unsubscribe link or an email address) and make it as easy "
+                "as giving it.",
+                page_url=notice[0] if notice else None,
+                evidence={
+                    "reasoning": "Keyword check (AI off): no withdrawal wording on any "
+                    "page we read."
+                },
+                identity=("no-withdrawal-route",),
+            )
+        ]

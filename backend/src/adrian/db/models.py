@@ -181,6 +181,11 @@ class Scan(Base):
     score: Mapped[int | None] = mapped_column(Integer)
     ai_used: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     notice_draft: Mapped[str | None] = mapped_column(Text)
+    # Check ids that gave no result in this scan (crashed, or no page could be read), saved
+    # at scan time so the report stays right after checks are added or removed later.
+    checks_not_run: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     # Plain-language message shown to the user when the scan failed.
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
