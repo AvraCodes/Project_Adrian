@@ -103,7 +103,7 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 **Recommendation:** A, so the scanner's security and acceptance tests guard every merge.
 **Answer (2026-12-02):** A. Added on `feat/m2-scanner` (PR #8), with `ADRIAN_REQUIRE_BROWSER=1` turning a missing browser into a failure.
 
-## Q12 — Plan changes from the M3 review *(pending)*
+## Q12 — Plan changes from the M3 review *(answered)*
 
 **Context:** The M3 zoom-out review ([review-m3-2026-12-02.md](05-reviews/review-m3-2026-12-02.md)) proposes three plan changes.
 **Options:**
@@ -111,4 +111,4 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 - 2) Move retention cleanup (7.4) to M6 and make it a launch gate.
 - 3) M4 acceptance: atomic AI spend ledger with a concurrency test, and a measured 20-page time/memory baseline.
 **Recommendation:** all three.
-**Answer:** _pending Avra_
+**Answer (2026-12-03):** 1 approved, built as task 3.8 on its own PR stacked on #11 (ADR-0021 there). 2 and 3 not approved: retention stays M7 task 7.4; M4 acceptance unchanged. The QA real-site probes go to Codex (HANDOFF Prompt F).
