@@ -15,7 +15,7 @@ def test_age_form_without_parent_step_needs_review() -> None:
 
 
 def test_parent_step_passes() -> None:
-    kids = form(field("age", "number"), field("parent_email", "email"))
+    kids = form(field("age", "number"), field("parent_email", "email", required=True))
     assert results(check.run(site(page("/kids-club", forms=[kids])))) == [("pass", None)]
 
 
@@ -36,3 +36,45 @@ def test_a_newspaper_called_the_guardian_is_not_a_parental_step() -> None:
     text = "Kids Club. As featured in The Guardian."
     findings = check.run(site(page("/kids-club", forms=[kids], text=text)))
     assert results(findings) == [("needs_review", "/kids-club")]
+
+
+def test_an_optional_parent_box_is_not_a_consent_step() -> None:
+    kids = form(
+        field("dob", "date", label="Date of birth"),
+        field("parent_ok", "checkbox", label="My parent agrees", required=False),
+    )
+    assert results(check.run(site(page("/kids-club", forms=[kids])))) == [
+        ("needs_review", "/kids-club")
+    ]
+
+
+def test_a_required_parent_box_is_a_consent_step() -> None:
+    kids = form(
+        field("dob", "date", label="Date of birth"),
+        field("parent_ok", "checkbox", label="My parent agrees", required=True),
+    )
+    assert results(check.run(site(page("/kids-club", forms=[kids])))) == [("pass", None)]
+
+
+def test_parent_wording_on_the_page_alone_is_not_a_step() -> None:
+    kids = form(field("dob", "date", label="Date of birth"))
+    text = "Kids Club. Please ask your parent's permission before joining."
+    assert results(check.run(site(page("/kids-club", forms=[kids], text=text)))) == [
+        ("needs_review", "/kids-club")
+    ]
+
+
+def test_an_optional_parent_email_is_not_a_consent_step() -> None:
+    kids = form(
+        field("dob", "date"), field("parent_email", "email", label="Parent's email (optional)")
+    )
+    assert results(check.run(site(page("/kids-club", forms=[kids])))) == [
+        ("needs_review", "/kids-club")
+    ]
+
+
+def test_a_required_parent_mobile_number_is_a_consent_step() -> None:
+    kids = form(
+        field("dob", "date"), field("pm", "tel", label="Parent's mobile number", required=True)
+    )
+    assert results(check.run(site(page("/kids-club", forms=[kids])))) == [("pass", None)]
