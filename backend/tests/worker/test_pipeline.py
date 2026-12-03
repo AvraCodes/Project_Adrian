@@ -244,6 +244,7 @@ def test_a_retry_forgets_the_previous_attempts_score_and_timings(
     scan = make_scan(status=ScanStatus.RUNNING)
     scan.score = 42
     scan.stage_timings = {"capture": 9.9}
+    scan.checks_not_run = ["C05"]
     session.commit()
 
     pipeline._start_fresh(session, scan.id, LocalMediaStore(get_settings().media_dir))
@@ -252,6 +253,7 @@ def test_a_retry_forgets_the_previous_attempts_score_and_timings(
     fresh = session.get_one(Scan, scan.id)
     assert fresh.score is None
     assert fresh.stage_timings == {}
+    assert fresh.checks_not_run == []
 
 
 def test_a_crashed_check_means_no_score(
@@ -274,3 +276,25 @@ def test_a_crashed_check_means_no_score(
     assert finished.status == ScanStatus.DONE
     assert finished.score is None
     assert _count(session, Finding, scan) > 0  # the checks that ran are kept
+
+
+def test_checks_not_run_are_saved_with_the_scan(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_run_all = pipeline.run_all
+    monkeypatch.setattr(
+        pipeline,
+        "run_all",
+        lambda site: real_run_all(site).model_copy(update={"crashed_checks": ["C04"]}),
+    )
+    crashed = make_scan(status=ScanStatus.RUNNING)
+    pipeline.run_scan(session, crashed.id, renew_lease=lambda: None)
+
+    # And a scan with no readable page lists every check as not run.
+    monkeypatch.setattr(pipeline, "crawl_site", lambda origin, **_kwargs: CrawlPlan((), 0))
+    empty = make_scan(status=ScanStatus.RUNNING)
+    pipeline.run_scan(session, empty.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    assert session.get_one(Scan, crashed.id).checks_not_run == ["C04"]
+    assert session.get_one(Scan, empty.id).checks_not_run == sorted(REGISTRY)

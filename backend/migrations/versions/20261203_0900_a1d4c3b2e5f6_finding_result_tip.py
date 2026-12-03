@@ -6,7 +6,7 @@ constraint (see the initial schema). This swaps that constraint for one that als
 "tip". Going back down turns any tips into "needs_review" first, so the old constraint holds.
 
 Revision ID: a1d4c3b2e5f6
-Revises: c67198e8223b
+Revises: b7e2f1a9c3d4
 Create Date: 2026-12-03 09:00:00
 """
 
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "a1d4c3b2e5f6"
-down_revision: str | None = "c67198e8223b"
+down_revision: str | None = "b7e2f1a9c3d4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

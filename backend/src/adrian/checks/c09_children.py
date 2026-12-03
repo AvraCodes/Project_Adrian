@@ -31,11 +31,12 @@ from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence, PageEvid
 
 AGE_FIELD = re.compile(r"(?<![a-z])age(?![a-z])|date of birth|birth|(?<![a-z])dob(?![a-z])", re.I)
 CHILD_PAGE = re.compile(r"kid|child|junior|school|student|teen|minor", re.I)
-# A parent or guardian step: "guardian", "parent's consent / permission / approval /
-# email", or a parent_* field. Not "our parent company".
+# A parent or guardian step: "parent's / guardian's consent, permission, approval, email"
+# or a parent_* / guardian_* field. Not "our parent company", not "Read The Guardian".
 PARENT_WORDS = re.compile(
-    r"guardian|parent(al|s|'s)?\W+(\w+\W+){0,3}?(consent|permission|approv|email|phone|verif|sign)"
-    r"|parent[\s_-]?(email|consent|approval|phone|name)",
+    r"(parent|guardian)(al|s|'s)?\W+(\w+\W+){0,3}?"
+    r"(consent|permission|approv|email|phone|verif|sign)"
+    r"|(parent|guardian)[\s_-]?(email|consent|approval|phone|name)",
     re.IGNORECASE,
 )
 

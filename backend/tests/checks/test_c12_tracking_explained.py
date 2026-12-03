@@ -3,7 +3,7 @@
 from adrian.checks.c12_tracking_explained import TrackingExplained
 from adrian.scanner.evidence import RequestRecord
 
-from .evidence_builders import page, results, site
+from .evidence_builders import ORIGIN, page, results, site
 
 check = TrackingExplained()
 PIXEL = RequestRecord(
@@ -32,4 +32,13 @@ def test_no_trackers_passes() -> None:
 def test_security_measures_wording_is_not_a_tracking_explanation() -> None:
     text = "We use appropriate security measures to protect your information."
     findings = check.run(site(page("/", requests=[PIXEL]), page("/privacy", text=text)))
+    assert results(findings) == [("needs_review", "/privacy")]
+
+
+def test_a_blog_post_linked_next_to_the_notice_is_not_read_as_the_notice() -> None:
+    footer = [f"{ORIGIN}/privacy", f"{ORIGIN}/blog/privacy-tips"]
+    home = page("/", requests=[PIXEL], footer=footer)
+    notice = page("/privacy", text="We value your privacy.", footer=footer)
+    blog = page("/blog/privacy-tips", text="Tips: clear your cookies often.", footer=footer)
+    findings = check.run(site(home, notice, blog))
     assert results(findings) == [("needs_review", "/privacy")]

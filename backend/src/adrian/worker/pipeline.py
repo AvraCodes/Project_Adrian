@@ -26,7 +26,7 @@ from sqlalchemy import cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
-from adrian.checks import run_all
+from adrian.checks import REGISTRY, run_all
 from adrian.checks.base import checked_pages
 from adrian.config import get_settings
 from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
@@ -120,7 +120,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     # Stages 2-4 (ADR-0011): enrich (AI notes arrive in M4), run every check, score.
     checks_started = time.monotonic()
     evidence = captured.evidence.model_copy(update={"error_pages": dict(plan.error_pages)})
-    findings, scan_score = _check_and_score(scan_id, evidence)
+    findings, scan_score, not_run = _check_and_score(scan_id, evidence)
     checks_seconds = round(time.monotonic() - checks_started, 3)
 
     # Last lease check right before we declare the scan done, so a worker that lost its job
@@ -136,6 +136,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             status=ScanStatus.DONE,
             finished_at=func.now(),
             score=scan_score,
+            checks_not_run=not_run,
             stage_timings={"capture": capture_seconds, "checks": checks_seconds},
             pages_found=plan.pages_found,
             pages_scanned=scanned,
@@ -147,15 +148,15 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
 
 def _check_and_score(
     scan_id: uuid.UUID, evidence: SiteEvidence
-) -> tuple[list[Finding], int | None]:
-    """Run every check on the evidence; return the finding rows and the score.
+) -> tuple[list[Finding], int | None, list[str]]:
+    """Run every check on the evidence; return the finding rows, score and checks not run.
 
     With no readable page (robots.txt blocked us, or every page broke) there is nothing to
     judge: no findings and no score, rather than a report full of false "not found" results.
     """
     site = EnrichedSiteEvidence(evidence=evidence)
     if not checked_pages(site):
-        return [], None
+        return [], None, sorted(REGISTRY)
     run = run_all(site)
     if run.crashed_checks:
         logger.error("Scan %s: checks crashed: %s", scan_id, ", ".join(run.crashed_checks))
@@ -176,7 +177,11 @@ def _check_and_score(
     ]
     # A score that silently leaves out a crashed check would look better than the site is.
     # Keep the findings that did run, but give no score (the report lists checks_not_run).
-    return rows, None if run.crashed_checks else score(run.findings).value
+    return (
+        rows,
+        None if run.crashed_checks else score(run.findings).value,
+        sorted(run.crashed_checks),
+    )
 
 
 def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> None:
@@ -199,6 +204,7 @@ def _start_fresh(session: Session, scan_id: uuid.UUID, media: MediaStore) -> Non
             # The score and timings belong to one attempt too; never show a stale score.
             score=None,
             stage_timings={},
+            checks_not_run=[],
         )
     )
     # A job pointing at a scan that no longer exists is a bug worth failing loudly on.

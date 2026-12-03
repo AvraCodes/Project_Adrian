@@ -29,3 +29,10 @@ def test_parent_company_is_not_a_parental_step() -> None:
     text = "Kids Club. Our parent company is Example Ltd."
     findings = check.run(site(page("/kids-club", forms=[kids], text=text)))
     assert results(findings) == [("needs_review", "/kids-club")]
+
+
+def test_a_newspaper_called_the_guardian_is_not_a_parental_step() -> None:
+    kids = form(field("dob", "date", label="Date of birth"))
+    text = "Kids Club. As featured in The Guardian."
+    findings = check.run(site(page("/kids-club", forms=[kids], text=text)))
+    assert results(findings) == [("needs_review", "/kids-club")]

@@ -39,6 +39,14 @@ PHONE = re.compile(r"(\+91[\s-]?)?(?<!\d)[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 # A form whose page or address is about privacy requests or grievances.
 PRIVACY_ROUTE = re.compile(r"privacy|grievance|data-?(request|rights)|dsar|(?<![a-z])dpo", re.I)
 
+# Wording around a form that makes it a privacy contact ("Privacy or grievance enquiry"),
+# not just a general form that links to the notice ("Privacy notice").
+PRIVACY_FORM_WORDING = re.compile(
+    r"(privacy|grievance|data protection)(\s+(or|and|/)\s+\w+)?\s+"
+    r"(enquir|inquir|request|question|complaint|officer|team|contact)",
+    re.IGNORECASE,
+)
+
 # How close (in characters) a contact must be to the privacy words to count as theirs.
 NEARBY_CHARS = 200
 
@@ -87,7 +95,8 @@ def _privacy_form_on(page: PageEvidence) -> str | None:
     """'form at <url>' when the page has a personal-data form for privacy questions."""
     for form in page.forms:
         route = f"{path_of(page.url)} {path_of(form.action)}"
-        if personal_fields(form) and PRIVACY_ROUTE.search(route):
+        labelled = PRIVACY_FORM_WORDING.search(form.context_text)
+        if personal_fields(form) and (PRIVACY_ROUTE.search(route) or labelled):
             return f"form at {page.url}"
     return None
 
