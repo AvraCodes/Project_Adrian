@@ -165,6 +165,22 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
             ) : (
               <p className="text-muted">Nothing fixed since the previous scan.</p>
             )}
+            {diff.not_rechecked.length ? (
+              <>
+                <h3 className="text-lg font-semibold">
+                  Not checked this time ({diff.not_rechecked.length})
+                </h3>
+                <p className="text-muted">
+                  The latest scan couldn&apos;t look at these again (a page didn&apos;t load or a
+                  check didn&apos;t run), so we can&apos;t say whether they are fixed.
+                </p>
+                <ul className="list-disc space-y-1 pl-5">
+                  {diff.not_rechecked.map((f) => (
+                    <li key={f.id}>{f.title}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
             <p className="text-muted">Still open: {diff.unchanged.length}.</p>
           </>
         ) : (

@@ -27,6 +27,9 @@
   flag; monitor page (verification steps with copy buttons, check now, scan now, what changed,
   history) and "Watch this site for changes" on the report. Acceptance: verify a local site,
   add a tracker, re-scan, the tracker shows under "new" (test). 400 backend tests.
+- M6 review fix: a problem the newer scan couldn't look at again (its page failed to load, or
+  its check didn't run) is listed under "Not checked this time", never "Fixed". Creating a
+  monitor now shares the per-visitor rate limit.
 - M5 report UI: home (URL form, plain-English errors from the API, the checks list from
   `GET /api/checks`, link to Adrian's own privacy page), scan page (polls every 2 s, then the
   report), report (score with a deduction strip that shows the maths, "Fix these first", problems,

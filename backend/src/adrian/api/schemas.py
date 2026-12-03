@@ -176,6 +176,9 @@ class DiffOut(BaseModel):
     to_scan: ScanOut
     new: list[FindingOut]
     fixed: list[FindingOut]
+    # Problems in the older scan that the newer scan couldn't look at again (the page failed
+    # to load, or the check didn't run): neither fixed nor still open.
+    not_rechecked: list[FindingOut]
     unchanged: list[FindingOut]
     # True when the two scans used different versions of our checks (ADR-0013): some "new"
     # or "fixed" items may come from our changes, not the site's.
