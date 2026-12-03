@@ -16,6 +16,9 @@ import { createMonitor, getReport, getScan, type ReportOut, type ScanOut } from 
 import { siteName } from "@/lib/report";
 
 const POLL_MS = 2000;
+// A scan keeps running on the server even if one status check fails (a Wi-Fi blip), so we
+// only give up after this many failures in a row, or at once if the scan doesn't exist.
+const MAX_FAILED_POLLS = 3;
 
 type View =
   | { kind: "loading" }
@@ -31,14 +34,21 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failedPolls = 0;
 
     async function poll() {
       const result = await getScan(id);
       if (!active) return;
       if (!result.ok) {
-        setView({ kind: "failed", message: result.message });
+        failedPolls += 1;
+        if (result.status === 404 || failedPolls >= MAX_FAILED_POLLS) {
+          setView({ kind: "failed", message: result.message });
+        } else {
+          timer = setTimeout(poll, POLL_MS);
+        }
         return;
       }
+      failedPolls = 0;
       const scan = result.data;
       if (scan.status === "failed") {
         setView({ kind: "failed", message: scan.error ?? "This scan couldn't be finished." });

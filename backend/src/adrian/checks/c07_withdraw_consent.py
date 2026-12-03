@@ -132,7 +132,13 @@ class WithdrawConsent:
 
     def _from_ai(self, notice_url: str, annotation: NoticeAnnotation) -> Finding:
         """The AI notice reader's verdict on withdrawal, with its quotes as evidence."""
-        evidence = {"reasoning": annotation.reasoning or "", "quotes": annotation.quotes}
+        # Each notice check states its own point; the AI's overall reading is on C02.
+        evidence = {
+            "reasoning": "The AI notice reader found the notice "
+            + ("explains" if annotation.explains_withdrawal else "doesn't explain")
+            + " how to withdraw consent.",
+            "quotes": annotation.quotes,
+        }
         if annotation.explains_withdrawal:
             return finding_for(
                 self.meta,
