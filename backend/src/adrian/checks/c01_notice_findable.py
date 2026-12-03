@@ -1,0 +1,161 @@
+"""
+C01: a privacy notice is published.
+
+Big picture: the law asks for privacy information to be published on the website; it does
+not require a link on every page (ADR-0020, L2). So:
+- no privacy information is published at all (no notice link, no privacy contact, no
+  wording about people's rights): fail (high), once for the site;
+- privacy information is published but there is no notice page: a low-severity tip;
+- the notice link leads to an error page (the crawler records 4xx/5xx answers): fail (high);
+- some pages have no link to it: a low-severity tip (needs review), because a footer link on
+  every page is good practice and makes the notice easy to find.
+Legal reasoning: docs/03-compliance/DPDP_CHECKS.md, row C01.
+
+Input:  EnrichedSiteEvidence (pages, their footer and form links, their HTTP status)
+Output: site-wide fail, a broken-link fail, per-page tips, or one site-wide pass
+"""
+
+import re
+from typing import ClassVar
+
+from adrian.checks.base import (
+    CheckMeta,
+    Finding,
+    Result,
+    Severity,
+    checked_pages,
+    finding_for,
+    register,
+)
+from adrian.checks.c08_privacy_contact import privacy_contact_in
+from adrian.checks.links import is_notice_link, page_links, path_of, same_page
+from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
+
+# Wording about people's rights over their data, counted as published privacy information.
+RIGHTS_WORDING = re.compile(
+    r"your rights|right to (access|correct|eras|delete|withdraw)|grievance|data protection board",
+    re.IGNORECASE,
+)
+
+
+def _rights_wording(page: PageEvidence) -> str | None:
+    match = RIGHTS_WORDING.search(page.visible_text)
+    return f"rights wording on {page.url}" if match else None
+
+
+@register
+class NoticeFindable:
+    meta: ClassVar[CheckMeta] = CheckMeta(
+        id="C01",
+        title="Privacy notice is published",
+        problem_title="Privacy notice is missing or hard to find",
+        what_we_check="The site publishes a privacy notice that opens, linked from its pages.",
+        certainty="deterministic",
+        severity=Severity.HIGH,
+    )
+
+    def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
+        pages = checked_pages(site)
+        # Notice links on any page, plus captured pages that are named like a notice (the
+        # crawler may have reached /privacy through a link we don't record).
+        notice_urls = sorted(
+            {href for page in pages for href in page_links(page) if is_notice_link(href)}
+            | {page.url for page in pages if is_notice_link(page.url)}
+        )
+
+        # No page links to anything that looks like a privacy notice.
+        if pages and not notice_urls:
+            return [self._no_notice_page(pages)]
+
+        findings = self._broken_notice_links(site, notice_urls)
+        for page in pages:
+            # The notice page itself doesn't need to link to itself.
+            if any(same_page(page.url, notice) for notice in notice_urls):
+                continue
+            if not any(is_notice_link(href) for href in page_links(page)):
+                findings.append(
+                    finding_for(
+                        self.meta,
+                        Result.NEEDS_REVIEW,
+                        severity=Severity.LOW,
+                        summary="Good practice: this page has no link to your privacy notice. "
+                        "The law doesn't require one on every page, but visitors look for it "
+                        "in the footer.",
+                        fix="Add a 'Privacy notice' link to this page, ideally in a footer "
+                        "shared by every page.",
+                        page_url=page.url,
+                        evidence={"links_on_page": page_links(page)},
+                        identity=("missing-link",),
+                    )
+                )
+
+        if findings:
+            return findings
+        return [
+            finding_for(
+                self.meta,
+                Result.PASS,
+                summary="Your privacy notice is published and every page we scanned links to it.",
+                fix="",
+                evidence={"notice_links": notice_urls},
+            )
+        ]
+
+    def _no_notice_page(self, pages: list[PageEvidence]) -> Finding:
+        """No notice link: a fail, unless privacy contact or rights wording is published."""
+        published = next(
+            (
+                found
+                for page in pages
+                if (found := privacy_contact_in(page.visible_text) or _rights_wording(page))
+            ),
+            None,
+        )
+        if published:
+            return finding_for(
+                self.meta,
+                Result.NEEDS_REVIEW,
+                severity=Severity.LOW,
+                summary="You publish some privacy information, but we found no privacy notice "
+                "page to link to.",
+                fix="Gather your privacy information in one notice page and link to it from "
+                "the footer of every page.",
+                evidence={"privacy_information": published},
+                identity=("no-notice-page",),
+            )
+        return finding_for(
+            self.meta,
+            Result.FAIL,
+            summary="We couldn't find a privacy notice, a privacy contact or any information "
+            "about people's rights on the pages we scanned.",
+            fix="Publish a privacy notice and link to it from the footer of every page.",
+            evidence={"pages_scanned": [page.url for page in pages]},
+            identity=("no-notice-anywhere",),
+        )
+
+    def _broken_notice_links(
+        self, site: EnrichedSiteEvidence, notice_urls: list[str]
+    ) -> list[Finding]:
+        """Notice links whose page we captured and that answered with an error."""
+        statuses = dict(site.evidence.error_pages)
+        statuses.update(
+            {page.url: page.http_status for page in site.evidence.pages if page.http_status}
+        )
+        broken = [
+            (url, status)
+            for url, status in statuses.items()
+            if status >= 400 and any(same_page(url, notice) for notice in notice_urls)
+        ]
+        return [
+            finding_for(
+                self.meta,
+                Result.FAIL,
+                summary=f"Your privacy notice link leads to a 'page not found' or error page "
+                f"(error {status}).",
+                fix="Fix the link, or restore the privacy notice page.",
+                page_url=url,
+                evidence={"http_status": status},
+                identity=("broken-notice", path_of(url)),
+            )
+            for url, status in broken
+        ]

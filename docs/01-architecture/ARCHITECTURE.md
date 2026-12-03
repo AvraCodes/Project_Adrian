@@ -153,7 +153,8 @@ scans      id (uuid) · site_id → sites · monitor_id → monitors (null for o
            region (where the scan ran, e.g. "ap-south-1")
            started_at · finished_at · stage_timings (JSONB: capture/enrich/check/score seconds)
            pages_found · pages_scanned · score (0–100, null until done)
-           ai_used (bool) · notice_draft (text, null) · error (text, null) · created_at
+           ai_used (bool) · notice_draft (text, null) · error (text, null)
+           · checks_not_run (JSONB list of check ids with no result, saved at scan time) · created_at
            UNIQUE partial index: one row per site_id WHERE status IN ('queued','running')
 
 pages      id · scan_id → scans · url · http_status · title
@@ -229,8 +230,8 @@ actually stops trackers.
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
 | GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score) |
-| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings + pages + notice draft) |
-| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty) — feeds the home page |
+| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
+| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |
 | GET | `/api/sites/{id}/scans` | – | list of `ScanOut` |
 | POST | `/api/sites/{id}/monitors` | – | `MonitorOut` (new token + verification instructions) |

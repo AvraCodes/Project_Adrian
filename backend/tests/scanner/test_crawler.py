@@ -189,3 +189,17 @@ def test_plan_holds_only_html_pages_and_dedupes_redirect_targets(serve_routes) -
 
     assert plan.urls == (f"{origin}/", f"{origin}/privacy/")
     assert plan.pages_found == 2
+
+
+def test_a_link_that_redirects_to_a_404_is_recorded_as_broken(serve_routes) -> None:
+    """/privacy -> /gone -> 404: the error is recorded against /privacy too (C01 uses it)."""
+    routes = {
+        "/": '<html><a href="/privacy">Privacy</a></html>',
+        "/privacy": (301, {"Location": "/gone"}, b""),
+    }
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    broken = dict(plan.error_pages)
+    assert broken[f"{origin}/gone"] == 404
+    assert broken[f"{origin}/privacy"] == 404
