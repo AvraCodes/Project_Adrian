@@ -189,3 +189,18 @@ def test_capture_waits_politely_between_page_loads(chromium_available, serve_rou
 
     assert page_capture.POLITE_DELAY_SECONDS >= 1.0
     assert len(load_times) == 2 and load_times[1] - load_times[0] >= 1.0
+
+
+def test_manage_preferences_is_not_recorded_as_a_refusal(chromium_available, serve_routes) -> None:
+    """A banner with Accept + "Manage preferences" has no first-screen refusal (C06)."""
+    banner = (
+        '<html><body><div id="cookie-banner" role="dialog"><p>We use cookies.</p>'
+        "<button>Accept all</button><button>Manage preferences</button></div></body></html>"
+    )
+    with serve_routes({"/": banner}) as origin:
+        result = _capture(origin, (f"{origin}/",))
+
+    [page] = result.evidence.pages
+    assert page.banner.detected is True
+    assert page.banner.accept_buttons == ["Accept all"]
+    assert page.banner.reject_buttons == []

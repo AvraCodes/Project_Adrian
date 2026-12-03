@@ -85,7 +85,10 @@ class TrackingExplained:
             explained = annotation.explains_tracking
             evidence = {
                 "trackers": companies,
-                "reasoning": annotation.reasoning or "",
+                # Its own point; the AI's overall reading of the notice is on C02.
+                "reasoning": "The AI notice reader found the notice "
+                + ("explains" if annotation.explains_tracking else "doesn't clearly explain")
+                + " what the tracking tools collect and why.",
                 "quotes": annotation.quotes,
             }
         else:
