@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ReportView } from "@/components/ReportView";
 import { createMonitor, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
@@ -69,15 +69,33 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
     };
   }, [id]);
 
-  // From a report, an owner can start watching the site (M6 monitoring).
+  // From a report, an owner can start watching the site (M6 monitoring). The ref stops a
+  // double click from creating two monitors; a failure is shown next to the button.
+  const watchingRef = useRef(false);
+  const [watching, setWatching] = useState(false);
+  const [watchError, setWatchError] = useState<string | null>(null);
   async function watch(siteId: string) {
+    if (watchingRef.current) return;
+    watchingRef.current = true;
+    setWatching(true);
+    setWatchError(null);
     const result = await createMonitor(siteId);
-    if (result.ok) router.push(`/monitors/${result.data.id}`);
+    if (result.ok) return router.push(`/monitors/${result.data.id}`);
+    watchingRef.current = false;
+    setWatching(false);
+    setWatchError(result.message);
   }
 
   if (view.kind === "report") {
     const siteId = view.report.scan.site_id;
-    return <ReportView report={view.report} onWatch={() => watch(siteId)} />;
+    return (
+      <ReportView
+        report={view.report}
+        onWatch={() => watch(siteId)}
+        watching={watching}
+        watchError={watchError}
+      />
+    );
   }
   if (view.kind === "failed") {
     return (

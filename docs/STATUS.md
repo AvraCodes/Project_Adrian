@@ -29,7 +29,10 @@
   add a tracker, re-scan, the tracker shows under "new" (test). 400 backend tests.
 - M6 review fix: a problem the newer scan couldn't look at again (its page failed to load, or
   its check didn't run) is listed under "Not checked this time", never "Fixed". Creating a
-  monitor now shares the per-visitor rate limit.
+  monitor now shares the per-visitor rate limit. CodeRabbit on #17: verification follows up
+  to two same-site redirects (apex to www), each checked by the guard, and unpacks gzip with a
+  1 MB cap (no zip bomb); the monitor page tells a failed comparison from "no history yet";
+  "Watch this site" can't be double-clicked into two monitors and shows its errors.
 - M5 report UI: home (URL form, plain-English errors from the API, the checks list from
   `GET /api/checks`, link to Adrian's own privacy page), scan page (polls every 2 s, then the
   report), report (score with a deduction strip that shows the maths, "Fix these first", problems,
@@ -136,6 +139,9 @@
   address before launch.
 - C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
   follow the switcher and check the linked page is translated (Codex QA probe, 2026-12-03).
+- Host-name lookups (`net_guard.resolve_host`, plain `getaddrinfo`) have no timeout of their
+  own, so a very slow DNS server can hold `POST /api/scans` or monitor verification past the
+  5 s / 10 s deadlines (CodeRabbit on #17). Fix in net_guard with a bounded lookup.
 - C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
   RULESET_VERSION bump.
 - C03 sees the links inside a form but not the text around it, so a form explained only in
