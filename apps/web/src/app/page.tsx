@@ -61,15 +61,16 @@ function Hero() {
   return (
     <section
       aria-labelledby="home-heading"
-      className="grid items-center gap-x-[clamp(3rem,7vw,8rem)] gap-y-16 pb-20 sm:pb-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,42rem)] min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,48rem)]"
+      className="grid items-center gap-x-[clamp(3rem,6vw,7rem)] gap-y-12 pt-4 pb-20 sm:pt-10 sm:pb-28 lg:grid-cols-2"
     >
       <div>
-        {/* Headline and intro sit close together (one thought); the form is a step away. */}
+        {/* Headline and intro sit close together (one thought); the form is a step away. The
+            intro and the form share one width, so the column has one clean right edge. */}
         <h1 id="home-heading" className="max-w-[16ch] text-display text-balance">
           Find the privacy gaps on your website before May 2027.
         </h1>
         {/* VERIFY: compliance-analyst (the Act's and the Rules' years as shown to visitors). */}
-        <p className="rise mt-6 max-w-[40ch] text-title-3 font-normal text-pretty text-text-2">
+        <p className="rise mt-6 max-w-[34rem] text-title-3 font-normal text-pretty text-text-2">
           Adrian reads your public pages, checks them against India&rsquo;s DPDP Act&nbsp;2023
           and Rules&nbsp;2025, and shows the proof and the fix for every gap.
         </p>
@@ -85,8 +86,12 @@ function Hero() {
         </div>
       </div>
       <div className="rise-card">
+        {/* Cropped to the drawing at rest, so the lines (not an empty frame) are centred on
+            the text block beside them. When the pointer lifts the loupe it may rise a little
+            past the crop; the figure lets it, rather than cutting it off. */}
         <HairlineFigure
           name="loupe"
+          crop="40 81 320 205"
           label="A line drawing of a checkout page under a magnifying loupe that follows your pointer."
         />
       </div>
