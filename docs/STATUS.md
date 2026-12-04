@@ -23,7 +23,7 @@
 - Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
   sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
   sections) and the monitor page (verification steps, comparison, retry, not found).
-  `make test` runs them. Running them in CI needs a one-step workflow edit (asked).
+  `make test` runs them, and so does CI's web job (Avra approved the workflow edit).
 - Trust pass from the M7 review:
   - the report shows "Most of these duties apply from 14 May 2027" under the score;
   - an "AI draft, not reviewed by a lawyer" note sits above the notice draft;
