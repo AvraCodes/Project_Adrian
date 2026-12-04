@@ -24,6 +24,7 @@ import {
   verifyMonitor,
 } from "@/lib/api";
 import { readableDate, siteName } from "@/lib/report";
+import { recordScan } from "@/lib/recent";
 import { rememberWatched } from "@/lib/watched";
 import { useRouter } from "next/navigation";
 
@@ -66,7 +67,10 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   // owner who just fixed something sees it; then we follow the scan's progress page.
   async function scanNow() {
     const result = await scanMonitorNow(id);
-    if (result.ok) router.push(`/scan/${result.data.id}`);
+    if (result.ok) {
+      recordScan(result.data);
+      router.push(`/scan/${result.data.id}`);
+    }
     else setMessage(result.message);
   }
 

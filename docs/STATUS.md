@@ -24,6 +24,12 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- Recent scans (`feat/recent-scans`, plan §6): every scan this browser starts or opens is
+  remembered in localStorage (one entry per site, newest first, at most 20, dropped after
+  90 days like the API's data); "Recent" chips under the home page's field, a `/recent`
+  page (open, remove, clear with a confirm), a header link and a "Recent scans / site"
+  breadcrumb on reports. Nothing is sent to the server. Fixes "I scanned outbox.vc and
+  couldn't find it again".
 - Report redesign (`feat/report-redesign`): score object with a drawn score bar (hatched
   review items, hidden table for screen readers) and "Fix these first" inside it;
   `SeverityTag` (shape + word) and `CertaintyTag` (solid "Problem" / dashed "Needs review")

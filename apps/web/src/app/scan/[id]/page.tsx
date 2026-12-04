@@ -13,6 +13,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ReportView } from "@/components/ReportView";
 import { createMonitor, createScan, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
+import { recordScan } from "@/lib/recent";
 import { siteName } from "@/lib/report";
 
 const POLL_MS = 2000;
@@ -35,6 +36,7 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failedPolls = 0;
+    let remembered = false;
 
     async function poll() {
       const result = await getScan(id);
@@ -50,6 +52,12 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       }
       failedPolls = 0;
       const scan = result.data;
+      // Remember the scan in this browser's Recent scans: on the first answer (this also
+      // covers a shared link opened here) and again when it ends, with its score.
+      if (!remembered || scan.status === "done" || scan.status === "failed") {
+        recordScan(scan);
+        remembered = true;
+      }
       if (scan.status === "failed") {
         setView({ kind: "failed", message: scan.error ?? "This scan couldn't be finished." });
       } else if (scan.status === "done") {

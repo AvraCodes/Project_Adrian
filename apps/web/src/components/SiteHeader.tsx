@@ -16,6 +16,7 @@ import { Lockup } from "./Logo";
 // The app's main places, in reading order. `match` says which paths count as "here".
 const NAV = [
   { href: "/", label: "Check a site", match: (path: string) => path === "/" },
+  { href: "/recent", label: "Recent scans", match: (path: string) => path === "/recent" },
   { href: "/monitors", label: "Watched sites", match: (path: string) => path.startsWith("/monitors") },
 ];
 
