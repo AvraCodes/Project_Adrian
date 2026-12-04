@@ -38,6 +38,7 @@ from playwright.sync_api import (
     TimeoutError as PlaywrightTimeoutError,
 )
 
+from adrian.logs import safe_url
 from adrian.scanner import net_guard
 from adrian.scanner.evidence import (
     BannerEvidence,
@@ -114,7 +115,8 @@ def capture_pages(
                     if watchdog.fired.is_set():
                         partial = True
                         break
-                    logger.warning("capture of %s failed: %r", url, error)
+                    # The error's text often repeats the full URL, so log only its type.
+                    logger.warning("capture of %s failed: %s", safe_url(url), type(error).__name__)
                     captured = (PageEvidence(url=url, capture_error=PAGE_CAPTURE_FAILED), b"")
                 # A page that redirected to another site is skipped, not stored.
                 if captured is None:
