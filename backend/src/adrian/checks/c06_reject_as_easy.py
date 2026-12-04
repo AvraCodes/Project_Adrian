@@ -31,7 +31,7 @@ class RejectAsEasy:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C06",
         title="Saying no is as easy as saying yes",
-        problem_title="No easy way to say no to cookies",
+        problem_title="No reject option on the cookie banner",
         what_we_check="A consent banner offers a reject option alongside accept.",
         certainty="interpretive",
         severity=Severity.MEDIUM,  # L5 (ADR-0020): no provision covers refusing up front
@@ -75,8 +75,11 @@ class RejectAsEasy:
                 summary="Your consent banner offers "
                 f"{', '.join(repr(label) for label in first.banner.accept_buttons)} but no "
                 f"way to refuse on the same screen. {HUMAN_CONFIRM}",
-                fix="Add a 'Reject all' (or 'Only necessary') button to the first screen of "
-                "the banner, as easy to see and click as 'Accept'.",
+                fix="Good practice: add a 'Reject all' (or 'Only necessary') button to the first "
+                "screen of the banner, as easy to see and click as 'Accept'. The Act doesn't "
+                "mention cookie banners, but it says consent must be 'free' and 'unambiguous' "
+                "(s.6(1)), and regulators may read a banner with no way to refuse as falling "
+                "short of that.",
                 evidence={
                     "seen_on": first.url,
                     "accept_buttons": first.banner.accept_buttons,

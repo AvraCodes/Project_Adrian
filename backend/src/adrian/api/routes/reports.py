@@ -31,7 +31,7 @@ DbSession = Annotated[Session, Depends(get_session)]
 
 # Most duties start 18 months after the Rules were published (ADR-0020, L9/L10). We say the
 # month only until the exact day is confirmed from the official notifications.
-DUTIES_APPLY_FROM = "May 2027"
+DUTIES_APPLY_FROM = "14 May 2027"
 
 DISCLAIMER = (
     "Adrian finds likely gaps against India's DPDP Act 2023 and DPDP Rules 2025 from what is "
