@@ -2,7 +2,7 @@
 
 from adrian.checks.c09_children import ChildrensData
 
-from .evidence_builders import field, form, page, results, site
+from .evidence_builders import ORIGIN, field, form, page, results, site
 
 check = ChildrensData()
 
@@ -105,3 +105,27 @@ def test_age_on_a_franchise_form_is_an_adult() -> None:
         field("email", "email"),
     )
     assert results(check.run(site(page("/franchise-form/", forms=[franchise])))) == [("pass", None)]
+
+
+def test_the_same_childrens_form_on_many_pages_is_one_finding() -> None:
+    """QA B8 / plan E1: one row per form (listing its pages), not one row per page."""
+    kids = form(field("age", "number", label="Child's age"), field("email", "email"))
+    pages = [page(f"/kids/{n}", forms=[kids]) for n in range(4)]
+    findings = check.run(site(*pages))
+
+    assert results(findings) == [("needs_review", "/kids/0")]
+    assert findings[0].evidence["pages"] == [f"{ORIGIN}/kids/{n}" for n in range(4)]
+    assert findings[0].summary.startswith("The same form on 4 pages")
+
+
+def test_a_site_wide_form_without_an_action_is_recognised_on_every_page() -> None:
+    """A footer form with no action posts back to each page; it is still one site-wide form.
+
+    Before E1 its signature used the page URL as the action, so it never counted as
+    site-wide and a "pre-teen" product title turned it into a children's form.
+    """
+    pages = [
+        page(path, forms=[form(field("email", "email"), action=f"{ORIGIN}{path}")], title=title)
+        for path, title in (("/", "Home"), ("/about", "About"), ("/p/pre-teen", "Pre-teen"))
+    ]
+    assert results(check.run(site(*pages))) == [("pass", None)]

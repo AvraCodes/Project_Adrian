@@ -10,11 +10,13 @@ Aadhaar, PAN, GST or bank details. From M4, fields no rule recognises can be cla
 the AI; until then they simply don't count.
 
 Input:  FormEvidence / FieldEvidence from scanner/evidence.py
-Output: the personal-data fields of a form, and whether a field is a government or bank ID
+Output: the personal-data fields of a form, whether a field is a government or bank ID, how
+        to name a field in a summary, and a form's signature (to spot one form on many pages)
 """
 
 import re
 
+from adrian.rules.links import form_action_key
 from adrian.scanner.evidence import FieldEvidence, FormEvidence
 
 # Inputs that never carry data typed by the visitor.
@@ -93,5 +95,27 @@ def _is_pincode_only(field: FieldEvidence) -> bool:
 
 
 def field_key(field: FieldEvidence) -> str:
-    """A stable short name for a field, used in fingerprints and reports."""
+    """A stable short name for a field, used in fingerprints and evidence."""
     return field.name or field.element_id or field.label or field.placeholder or field.tag
+
+
+def field_label(field: FieldEvidence) -> str:
+    """What a visitor would call the field, for finding summaries.
+
+    The label first, then the placeholder, then the code name. Form builders name fields
+    `input_9.3` (Gravity Forms) or reuse `fname` for a phone number (QA B17), so the code
+    name can mislead; it stays in evidence through `field_key`.
+    """
+    return field.label or field.placeholder or field_key(field)
+
+
+def form_signature(
+    form: FormEvidence, fields: list[FieldEvidence], page_url: str
+) -> tuple[str, ...]:
+    """Which form this is, the same on every page it sits on: its action path + field keys.
+
+    An action that is just the page itself (or empty, or a script) is left out, so a footer
+    form with no action of its own matches across pages (QA B8). C03 passes the personal
+    fields, C09 all fields; the result is also the finding's identity (its fingerprint).
+    """
+    return (form_action_key(form.action, page_url), *sorted(field_key(field) for field in fields))

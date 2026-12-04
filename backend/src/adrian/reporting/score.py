@@ -50,8 +50,19 @@ def _group_points(findings: list[Finding]) -> float:
 
 
 def _distinct_pages(findings: list[Finding]) -> int:
-    """How many different pages (site-wide counts as one) these findings are about."""
-    return len({finding.page_url for finding in findings})
+    """How many different pages (site-wide counts as one) these findings are about.
+
+    A finding about one form repeated across the site (C03, C09) lists its pages in
+    `evidence["pages"]` (up to 10) and counts the rest in `evidence["more_pages"]`. We count
+    all of them, so grouping the rows doesn't change the score. Unlisted pages are counted
+    as distinct, which can only overcount when two forms share them; the cap makes that moot.
+    """
+    listed: set[str | None] = set()
+    unlisted = 0
+    for finding in findings:
+        listed.update(finding.evidence.get("pages") or [finding.page_url])
+        unlisted += int(finding.evidence.get("more_pages") or 0)
+    return len(listed) + unlisted
 
 
 def score(findings: list[Finding]) -> Score:

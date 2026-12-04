@@ -3,7 +3,13 @@
 import pytest
 
 from adrian.checks.consent_request import is_consent_box
-from adrian.rules.personal_data import is_personal, is_sensitive_id, personal_fields
+from adrian.rules.personal_data import (
+    field_label,
+    form_signature,
+    is_personal,
+    is_sensitive_id,
+    personal_fields,
+)
 
 from .evidence_builders import field, form
 
@@ -42,3 +48,22 @@ def test_words_containing_share_are_not_consent(label: str) -> None:
 def test_sharing_data_is_still_consent() -> None:
     assert is_consent_box(field("ok", "checkbox", label="Share my details with partners"))
     assert is_consent_box(field("ok", "checkbox", label="I agree to sharing my data"))
+
+
+def test_field_label_prefers_what_the_visitor_reads() -> None:
+    """QA B17: wowmomo's "Contact Number" field is named `fname`; show the label."""
+    assert field_label(field("fname", "tel", label="Contact Number")) == "Contact Number"
+    assert field_label(field("input_9", placeholder="Your city")) == "Your city"
+    assert field_label(field("email", "email")) == "email"
+
+
+def test_form_signature_ignores_an_action_that_is_the_page_or_a_script() -> None:
+    page_url = "https://shop.example.in/about"
+    fields = [field("email", "email")]
+    own_page = form(*fields, action=page_url)
+    scripted = form(*fields, action="javascript:void(0)")
+    elsewhere = form(*fields, action="https://shop.example.in/newsletter?src=…")
+
+    assert form_signature(own_page, fields, page_url) == ("", "email")
+    assert form_signature(scripted, fields, page_url) == ("", "email")
+    assert form_signature(elsewhere, fields, page_url) == ("/newsletter", "email")
