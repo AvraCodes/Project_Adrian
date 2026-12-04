@@ -66,6 +66,7 @@ function Hero() {
       <div className="space-y-8">
         <div className="space-y-5">
           {/* The one label above the headline: which law, after the accent's dot. */}
+          {/* VERIFY: compliance-analyst (the Act's and the Rules' years as shown to visitors). */}
           <p className="flex items-center gap-2.5 text-label text-text-2">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
             DPDP Act 2023 &middot; Rules 2025
@@ -287,6 +288,7 @@ function Questions() {
     <section aria-labelledby="faq-heading" className="band grid gap-x-16 gap-y-10 py-20 sm:py-28 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <SectionHead id="faq-heading" title="Questions" />
       {/* Plain <details>: opens and closes without any JavaScript. */}
+      {/* VERIFY: compliance-analyst (every answer below is draft legal wording; see QUESTIONS). */}
       <div className="divide-y divide-line border-y border-line">
         {QUESTIONS.map(({ question, answer }) => (
           <details key={question} className="group">
