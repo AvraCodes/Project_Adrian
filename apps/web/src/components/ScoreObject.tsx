@@ -14,6 +14,8 @@ type ScoreObjectProps = {
   score: number;
   verdict: string;
   context: string;
+  // "Score based on 22 of 24 pages": a score never appears without what it rests on.
+  basis: string;
   segments: ScoreSegment[];
   children?: ReactNode;
   headingId?: string;
@@ -21,15 +23,18 @@ type ScoreObjectProps = {
   verdictAs?: "h2" | "p";
 };
 
-export function ScoreObject({ score, verdict, context, segments, children, headingId, verdictAs: Verdict = "h2" }: ScoreObjectProps) {
+export function ScoreObject({ score, verdict, context, basis, segments, children, headingId, verdictAs: Verdict = "h2" }: ScoreObjectProps) {
   return (
     <div className="rounded-object bg-surface px-6 pt-8 pb-6 shadow-object sm:px-8 print:border print:border-line print:shadow-none">
       <div className="grid items-end gap-x-8 gap-y-4 sm:grid-cols-[auto_1fr]">
-        <p className="flex items-baseline gap-2 tabular-nums">
-          <span className="text-score">{score}</span>
-          <span aria-hidden="true" className="text-body font-medium text-text-2">/ 100</span>
-          <span className="sr-only">out of 100</span>
-        </p>
+        <div className="space-y-3">
+          <p className="flex items-baseline gap-2 tabular-nums">
+            <span className="text-score">{score}</span>
+            <span aria-hidden="true" className="text-body font-medium text-text-2">/ 100</span>
+            <span className="sr-only">out of 100</span>
+          </p>
+          <p className="text-label font-normal text-text-2 tabular-nums">{basis}</p>
+        </div>
         <div className="space-y-1 pb-1">
           <Verdict id={headingId} className="text-title-3">
             {verdict}

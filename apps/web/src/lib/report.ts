@@ -35,9 +35,14 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** "21 of 24 pages checked." for the report's meta line and print cover. */
+/** "21 of 24 pages": the pages a score is based on (M9 plan §11: shown with every score). */
+export function pagesRead(scanned: number, found: number): string {
+  return `${scanned} of ${plural(found, "page")}`;
+}
+
+/** "21 of 24 pages checked" for the report's meta line. */
 export function pagesChecked(scanned: number, found: number): string {
-  return `${scanned} of ${plural(found, "page")} checked`;
+  return `${pagesRead(scanned, found)} checked`;
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   fixFirst,
   formatPoints,
   pagePath,
+  pagesRead,
   type Severity,
   verdict,
 } from "@/lib/report";
@@ -48,6 +49,7 @@ export function ReportScore({ report, sample = false }: { report: ReportOut; sam
       score={scan.score}
       verdict={verdict(scan.score)}
       context={deadline(report.duties_apply_from)}
+      basis={`Score based on ${pagesRead(scan.pages_scanned, scan.pages_found)}`}
       segments={segments}
       headingId={sample ? undefined : "score-heading"}
       verdictAs={sample ? "p" : "h2"}

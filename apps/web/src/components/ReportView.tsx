@@ -9,8 +9,9 @@
  * about what the report is and isn't. On wide screens a short index of those sections
  * stays in view on the left.
  *
- * If Adrian couldn't read any page (site down or blocking us), the score and sections are
- * replaced by a calm "we couldn't check this site" state. Printing adds a cover page.
+ * If Adrian couldn't read any page (site down or blocking us), the score, sections and the
+ * PDF and Watch actions are replaced by a calm "we couldn't check this site" state; the
+ * pages we tried stay listed. Printing turns the header into the PDF's cover.
  */
 "use client";
 
@@ -22,6 +23,7 @@ import {
   isBlocked,
   pagePath,
   pagesChecked,
+  pagesRead,
   readableDate,
   siteName,
 } from "@/lib/report";
@@ -33,6 +35,7 @@ import { CopyButton } from "./CopyButton";
 import { Disclosure } from "./Disclosure";
 import { EmptyState } from "./EmptyState";
 import { FindingItem } from "./FindingItem";
+import { Lockup } from "./Logo";
 import { MarkdownText } from "./MarkdownText";
 import { ModuleTabs } from "./ModuleTabs";
 import { PrintCover } from "./PrintCover";
@@ -60,8 +63,6 @@ export function ReportView(props: ReportViewProps) {
 
   return (
     <div className="mx-auto max-w-content min-[1100px]:max-w-[63rem]">
-      <PrintCover site={site} scannedOn={scannedOn} pages={pages} preparedBy={preparedBy} />
-
       {/* Where this report sits: under Recent scans, where people find it again. */}
       <nav aria-label="Breadcrumb" className="mb-4 text-body-sm print:hidden">
         <ol className="flex flex-wrap items-center gap-2 text-text-2">
@@ -73,21 +74,30 @@ export function ReportView(props: ReportViewProps) {
         </ol>
       </nav>
 
-      <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between print:hidden">
+      {/* On paper the same header becomes the PDF's cover: the logo and "Website privacy
+          report" appear above the site's name, the actions disappear, and the title block
+          (date, pages, standard, who prepared it) appears below. Nothing is drawn twice. */}
+      <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between print:mb-10 print:block">
         <div className="min-w-0 space-y-2">
+          <Lockup className="mb-6 hidden h-7 w-auto text-text print:block" />
+          <p className="hidden text-body text-text-2 print:block">Website privacy report</p>
           <h1 className="text-title-1 break-words">{site}</h1>
-          <p className="text-body-sm text-text-2">
+          <p className="text-body-sm text-text-2 print:hidden">
             {scannedOn ? `Scanned ${scannedOn}. ` : ""}
             {blocked ? "No page could be read." : `${pages}.`}
           </p>
         </div>
-        <ReportToolbar
-          preparedBy={preparedBy}
-          onPreparedByChange={setPreparedBy}
-          onWatch={props.onWatch}
-          watching={props.watching}
-          watchError={props.watchError}
-        />
+        {/* A site we couldn't read has nothing to print or watch yet. */}
+        {blocked ? null : (
+          <ReportToolbar
+            preparedBy={preparedBy}
+            onPreparedByChange={setPreparedBy}
+            onWatch={props.onWatch}
+            watching={props.watching}
+            watchError={props.watchError}
+          />
+        )}
+        <PrintCover scannedOn={scannedOn} pages={pagesRead(scan.pages_scanned, scan.pages_found)} preparedBy={preparedBy} />
       </header>
 
       <div className="mt-8">
@@ -102,6 +112,7 @@ export function ReportView(props: ReportViewProps) {
             scanningAgain={props.scanningAgain}
             scanAgainMessage={props.scanAgainMessage}
           />
+          {report.pages.length > 0 ? <PagesSection pages={report.pages} /> : null}
           <AboutThisReport disclaimer={report.disclaimer} appliesFrom={report.duties_apply_from} />
         </div>
       ) : (

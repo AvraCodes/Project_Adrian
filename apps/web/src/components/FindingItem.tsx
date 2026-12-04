@@ -6,12 +6,16 @@
  * question that settles it; how to fix it; the proof (a screenshot and the exact field,
  * request or quote we saw), folded away for review items; and the legal basis.
  *
+ * One finding can stand for a form repeated across the site (M9 E1). Then its evidence
+ * carries `pages` (up to 10 addresses) and `more_pages` (how many were left out), and the
+ * proof lists those pages one per line instead of one card per page.
+ *
  * The card's left edge repeats the certainty signal: a solid rule in the severity colour
  * for a proven problem, a dashed one for an item that needs review.
  */
 import type { FindingOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
-import { pagePath } from "@/lib/report";
+import { pagePath, plural } from "@/lib/report";
 import { CertaintyTag } from "./CertaintyTag";
 import { Disclosure } from "./Disclosure";
 import { SeverityTag } from "./SeverityTag";
@@ -64,13 +68,25 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
+/** The pages a repeated finding was seen on, as paths, plus how many more there were. */
+function evidencePages(evidence: FindingOut["evidence"]): { paths: string[]; more: number } {
+  const pages = evidence.pages;
+  const paths = Array.isArray(pages)
+    ? pages.flatMap((page) => (typeof page === "string" ? [pagePath(page) ?? page] : []))
+    : [];
+  const more = typeof evidence.more_pages === "number" && paths.length > 0 ? evidence.more_pages : 0;
+  return { paths, more };
+}
+
 function Evidence({ finding, path }: { finding: FindingOut; path: string | null }) {
   const rows = evidenceRows(finding.evidence);
-  if (rows.length === 0 && !finding.screenshot_url) return null;
+  const pages = evidencePages(finding.evidence);
+  const count = rows.length + (pages.paths.length > 0 ? 1 : 0) + (finding.screenshot_url ? 1 : 0);
+  if (count === 0) return null;
   return (
     // A certain problem shows its proof straight away, so a report sent to a client
     // carries the evidence; review items keep it folded.
-    <Disclosure label={`Evidence (${rows.length + (finding.screenshot_url ? 1 : 0)})`} defaultOpen={finding.result === "fail"}>
+    <Disclosure label={`Evidence (${count})`} defaultOpen={finding.result === "fail"}>
       <div className="print-urls space-y-4">
         {finding.screenshot_url ? (
           <a href={mediaUrl(finding.screenshot_url)} className="block w-fit">
@@ -83,7 +99,7 @@ function Evidence({ finding, path }: { finding: FindingOut; path: string | null 
             />
           </a>
         ) : null}
-        {rows.length > 0 ? (
+        {rows.length > 0 || pages.paths.length > 0 ? (
           <dl className="grid gap-x-6 gap-y-2 text-body-sm sm:grid-cols-[9rem_1fr]">
             {rows.map(([label, value]) => (
               <div key={label} className="contents">
@@ -91,6 +107,23 @@ function Evidence({ finding, path }: { finding: FindingOut; path: string | null 
                 <dd className="break-words">{value}</dd>
               </div>
             ))}
+            {pages.paths.length > 0 ? (
+              <div className="contents">
+                <dt className="text-text-2">Found on</dt>
+                <dd>
+                  <ul className="space-y-0.5">
+                    {pages.paths.map((pagePathText) => (
+                      <li key={pagePathText} className="font-mono break-all">
+                        {pagePathText}
+                      </li>
+                    ))}
+                    {pages.more > 0 ? (
+                      <li className="text-text-2">and {plural(pages.more, "more page")}</li>
+                    ) : null}
+                  </ul>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         ) : null}
       </div>
