@@ -80,3 +80,11 @@ def test_privacy_link_only_in_the_header_counts() -> None:
 def test_captured_privacy_page_counts_even_without_a_recorded_link() -> None:
     findings = check.run(site(page("/", footer=[]), page("/privacy", footer=[])))
     assert ("fail", None) not in results(findings)
+
+
+def test_a_notice_behind_a_bot_check_is_a_tip_not_a_pass() -> None:
+    # A bot check often answers 200; the page was captured but couldn't be read.
+    challenged = page("/privacy", capture_error="bot check", block_reason="challenge")
+    found = results(check.run(site(page("/"), challenged)))
+    assert ("tip", "/privacy") in found
+    assert not any(result == "pass" for result, _ in found)

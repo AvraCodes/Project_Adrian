@@ -591,3 +591,33 @@ def test_after_discovery_is_told_to_stop_no_page_is_visited(
     assert visited == [()]
     session.expire_all()
     assert session.get_one(Scan, scan.id).score is None
+
+
+def test_a_rate_limited_report_still_names_the_skipped_pages() -> None:
+    captured = CaptureResult(
+        SiteEvidence(
+            origin="https://shop.example.in",
+            pages=[_ok("/"), _walled("/contact", "rate_limited", 429)],
+        ),
+        False,
+        rate_limited=True,
+    )
+    note = pipeline.scan_note(_plan(found=5), captured)
+    assert note is not None and "we stopped" in note and "/contact (the site asked us" in note
+
+
+def test_pages_refused_during_discovery_are_named() -> None:
+    plan = _plan(found=3, error_pages=(("https://shop.example.in/privacy", 403),))
+    note = pipeline.scan_note(plan, _captured([_ok("/")]))
+    assert note is not None and "/privacy (the site turned us away)" in note
+
+
+def test_shopify_challenge_that_stopped_capture_gets_the_shopify_note() -> None:
+    captured = CaptureResult(
+        SiteEvidence(origin="https://shop.example.in", pages=[_walled("/", "challenge", 429)]),
+        False,
+        rate_limited=True,
+    )
+    assert pipeline.bot_wall(_plan(found=1, shopify=True), captured) == (
+        pipeline.SHOPIFY_SLOW_DOWN_NOTE
+    )
