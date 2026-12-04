@@ -95,15 +95,20 @@ def find_or_create_site(session: Session, origin: str) -> Site:
     return site
 
 
+def find_active_scan(session: Session, site: Site) -> Scan | None:
+    """The site's scan that is still queued or running, if any (at most one per site)."""
+    return session.scalar(
+        select(Scan).where(Scan.site_id == site.id, Scan.status.in_(ACTIVE_STATUSES))
+    )
+
+
 def find_reusable_scan(session: Session, site: Site) -> Scan | None:
     """A scan we should hand back instead of starting a new one, if any.
 
     Either one that is still queued/running (never run two scans of one site at once), or
     one that finished successfully within SCAN_REUSE_MINUTES (the site barely changed).
     """
-    active = session.scalar(
-        select(Scan).where(Scan.site_id == site.id, Scan.status.in_(ACTIVE_STATUSES))
-    )
+    active = find_active_scan(session, site)
     if active is not None:
         return active
     reuse_after = datetime.now(UTC) - timedelta(minutes=get_settings().scan_reuse_minutes)
@@ -119,11 +124,15 @@ def find_reusable_scan(session: Session, site: Site) -> Scan | None:
     )
 
 
-def create_scan(session: Session, site: Site) -> Scan | None:
-    """Insert a queued scan and its job, committed together. None if we lost a race."""
+def create_scan(session: Session, site: Site, monitor_id: uuid.UUID | None = None) -> Scan | None:
+    """Insert a queued scan and its job, committed together. None if we lost a race.
+
+    `monitor_id` is set when an owner asks for the scan from their monitor page.
+    """
     settings = get_settings()
     scan = Scan(
         site_id=site.id,
+        monitor_id=monitor_id,
         status=ScanStatus.QUEUED,
         trigger=ScanTrigger.MANUAL,
         ruleset_version=settings.ruleset_version,

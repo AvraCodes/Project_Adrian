@@ -4,27 +4,30 @@ Monitor endpoints: watch a site, prove you own it, and see what changed (M6, ADR
 Big picture: from a report, an owner can ask Adrian to keep an eye on the site. We create a
 monitor with a random token and show two ways to prove control (a meta tag or a DNS TXT
 record). Only after `verify` succeeds does the worker's scheduler re-scan the site on its own
-(CLAUDE.md rule 9). The diff endpoint compares the site's last two finished scans. v1 has no
-logins, so a monitor is reached by its unguessable id (ADR-0008).
+(CLAUDE.md rule 9). A verified owner can also ask for a fresh scan at once ("Scan now"),
+which skips the recent-result reuse of `POST /api/scans`. The diff endpoint compares the
+site's last two finished scans. v1 has no logins, so a monitor is reached by its unguessable
+id (ADR-0008).
 """
 
 import secrets
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from adrian.api.rate_limit import scan_rate_limiter
 from adrian.api.routes.reports import finding_out
-from adrian.api.routes.scans import to_scan_out
-from adrian.api.schemas import DiffOut, MonitorOut, VerificationSteps
+from adrian.api.routes.scans import create_scan, find_active_scan, to_scan_out
+from adrian.api.schemas import DiffOut, MonitorOut, ScanOut, VerificationSteps
 from adrian.config import get_settings
 from adrian.db.models import Finding, Monitor, Page, Scan, ScanStatus, Site
 from adrian.db.session import get_session
 from adrian.reporting.diff import diff_findings
 from adrian.scanner.verify import META_NAME, TXT_PREFIX, verify_site
+from adrian.worker import queue
 
 router = APIRouter(tags=["monitors"])
 DbSession = Annotated[Session, Depends(get_session)]
@@ -142,6 +145,45 @@ def verify_monitor(monitor_id: uuid.UUID, request: Request, session: DbSession) 
         session.commit()
         session.refresh(monitor)
     return _monitor_out(session, monitor, site, result.detail)
+
+
+@router.post(
+    "/api/monitors/{monitor_id}/scan",
+    response_model=ScanOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {"model": ScanOut, "description": "A scan already queued or running (reused=true)."},
+        404: {"description": "No such monitor."},
+        409: {"description": "The site isn't verified yet."},
+        429: {"description": "Too many requests."},
+    },
+)
+def scan_monitor_now(
+    monitor_id: uuid.UUID, request: Request, response: Response, session: DbSession
+) -> ScanOut:
+    """Start a fresh scan for a verified owner, even if one finished a few minutes ago."""
+    _limit_per_visitor(request)
+    monitor, site = _load(session, monitor_id)
+    # Only a proven owner may skip the reuse rule: it is what keeps strangers from making
+    # us re-crawl someone else's site over and over.
+    if monitor.verified_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Verify that you run this site first.")
+
+    # Never run two scans of one site at once: hand back the one in progress. A queued
+    # scheduled re-scan now has a person waiting for it, so it moves to the front.
+    active = find_active_scan(session, site)
+    if active is None:
+        scan = create_scan(session, site, monitor_id=monitor.id)
+        if scan is not None:
+            return to_scan_out(scan, site.origin)
+        # Someone queued a scan of this site between our check and our insert: use theirs.
+        active = find_active_scan(session, site)
+        if active is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Please try again in a moment.")
+    if active.status == ScanStatus.QUEUED:
+        queue.promote_scan_job(session, str(active.id))
+    response.status_code = status.HTTP_200_OK
+    return to_scan_out(active, site.origin, reused=True)
 
 
 @router.get(

@@ -185,6 +185,15 @@ export function verifyMonitor(monitorId: string): Promise<ApiResult<MonitorOut>>
   );
 }
 
+/**
+ * Start a fresh scan of a verified monitor's site, skipping the "finished a few minutes ago"
+ * reuse of createScan so an owner who just fixed something sees new evidence. If a scan of
+ * the site is already queued or running, the API hands that one back instead.
+ */
+export function scanMonitorNow(monitorId: string): Promise<ApiResult<ScanOut>> {
+  return call<ScanOut>(`/api/monitors/${encodeURIComponent(monitorId)}/scan`, { method: "POST" });
+}
+
 /** What changed between the site's last two finished scans (409 until there are two). */
 export function getDiff(monitorId: string): Promise<ApiResult<DiffOut>> {
   return call<DiffOut>(`/api/monitors/${encodeURIComponent(monitorId)}/diff`);

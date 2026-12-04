@@ -6,7 +6,7 @@
  * verification steps (including Shopify and WordPress), the comparison with its "not
  * checked this time" list, and a retry when the comparison fails.
  */
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
@@ -14,15 +14,19 @@ import { watchedSites } from "@/lib/watched";
 import { diff, monitor } from "@/test/fixtures";
 import MonitorPage from "./page";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+// One shared push mock, so a test can see where the page sent the visitor.
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   getMonitor: vi.fn(),
   getDiff: vi.fn(),
+  scanMonitorNow: vi.fn(),
 }));
 
 const getMonitor = vi.mocked(api.getMonitor);
 const getDiff = vi.mocked(api.getDiff);
+const scanMonitorNow = vi.mocked(api.scanMonitorNow);
 
 async function renderPage() {
   const params = Promise.resolve({ id: monitor.id });
@@ -39,6 +43,8 @@ describe("MonitorPage", () => {
   beforeEach(() => {
     getMonitor.mockReset();
     getDiff.mockReset();
+    scanMonitorNow.mockReset();
+    push.mockReset();
   });
 
   it("shows how to verify, with steps for Shopify and WordPress", async () => {
@@ -70,6 +76,22 @@ describe("MonitorPage", () => {
     expect(screen.getByText("Notice link missing from the footer")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Not checked this time (1)" })).toBeInTheDocument();
     expect(screen.getByText("Form collects data without a notice")).toBeInTheDocument();
+  });
+
+  it("starts a fresh scan from the monitor and follows it", async () => {
+    const verified = { ...monitor, verified: true, verified_at: "2026-11-20T10:00:00Z" };
+    getMonitor.mockResolvedValue({ ok: true, data: verified, status: 200 });
+    getDiff.mockResolvedValue({ ok: true, data: diff, status: 200 });
+    const scan = { ...diff.to_scan, id: "scan-fresh" };
+    scanMonitorNow.mockResolvedValue({ ok: true, data: scan, status: 201 });
+
+    await renderPage();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Scan now" }));
+    });
+
+    expect(scanMonitorNow).toHaveBeenCalledWith(monitor.id);
+    expect(push).toHaveBeenCalledWith("/scan/scan-fresh");
   });
 
   it("offers a retry when the comparison fails for another reason", async () => {

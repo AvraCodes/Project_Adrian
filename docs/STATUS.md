@@ -23,6 +23,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
+  (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
   (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
   it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
@@ -196,9 +198,6 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   address before launch.
 - C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
   follow the switcher and check the linked page is translated (Codex QA probe, 2026-12-03).
-- "Scan now" on the monitor page goes through `POST /api/scans`, which returns the previous
-  scan if it finished in the last `SCAN_REUSE_MINUTES` (15). An owner who fixes something and
-  re-scans at once sees the old result. Verified monitors should be able to skip reuse.
 - Host-name lookups (`net_guard.resolve_host`, plain `getaddrinfo`) have no timeout of their
   own, so a very slow DNS server can hold `POST /api/scans` or monitor verification past the
   5 s / 10 s deadlines (CodeRabbit on #17). Fix in net_guard with a bounded lookup.
