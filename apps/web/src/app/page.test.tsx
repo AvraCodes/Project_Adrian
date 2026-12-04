@@ -38,9 +38,10 @@ describe("HomePage", () => {
     expect(sections[0]?.querySelectorAll("h2")).toHaveLength(0);
   });
 
-  it("names India's DPDP Act and the pilot price in the support line", async () => {
+  it("names India's DPDP Act in the intro and the pilot terms under the field", async () => {
     render(await HomePage());
-    expect(screen.getByText(/Free during the pilot, no sign-up\. We check your public pages against India’s DPDP Act/)).toBeInTheDocument();
+    expect(screen.getByText(/checks them against India’s DPDP Act 2023/)).toBeInTheDocument();
+    expect(screen.getByText("Free during the pilot. No sign-up.")).toBeInTheDocument();
   });
 
   it("folds the six questions with plain <details>", async () => {

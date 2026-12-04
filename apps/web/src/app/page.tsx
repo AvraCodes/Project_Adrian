@@ -4,8 +4,8 @@
  * Big picture (round-2 plan §1 rows 5 and 6): five sections, top to bottom, alternating
  * between the page colour and a grey band. Every line has to help a visitor decide to
  * type their address; anything else was cut (Avra, round 2).
- * 1. Hero: which law, the deadline headline, one support line and the address field,
- *    beside a line drawing of a page under a loupe.
+ * 1. Hero: the deadline headline, one line on what Adrian does (naming the law), the
+ *    address field with the terms under it, beside a line drawing of a page under a loupe.
  * 2. What you get: proof, the fix with a draft notice, and watching client sites, one
  *    sentence each over a small piece of a real report.
  * 3. What Adrian checks: every check as an icon and title in two groups, linking to /checks.
@@ -61,29 +61,27 @@ function Hero() {
   return (
     <section
       aria-labelledby="home-heading"
-      className="grid items-center gap-x-[clamp(3rem,7vw,8rem)] gap-y-16 pb-20 sm:pb-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]"
+      className="grid items-center gap-x-[clamp(3rem,7vw,8rem)] gap-y-16 pb-20 sm:pb-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,42rem)] min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,48rem)]"
     >
-      <div className="space-y-8">
-        <div className="space-y-5">
-          {/* The one label above the headline: which law, after the accent's dot. */}
-          {/* VERIFY: compliance-analyst (the Act's and the Rules' years as shown to visitors). */}
-          <p className="flex items-center gap-2.5 text-label text-text-2">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
-            DPDP Act 2023 &middot; Rules 2025
-          </p>
-          <h1 id="home-heading" className="max-w-[17ch] text-display text-balance">
-            Find the privacy gaps on your website before May 2027.
-          </h1>
-        </div>
-        <p className="rise max-w-[46ch] text-title-3 font-normal text-pretty text-text-2">
-          Free during the pilot, no sign-up. We check your public pages against India&rsquo;s DPDP
-          Act and show the proof and the fix for every gap.
+      <div>
+        {/* Headline and intro sit close together (one thought); the form is a step away. */}
+        <h1 id="home-heading" className="max-w-[16ch] text-display text-balance">
+          Find the privacy gaps on your website before May 2027.
+        </h1>
+        {/* VERIFY: compliance-analyst (the Act's and the Rules' years as shown to visitors). */}
+        <p className="rise mt-6 max-w-[40ch] text-title-3 font-normal text-pretty text-text-2">
+          Adrian reads your public pages, checks them against India&rsquo;s DPDP Act&nbsp;2023
+          and Rules&nbsp;2025, and shows the proof and the fix for every gap.
         </p>
-        <div className="rise rise-later max-w-[34rem] space-y-4">
+        <div className="rise rise-later mt-10 max-w-[34rem]">
           <ScanForm id="site-url" />
+          {/* The terms, right where a visitor decides whether to press the button. */}
+          <p className="mt-3 text-body-sm text-text-2">Free during the pilot. No sign-up.</p>
           {/* Last in the column: it appears after loading only for returning visitors, and
               nothing below it moves when it does. */}
-          <RecentScanChips />
+          <div className="mt-6 empty:hidden">
+            <RecentScanChips />
+          </div>
         </div>
       </div>
       <div className="rise-card">
