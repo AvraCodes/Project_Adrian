@@ -40,6 +40,17 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - M9 E3 (check-wording false positives, stacked on A): "SharePoint" is no longer consent
   wording, pincode-only delivery boxes aren't personal data, and C09 skips adult forms
   (franchise, careers) and product titles like "pre-teen". RULESET 2026.12.10.
+- M9 E1 + B14 + B17 (report noise, stacked on E3): C03 and C09 give one finding per form,
+  not per page. Forms are grouped by where they send data (an action that is just the page
+  itself, or a script, is ignored) plus their field names; the finding lists up to 10 pages
+  in `evidence.pages` and counts the rest in `evidence.more_pages`. The score counts the
+  listed pages, so it doesn't change, and the fingerprint leaves out the first page. 12 tracker
+  hosts added (Quora, X/Twitter ads, Bing UET, Pinterest, Reddit, CleverTap regions, Branch,
+  Trackier, EasyInsights, Ahrefs, Jetpack stats), never whole parents like `bing.com`.
+  Redirects to `:443`/`:80` are stored without the port; a `javascript:` form action is
+  stored as the page URL; summaries name fields by label, then placeholder, then name.
+  RULESET 2026.12.11. The frontend still shows only `page_url`; listing `evidence.pages` is
+  the F follow-up.
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
