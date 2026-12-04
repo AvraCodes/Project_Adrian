@@ -8,7 +8,13 @@ about "access denied" must not be.
 
 import pytest
 
-from adrian.scanner.blocking import classify_page, classify_unreadable_page, parse_retry_after
+from adrian.scanner import blocking
+from adrian.scanner.blocking import (
+    SlowDownTracker,
+    classify_page,
+    classify_unreadable_page,
+    parse_retry_after,
+)
 
 REAL_TEXT = "Welcome to our shop. " * 20
 URL = "https://shop.example.in/"
@@ -42,7 +48,25 @@ URL = "https://shop.example.in/"
             1,
             "challenge",
         ),
-        (202, URL, "", "", 0, "empty"),
+        (202, URL, "", "", 0, "challenge"),
+        (
+            403,
+            URL,
+            "Access Denied",
+            "Access Denied. Reference #18.6f2f1302.1733300000",
+            0,
+            "challenge",
+        ),
+        (200, URL, "Pardon Our Interruption", "Please verify you are human", 0, "challenge"),
+        (
+            200,
+            URL,
+            "Request unsuccessful. Incapsula incident ID: 123",
+            "Incapsula incident ID",
+            0,
+            "challenge",
+        ),
+        (200, URL, "", "", 0, "empty"),
     ],
 )
 def test_pages_that_are_not_the_site_are_named(status, final_url, title, text, links, reason):
@@ -76,3 +100,35 @@ def test_an_unreadable_page_is_judged_by_status_and_address_only() -> None:
 )
 def test_retry_after_is_read_in_seconds_only(header, seconds) -> None:
     assert parse_retry_after(header) == seconds
+
+
+def test_a_long_article_titled_just_a_moment_is_real() -> None:
+    assert classify_page(200, URL, "Just a moment...", REAL_TEXT * 10, 40) is None
+
+
+def test_slow_down_tracker_retries_then_skips_a_section_then_stops() -> None:
+    tracker = SlowDownTracker()
+    assert tracker.on_rate_limited(f"{URL}collections/bags", important=False) == "retry"
+    assert tracker.on_rate_limited(f"{URL}collections/shoes", important=False) == "skip_section"
+    assert tracker.is_skipped(f"{URL}collections/wallets")
+    assert not tracker.is_skipped(f"{URL}pages/privacy")
+    # A second section refusing us means the site wants us gone.
+    assert tracker.on_rate_limited(f"{URL}products/x", important=False) == "stop"
+
+
+def test_slow_down_on_an_important_page_stops_at_once() -> None:
+    tracker = SlowDownTracker()
+    tracker.on_rate_limited(URL, important=True)
+    assert tracker.on_rate_limited(f"{URL}privacy", important=True) == "stop"
+
+
+def test_retry_after_waits_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A site asking for an hour gets at most RETRY_AFTER_MAX_SECONDS, never past the deadline."""
+    from adrian.scanner import page_capture
+
+    slept: list[float] = []
+    monkeypatch.setattr(page_capture.time, "sleep", slept.append)
+    page_capture._wait_before_retry(parse_retry_after("3600"), deadline=None)
+    page_capture._wait_before_retry(None, deadline=page_capture.time.monotonic() + 2)
+    assert slept[0] == blocking.RETRY_AFTER_MAX_SECONDS
+    assert 0 <= slept[1] <= 2

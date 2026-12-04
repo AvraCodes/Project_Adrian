@@ -27,6 +27,7 @@ from adrian.scanner.blocking import (
     RETRY_AFTER_DEFAULT_SECONDS,
     RETRY_AFTER_MAX_SECONDS,
     SLOWED_DOWN_DELAY_SECONDS,
+    SlowDownTracker,
     parse_retry_after,
 )
 
@@ -64,8 +65,15 @@ class CrawlPlan:
     # The pause robots.txt asked for between requests (0 when it asked for none). Page
     # capture uses it too, so the whole scan keeps the site's pace.
     crawl_delay_s: float = 0.0
-    # True when the site answered "slow down" (429) twice, so discovery stopped early.
+    # True when the site's "slow down" (429) answers made discovery stop early.
     rate_limited: bool = False
+    # True once the site has said "slow down" at all: capture then starts at the slower pace.
+    slowed_down: bool = False
+    # Sections (first path segments) skipped because they kept answering 429.
+    skipped_sections: tuple[str, ...] = ()
+    # True when the site's answers carry Shopify's headers. Shopify's own rate limit is not
+    # something a merchant can change, so the report says so instead of giving WAF advice.
+    shopify: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +99,8 @@ class _Document:
     location: str | None
     # The site's Retry-After header, read when it answers 429 ("slow down").
     retry_after: str | None = None
+    # True when the answer carries Shopify's headers (x-shopid, powered-by: Shopify).
+    shopify: bool = False
     # True when the body was cut off by the deadline or page clock, not by its natural end.
     timed_out: bool = False
 
@@ -177,13 +187,14 @@ def _discover(
     fetches_left = max_pages * FETCHES_PER_PAGE_SLOT
     partial = False
     rate_limited = False
-    already_waited_for_429 = False
+    shopify = False
+    slow_down = SlowDownTracker()
     while queue and len(html_pages) < max_pages and fetches_left > 0:
         if _deadline_passed(deadline):
             partial = True
             break
         _priority, _order, url = heapq.heappop(queue)
-        if not _robots_allows(robots, url):
+        if not _robots_allows(robots, url) or slow_down.is_skipped(url):
             continue
         fetches_left -= 1
         try:
@@ -200,6 +211,7 @@ def _discover(
         except httpx.HTTPError:
             not_pages.add(url)
             continue
+        shopify = shopify or document.shopify
 
         # A slow page is cut off and not used. If the whole scan ran out of time, the plan is
         # incomplete; if only this page was slow, we note it and carry on with the others.
@@ -210,16 +222,20 @@ def _discover(
             else:
                 slow_pages.append(url)
         elif document.status == 429:
-            # The site said "slow down". The first time, wait as long as it asks (capped),
-            # put the page back and keep a slower pace; a second time, stop (rule 9).
-            if already_waited_for_429:
+            # The site said "slow down" (rule 9). The first time, wait as long as it asks,
+            # put the page back and keep a slower pace; later, skip that section of the
+            # site, or stop when an important page or a second section is refused.
+            important = url == origin_root or _priority <= 2
+            action = slow_down.on_rate_limited(url, important)
+            if action == "stop":
                 rate_limited = True
                 break
-            already_waited_for_429 = True
-            polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
-            _wait_before_retry(document.retry_after, deadline)
-            heapq.heappush(queue, (_priority, _order, url))
-            continue
+            if action == "retry":
+                polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
+                _wait_before_retry(document.retry_after, deadline)
+                heapq.heappush(queue, (_priority, _order, url))
+                continue
+            not_pages.add(url)
         elif document.status in REDIRECT_STATUSES:
             # Follow on-site redirects as new candidates; `found` dedupes `/a` -> `/a/`.
             not_pages.add(url)
@@ -276,6 +292,9 @@ def _discover(
         error_pages=tuple(error_pages),
         slow_pages=tuple(slow_pages),
         rate_limited=rate_limited,
+        slowed_down=slow_down.waited,
+        skipped_sections=tuple(sorted(slow_down.skipped_sections)),
+        shopify=shopify,
     )
 
 
@@ -430,6 +449,8 @@ def _fetch_document(
             text=body.decode(encoding, errors="replace"),
             location=response.headers.get("location"),
             retry_after=response.headers.get("retry-after"),
+            shopify="x-shopid" in response.headers
+            or "shopify" in response.headers.get("powered-by", "").lower(),
             timed_out=timed_out,
         )
 
@@ -473,6 +494,13 @@ def _enqueue(
         return
     found.add(cleaned)
     heapq.heappush(queue, (_page_priority(cleaned, label, source_has_form), order, cleaned))
+
+
+def is_important_page(url: str, origin: str) -> bool:
+    """The home page and legal, contact or grievance pages: a refusal there ends the scan."""
+    return _without_fragment(url).rstrip("/") == origin.rstrip("/") or (
+        _page_priority(url, "", False) <= 2
+    )
 
 
 def _page_priority(url: str, label: str, source_has_form: bool) -> int:

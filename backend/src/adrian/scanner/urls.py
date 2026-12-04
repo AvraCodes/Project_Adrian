@@ -30,9 +30,9 @@ MAX_REDIRECTS = 3
 TOTAL_TIMEOUT_SECONDS = 5.0
 # Shown when the site never answered within the time limit.
 NO_ANSWER_MESSAGE = (
-    f"This website didn't answer within {TOTAL_TIMEOUT_SECONDS:g} seconds. It may be down, "
-    "or it may not accept visitors from India, where Adrian's server is. Check that it opens "
-    "in your browser, then try again."
+    f"We waited {TOTAL_TIMEOUT_SECONDS:g} seconds and the website didn't respond. It may be "
+    "down or slow right now, or it may block visitors from outside its region. Check that it "
+    "opens in your browser, then try again."
 )
 
 

@@ -1,8 +1,9 @@
 # M9 — Make Adrian work on real sites
 
-Status: **DRAFT v1**, awaiting review by cto-reviewer, backend-engineer, frontend-engineer,
-qa-engineer and user-advocate. Nothing here is built until all five approve and Avra has
-seen the final version.
+Status: **v2** (2026-12-04), revised after round 1. In round 1, all five reviewers
+(cto-reviewer, backend-engineer, frontend-engineer, qa-engineer, user-advocate) said
+"approve with changes". Their changes are in §11; round 2 confirms them. Avra asked to start
+fixing at once: A is in PR #32 and E3 is stacked on it.
 
 ## 0. Why, and the limits we must stay inside
 
@@ -49,7 +50,10 @@ than no report: the agency owner shows it to a client.
   - known challenge titles and text markers (a short fixed list: "Just a moment...",
     "Attention Required! | Cloudflare", "Access Denied" plus "Reference #", "Pardon Our
     Interruption", "Request unsuccessful. Incapsula") → `challenge`;
-  - fewer than 40 visible characters and no links → `empty`.
+  - fewer than 10 visible characters and nothing to click or fill in (links, forms, buttons,
+    inputs) → `empty`, or `challenge` when the status is 202 (AWS WAF, Zepto).
+  - Challenge titles and text only count on short pages (≤ 1500 characters), and they are
+    checked before the status, so Cloudflare's 503 check page reads as a bot check.
 
   `page_capture` sets `capture_error` to a plain reason (for example "the site refused
   automated visits (HTTP 403)"). Every check already skips pages with `capture_error`
@@ -452,3 +456,129 @@ score, wall time, screenshot median KB, and errors.
 | 7 | `feat/m9-blocked-view` | F1 | Needs 2's note |
 | 8–12 | design stack | F2 1–5 | Parallel track; the frontend only |
 | 13 | `docs/m9-real-site-proof` | §6 | Needs 2–6 deployed |
+
+
+## 11. Review round 1: what changed (2026-12-04)
+All five reviewers said "approve with changes". Adopted:
+
+**Built into PR #32:**
+- **Safe "allow Adrian" advice** (CTO, user-advocate). Allowing by user agent alone would let
+  any bot that copies our name through. The note now says: user agent "AdrianBot" AND our
+  server's IP (`SCAN_EGRESS_IP`), page visits (GET) only, and "don't turn off bot protection
+  for everyone". It leads with "that isn't a privacy problem and doesn't count against you".
+- **Shopify gets its own note** (user-advocate): when Shopify's headers or `cdn.shopify.com`
+  show the site runs on Shopify and the wall is a rate limit, the note says "nothing to change
+  on your side, try again in an hour".
+- **Walled-off rule is narrower** (user-advocate, backend):
+  - "No score" applies only when the home page itself is walled, or nothing readable was
+    seen.
+  - When the home page loads, we score the pages we read and **name each skipped page with
+    its reason** ("/a (the site turned us away), /b (page not found)").
+  - The home page is found by its URL, not by "the first page".
+- **A 429 skips a section; it no longer stops the whole scan** (QA, CTO). Shopify throttles
+  `/collections/*` for good. The rule:
+  - the first 429 means wait, retry, and slow to 3 s;
+  - a later 429 on an ordinary section skips that section;
+  - a 429 on the home, legal or contact pages, or in a second section, stops the scan.
+
+  One `SlowDownTracker` is shared by discovery and capture, so the rule holds across the
+  whole scan.
+- **Back-off is judged by HTTP 429, not by the block reason** (backend bug). Blue Tokai's
+  429s are "Just a moment..." pages.
+- **Capture stops after 2 walled pages in a row** (backend, QA).
+- **Walled pages store no screenshot** (CTO; store less, rule 13).
+- **New tests:**
+  - a run through every check proving no finding cites a walled page;
+  - the Retry-After cap;
+  - the Akamai, PerimeterX and Incapsula markers;
+  - a long article titled "Just a moment..." is not flagged;
+  - the tracker, Shopify note, egress IP and skipped-section notes.
+- **The "no answer" message is reworded** (user-advocate) to "may block visitors from
+  outside its region".
+
+**Plan changes (to build next):**
+- **Order:** the cheap, high-impact false-positive fixes come straight after A (all
+  reviewers): E3 (built, stacked PR), then E1 + B14 + B17. Then D1 (JPEG), D2, B, and C1 last.
+- **B1 is simpler** (backend, CTO):
+  - Drop the general CaptureQueue. Harvest rendered links from the home page (and the first
+    2 pages when the plan is thin), merge them into the remaining list, re-sort by priority
+    and cut to `max_pages`.
+  - One shared dedupe key function.
+  - Skip mailto:, tel:, javascript: and file links.
+  - Add a "wait until the text stops growing" step (≤ 5 s) so we don't harvest a skeleton
+    (QA). The `spa-shop` fixture injects its footer after about 4 s.
+- **B2:**
+  - `zlib.decompressobj(wbits=47)` with `max_length` (a real output cap);
+  - `html.unescape` and CDATA handling;
+  - same-site, robots-checked sitemap URLs;
+  - Shopify, Yoast and WP-core child names.
+- **New item B5: probe the standard legal paths** (`/privacy-policy`, `/privacy`,
+  `/policies/privacy-policy`, `/pages/privacy-policy`):
+  - at most 4 GETs, only when no notice link was found;
+  - a 404 from a probe never feeds C01's broken-link rule;
+  - a notice found only by probing still makes C01 say "exists but nothing links to it"
+    (this fixes sugar).
+- **B3:**
+  - keep up to 3 query variants for pages ranked as contact or legal (outbox's `?tab=`
+    forms);
+  - keep the whole query on `.php`, `.aspx`, `.jsp` and `.cfm` pages and on `/` (OpenCart);
+  - normalise the trailing slash.
+- **B4:**
+  - rank `/account`, `/cart`, `/checkout`, `/login` and `/wishlist` last;
+  - skip locale prefixes (`/en/`, `/en-in/`) when bucketing.
+- **C1:** scroll only the home page and pages with no footer or notice link, with a 30 s
+  budget per scan. Read cookies and the banner BEFORE scrolling. Run every scroll step
+  inside `wait_for_function`, so a hung page can't stall it.
+- **D1:** `clip` together with `full_page=True`, with the height from the extractor. Also
+  change `storage/media.py`, `api/routes/media.py` and `pipeline.py` (the type comes from the
+  file extension).
+- **D2:** a new watchdog per launch; count crashes from the page `crash` event and
+  TargetClosedError; an injectable launch function for the unit test.
+- **Time budget (CTO):**
+  - D and C must keep 20 pages under the 360 s limit on 2 vCPU.
+  - When the crawl delay is above 2 s, discovery fetches drop to max_pages + 5.
+  - The D3 PR records seconds per stage.
+- **E1:** group by field keys plus the action, ignoring an action that equals the page URL.
+  Apply the same grouping to C09. The frontend renders `evidence.pages` as a list.
+- **E4:** capture can't import rules, so `CrawlPlan` passes the notice-page URLs for the
+  60 000-character text. Form-less inputs need a submit-like button and exclude search
+  boxes. Footer links come from `footer`, `[role=contentinfo]` and `[id|class*=footer]`
+  (no "bottom 25 %").
+- **E5:**
+  - Trackers are matched by exact subdomain (`bat.bing.com`, `ct.pinterest.com`), adding
+    QA's extra hosts.
+  - C08 test: a footer `hello@` plus a notice naming `privacy@` on another domain gives
+    needs_review.
+  - **B16 "not applicable" is deferred.** It needs an API enum change. For now, C06 and C07
+    give no pass row when there is no consent mechanism.
+- **F (frontend):**
+  - F1 folds into the report-redesign PR. The blocked state is `done` with a null score: it
+    hides score, fix list, draft, Watch and PDF; keeps "Pages we checked"; and moves focus to
+    its heading.
+  - It copies only the token `AdrianBot` (no hard-coded UA).
+  - Dark mode only on screen (`@media screen and (prefers-color-scheme: dark)`).
+  - The print header is restyled, not duplicated; no running footer.
+  - Icons come from `icon.svg` plus `next/og` `ImageResponse`; no .ico.
+  - Recent scans are written only from the scan page.
+  - PR 1 is split into tokens and brand. "Score based on N of M pages" shows next to every
+    score and in the PDF.
+- **§6 proof (QA, CTO):**
+  - commit a ground-truth table before re-scanning;
+  - done = no finding on any walled page (an SQL check), ≥ 90 % of QA's wrong rows and
+    misses fixed, rtcamp ≈ 79 ± 5, wakefit ≈ 91 ± 5, outbox ≤ 85, mokobara and bluetokai
+    ≥ 10 readable pages;
+  - D3 and the real-site scans are manual proofs, not `make test`.
+
+**Not adopted, and why:**
+- **Unscored "partial" results for walled sites** (user-advocate): solved more simply. When
+  the home page loads we already score the readable pages and name the skipped ones; when the
+  home page itself is walled, nothing we saw is a fair picture.
+- **Moving the design work to its own milestone** (CTO): Avra asked for the revamp now. It
+  runs on its own branches as M9-F and doesn't block the backend PRs.
+- **Dropping "Security: coming later"** (user-advocate): this was Avra's decision (Q4). The
+  objection is noted for him.
+- **Element-crop screenshots** for form findings (user-advocate): good, but after D1; listed
+  under "Later".
+
+**Questions for Avra (see the chat):** the VM's static public IP for `SCAN_EGRESS_IP`; the
+approved site list for the re-scan (Q5); a free mailbox for the privacy contact.

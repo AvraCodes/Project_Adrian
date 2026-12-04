@@ -229,8 +229,9 @@ def test_walled_and_broken_pages_are_kept_out_of_the_checks(chromium_available, 
         {"Content-Type": "text/html"},
         b"<title>Forbidden</title><form><input name=email></form>",
     )
-    empty = (202, {"Content-Type": "text/html"}, b"")
-    routes = {"/": real, "/check": check_page, "/forbidden": forbidden, "/empty": empty}
+    empty = (200, {"Content-Type": "text/html"}, b"")
+    # A real page between the walls, so "two walls in a row" doesn't stop the capture.
+    routes = {"/check": check_page, "/": real, "/forbidden": forbidden, "/empty": empty}
     with serve_routes(routes) as origin:
         urls = tuple(f"{origin}{path}" for path in routes)
         result = _capture(origin, urls)
@@ -246,8 +247,42 @@ def test_walled_and_broken_pages_are_kept_out_of_the_checks(chromium_available, 
         assert page.capture_error and page.forms == [] and page.visible_text == ""
 
 
-def test_capture_retries_a_slow_down_once_then_stops(chromium_available, serve_routes):
-    """429 then 200 on /a: retried and kept. 429 twice on /b: capture stops before /c."""
+def test_capture_stops_after_two_walls_in_a_row(chromium_available, serve_routes):
+    """Two refusals in a row: the site is turning us away, so we stop knocking (rule 9)."""
+    forbidden = (403, {"Content-Type": "text/html"}, b"<title>Forbidden</title>")
+    routes = {"/w1": forbidden, "/w2": forbidden, "/real": "<p>never visited</p>"}
+    with serve_routes(routes) as origin:
+        result = _capture(origin, tuple(f"{origin}{path}" for path in routes))
+    assert [page.url.removeprefix(origin) for page in result.evidence.pages] == ["/w1", "/w2"]
+
+
+def test_a_429_bot_check_page_still_means_slow_down(chromium_available, serve_routes):
+    """bluetokai: a 429 that shows "Just a moment..." is classed as a bot check, but the
+    status still makes capture wait and retry (back-off is judged by the status)."""
+    answers = iter([429, 200])
+
+    def home(handler) -> None:
+        status = next(answers)
+        body = (
+            b"<title>Just a moment...</title>"
+            if status == 429
+            else b"<title>Shop</title><p>" + b"Real page. " * 20 + b"</p><a href='/a'>a</a>"
+        )
+        handler.send_response(status)
+        handler.send_header("Content-Type", "text/html")
+        handler.send_header("Retry-After", "0")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    with serve_routes({"/": home}) as origin:
+        result = _capture(origin, (f"{origin}/",))
+    assert result.evidence.pages[0].capture_error is None
+
+
+def test_capture_retries_a_slow_down_once_then_skips_that_section(chromium_available, serve_routes):
+    """429 then 200 on /a: retried and kept. 429 again on /b: the /b section is skipped,
+    and /c (another section) is still visited."""
     answers = {"/a": iter([429, 200]), "/b": iter([429, 429])}
     visits: list[str] = []
 
@@ -265,12 +300,14 @@ def test_capture_retries_a_slow_down_once_then_stops(chromium_available, serve_r
 
         return answer
 
-    routes = {"/a": limited("/a"), "/b": limited("/b"), "/c": "<p>never visited</p>"}
+    page_c = "<title>c</title><p>" + "Another real page. " * 10 + "</p><a href='/'>home</a>"
+    routes = {"/a": limited("/a"), "/b": limited("/b"), "/c": page_c}
     with serve_routes(routes) as origin:
         result = _capture(origin, tuple(f"{origin}{path}" for path in routes))
 
     assert visits == ["/a 429", "/a 200", "/b 429"]
-    assert result.rate_limited is True
-    assert [page.url.removeprefix(origin) for page in result.evidence.pages] == ["/a", "/b"]
+    assert result.rate_limited is False
+    captured_paths = [page.url.removeprefix(origin) for page in result.evidence.pages]
+    assert captured_paths == ["/a", "/b", "/c"]
     assert result.evidence.pages[0].capture_error is None
     assert result.evidence.pages[1].block_reason == "rate_limited"

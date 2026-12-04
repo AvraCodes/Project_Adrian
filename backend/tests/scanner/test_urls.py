@@ -307,8 +307,7 @@ def test_a_site_that_never_answers_gets_a_plain_reason() -> None:
         canonical_origin(
             "https://example.com/", False, USER_AGENT, transport=httpx.MockTransport(handler)
         )
-    assert str(excinfo.value).startswith("This website didn't answer within 5 seconds.")
-    assert "India" in str(excinfo.value)
+    assert str(excinfo.value).startswith("We waited 5 seconds and the website didn't respond.")
 
 
 def test_allow_private_keeps_local_port_in_origin() -> None:

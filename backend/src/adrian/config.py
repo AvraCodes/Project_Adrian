@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     scan_rate_limit_per_ip_per_minute: int = 10
     scan_user_agent: str = "AdrianBot/0.1 (+https://adrian.example/bot)"
     scan_region: str = "local"
+    # The public IP our scans leave from. Shown in the "this site blocks automated checks"
+    # note, so a site can allow Adrian by name AND address, never by name alone.
+    scan_egress_ip: str = ""
 
     # Safety (ADR-0010): true ONLY in tests/dev so fixture sites on localhost can be scanned.
     allow_private_targets: bool = False
