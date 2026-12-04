@@ -63,8 +63,9 @@ services:
   worker:
     <<: *backend
     command: ["python", "-m", "adrian.worker.main"]
-    # Chromium needs more shared memory than Docker's 64 MB default.
-    shm_size: 1gb
+    # Chromium needs more shared memory than Docker's 64 MB default. This is a ceiling,
+    # not a reservation; 512 MB fits the 1 GB free-tier VM (ADR-0026).
+    shm_size: 512mb
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -7,17 +7,20 @@ marked "on your laptop".
 
 ## 1. Create the server (Azure portal, ~10 min)
 
-1. **Virtual machines → Create → Azure virtual machine.**
+1. Search the portal for **Free services**, find the Linux virtual machine row and click
+   **Create**. Starting there keeps you on the free-tier sizes (750 free hours a month,
+   enough for one VM all month). Check on that page how long the free hours last for you.
 2. Basics:
    - Subscription: Azure for Students. Resource group: new, `adrian`.
    - Name: `adrian-pilot`. Region: **(Asia Pacific) India South Central**.
    - Image: **Ubuntu Server 24.04 LTS (x64)**.
-   - Size: **Standard_B2s** (2 vCPU, 4 GB). If it isn't offered, pick any 2 vCPU / 4 GB
-     size the page allows (e.g. B2als_v2). One scan needs about 0.5 GB; the rest is
-     Postgres, the web app and headroom.
+   - Size: **Standard_B2ats_v2** (2 vCPU, 1 GB, free tier). Fallbacks: B2pts_v2 with the
+     Arm64 Ubuntu image, then B1s. 1 GB is tight, so `setup-server.sh` adds 4 GB of swap
+     and the example settings scan 20 pages instead of 30.
    - Authentication: **SSH public key**, username `adrian`, "Generate new key pair".
    - Inbound ports: allow **SSH (22)**.
-3. Disks: Standard SSD, 32 GB is enough.
+3. Disks: OS disk **Premium SSD, 64 GiB** (the P6 size the free tier covers; check the
+   Free services page). Don't add data disks.
 4. Networking: keep the defaults (new public IP).
 5. **Review + create → Create**, and download the private key (`adrian-pilot_key.pem`).
    Keep it on your laptop only; never paste it into chat or git.
@@ -26,7 +29,7 @@ marked "on your laptop".
    - **Overview → DNS name → Configure**: DNS name label `adrian-pilot` (or any free
      name). Your free address becomes something like
      `adrian-pilot.indiasouthcentral.cloudapp.azure.com`. That is `ADRIAN_DOMAIN`.
-7. Cost guard: **Cost Management → Budgets → Add**, $20 per month with an email alert at
+7. Cost guard: **Cost Management → Budgets → Add**, $5 per month with an email alert at
    80%, so the $100 credit can't drain unnoticed.
 
 ## 2. Prepare the server (~10 min)
@@ -65,7 +68,8 @@ notice draft. `deploy/production.env` is git-ignored; never commit it.
 docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml up -d --build
 ```
 
-The first build takes 5–10 minutes (Chromium is large). Then open
+The first build takes 15–25 minutes on the 1 GB VM (Chromium is large and the build
+leans on swap). Leave it running; it only happens again when you update. Then open
 `https://<ADRIAN_DOMAIN>`: Caddy fetches the HTTPS certificate on the first visit.
 
 Check it:

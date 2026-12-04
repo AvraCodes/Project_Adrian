@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup of a fresh Ubuntu 24.04 server for Adrian (run with sudo).
 #
-# Big picture: installs Docker, adds swap so the web build can't run out of memory, and
+# Big picture: installs Docker, adds swap so the web build and scans can't run out of memory, and
 # adds a firewall rule so no container can reach the cloud's metadata service (which
 # hands out the VM's credentials). Scans already refuse private addresses in code
 # (ADR-0010); this rule is the second lock at the operating-system level (Codex M7 review).
@@ -14,9 +14,10 @@ if ! command -v docker >/dev/null; then
 fi
 usermod -aG docker "${SUDO_USER:-$USER}"
 
-# 2. A 2 GB swap file: building the web app needs more memory than a small VM has free.
+# 2. A 4 GB swap file: the free-tier VM has 1 GB of memory. Building the web app and a
+#    scan's Chromium both need more than that at their peak; swap lets them finish.
 if ! swapon --show | grep -q /swapfile; then
-  fallocate -l 2G /swapfile
+  fallocate -l 4G /swapfile
   chmod 600 /swapfile
   mkswap /swapfile
   swapon /swapfile
