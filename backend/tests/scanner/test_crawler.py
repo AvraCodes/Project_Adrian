@@ -275,3 +275,103 @@ def test_bare_domain_that_redirects_to_www_is_crawled(
 
     assert plan.urls == ("http://www.shop.test/", "http://www.shop.test/privacy")
     assert plan.pages_found == 2
+
+
+def test_crawl_delay_is_read_for_our_group_and_capped() -> None:
+    robots = "User-agent: *\nCrawl-delay: 3\n\nUser-agent: AdrianBot-Test\nCrawl-delay: 60\n"
+    # Our own group wins over `*`, and no site may slow us beyond the cap.
+    assert crawler._parse_crawl_delay(robots, USER_AGENT) == crawler.MAX_CRAWL_DELAY_SECONDS
+    assert crawler._parse_crawl_delay("User-agent: *\nCrawl-delay: 2\n", USER_AGENT) == 2.0
+    assert crawler._parse_crawl_delay("User-agent: *\nDisallow: /x\n", USER_AGENT) == 0.0
+    assert crawler._parse_crawl_delay("User-agent: *\nCrawl-delay: soon\n", USER_AGENT) == 0.0
+
+
+def test_crawl_delay_reaches_the_plan(serve_routes) -> None:
+    robots = (200, {"Content-Type": "text/plain"}, b"User-agent: *\nCrawl-delay: 0.2\n")
+    with serve_routes({"/robots.txt": robots, "/": "<a href='/about'>About</a>"}) as origin:
+        plan = _crawl(origin)
+    assert plan.crawl_delay_s == 0.2
+
+
+def test_a_slow_down_is_retried_once_then_its_section_is_skipped(serve_routes) -> None:
+    """429 once: wait, retry, slow down. 429 again on /a: skip the /a section only, so
+    /b (another section) is still found (Shopify throttles /collections for good)."""
+    answers = iter([429, 200])
+    hits: list[str] = []
+
+    def home(handler) -> None:
+        status = next(answers, 200)
+        hits.append(f"home {status}")
+        body = b"<a href='/a'>a</a><a href='/b'>b</a>" if status == 200 else b""
+        handler.send_response(status)
+        handler.send_header("Content-Type", "text/html")
+        handler.send_header("Retry-After", "0")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    asked_at: dict[str, float] = {}
+
+    def limited(handler) -> None:
+        asked_at["/a"] = time.monotonic()
+        handler.send_response(429)
+        handler.send_header("Retry-After", "0")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    with serve_routes({"/": home, "/a": limited, "/b": "<p>b</p>"}) as origin:
+        started = time.monotonic()
+        plan = _crawl(origin)
+
+    assert hits == ["home 429", "home 200"]
+    # After the first "slow down", the next request waited for the slower pace.
+    assert asked_at["/a"] - started >= crawler.SLOWED_DOWN_DELAY_SECONDS
+    assert plan.rate_limited is False
+    assert plan.skipped_sections == ("a",)
+    assert plan.slowed_down is True
+    assert plan.urls == (f"{origin}/", f"{origin}/b")
+
+
+def test_a_slow_down_on_a_legal_page_stops_discovery(serve_routes) -> None:
+    """After one 429, a 429 on an important page (privacy) means the site wants us gone."""
+    limited = (429, {"Content-Type": "text/html", "Retry-After": "0"}, b"")
+    home = "<a href='/privacy'>Privacy</a><a href='/shop'>Shop</a>"
+    with serve_routes({"/": home, "/privacy": limited, "/shop": "<p>shop</p>"}) as origin:
+        plan = _crawl(origin, polite_delay_s=0)
+    assert plan.rate_limited is True
+    assert f"{origin}/shop" not in plan.urls
+
+
+def test_shopify_headers_are_noticed(serve_routes) -> None:
+    home = (200, {"Content-Type": "text/html", "x-shopid": "123"}, b"<p>shop</p>")
+    with serve_routes({"/": home}) as origin:
+        assert _crawl(origin).shopify is True
+
+
+def test_redirect_to_a_default_port_is_stored_without_it() -> None:
+    """QA B17: licious redirects to `https://www.licious.in:443/`; we store `.../` instead."""
+    target = crawler._redirect_target("https://licious.in/", "https://www.licious.in:443/")
+    assert target == "https://www.licious.in/"
+    assert crawler._redirect_target("http://shop.test/", "http://shop.test:80/a") == (
+        "http://shop.test/a"
+    )
+    # A port that isn't the default for the scheme is part of the address: keep it.
+    assert crawler._redirect_target("https://shop.test/", "https://shop.test:8443/a") == (
+        "https://shop.test:8443/a"
+    )
+    assert crawler._redirect_target("https://shop.test/", "http://shop.test:443/a") == (
+        "http://shop.test:443/a"
+    )
+
+
+def test_links_with_a_default_port_are_the_same_page() -> None:
+    assert crawler._without_fragment("https://shop.test:443/a#top") == "https://shop.test/a"
+
+
+def test_the_host_name_never_makes_a_page_important() -> None:
+    """legalkart.com and supportsmall.in: every URL holds 'legal'/'support' in its host."""
+    assert crawler._page_priority("https://legalkart.com/products/pen", "", False) == 6
+    assert not crawler.is_important_page(
+        "https://supportsmall.in/shop/a", "https://supportsmall.in"
+    )
+    assert crawler._page_priority("https://legalkart.com/privacy", "", False) == 0

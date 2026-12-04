@@ -297,6 +297,19 @@ def test_timeout_is_unreachable() -> None:
         )
 
 
+def test_a_site_that_never_answers_gets_a_plain_reason() -> None:
+    """A connect timeout (e.g. a site refusing visitors from India) says what we saw."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("no answer", request=request)
+
+    with pytest.raises(UnreachableSiteError) as excinfo:
+        canonical_origin(
+            "https://example.com/", False, USER_AGENT, transport=httpx.MockTransport(handler)
+        )
+    assert str(excinfo.value).startswith("We waited 5 seconds and the website didn't respond.")
+
+
 def test_allow_private_keeps_local_port_in_origin() -> None:
     requested: list[str] = []
     transport = make_transport(
