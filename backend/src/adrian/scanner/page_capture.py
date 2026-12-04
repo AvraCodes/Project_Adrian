@@ -42,9 +42,11 @@ from playwright.sync_api import (
 from adrian.logs import safe_url
 from adrian.scanner import net_guard
 from adrian.scanner.blocking import (
+    BOT_WALL_REASONS,
     RETRY_AFTER_DEFAULT_SECONDS,
     RETRY_AFTER_MAX_SECONDS,
     SLOWED_DOWN_DELAY_SECONDS,
+    SlowDownTracker,
     classify_page,
     classify_unreadable_page,
     parse_retry_after,
@@ -70,6 +72,10 @@ POLITE_DELAY_SECONDS = 1.0
 # Short, plain reasons stored in `PageEvidence.capture_error`.
 PAGE_UNRESPONSIVE = "page did not respond in time"
 PAGE_CAPTURE_FAILED = "page could not be captured"
+
+
+# After this many pages in a row turn us away, capture stops visiting the site.
+WALLS_IN_A_ROW_TO_STOP = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,12 +110,19 @@ def capture_pages(
     initially_partial: bool = False,
     polite_delay_s: float = POLITE_DELAY_SECONDS,
     on_page: Callable[[PageEvidence, bytes], None] | None = None,
+    slow_down: SlowDownTracker | None = None,
+    is_important: Callable[[str], bool] = lambda _url: False,
 ) -> CaptureResult:
     """Capture selected pages in one browser process, with a new context for each page."""
     pages: list[PageEvidence] = []
     partial = initially_partial
     rate_limited = False
-    already_waited_for_429 = False
+    walls_in_a_row = 0
+    # Shared with discovery (worker/pipeline.py): a site that already said "slow down" is
+    # visited at the slower pace, and sections it refused stay skipped.
+    slow_down = slow_down or SlowDownTracker()
+    if slow_down.waited:
+        polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             headless=True,
@@ -139,17 +152,24 @@ def capture_pages(
 
         try:
             for index, url in enumerate(urls):
+                if slow_down.is_skipped(url):
+                    continue
                 # Wait politely between page loads, but never past the scan's deadline.
                 if index > 0 and polite_delay_s > 0:
                     time.sleep(max(0.0, min(polite_delay_s, _remaining_seconds(deadline))))
                 captured = capture(url)
-                # The site said "slow down" (429). The first time, we wait as long as it
-                # asks (capped), try the page again and keep a slower pace; a second time, we stop.
-                if _is_rate_limited(captured) and not already_waited_for_429:
-                    already_waited_for_429 = True
-                    polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
-                    _wait_before_retry(captured.retry_after_s, deadline)
-                    captured = capture(url)
+                # The site said "slow down" (429): retry once at a slower pace, then skip
+                # that section of the site, or stop (scanner/blocking.SlowDownTracker).
+                action = None
+                if _is_rate_limited(captured):
+                    action = slow_down.on_rate_limited(url, is_important(url))
+                    if action == "retry":
+                        polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
+                        _wait_before_retry(captured.retry_after_s, deadline)
+                        captured = capture(url)
+                        action = None
+                        if _is_rate_limited(captured):
+                            action = slow_down.on_rate_limited(url, is_important(url))
                 if captured == "stop":
                     partial = True
                     break
@@ -159,8 +179,14 @@ def capture_pages(
                 pages.append(captured.evidence)
                 if on_page is not None:
                     on_page(captured.evidence, captured.screenshot)
-                if _is_rate_limited(captured):
+                if action == "stop":
                     rate_limited = True
+                    break
+                # Two walls in a row (403s, bot checks): the site is turning us away, so we
+                # stop instead of knocking on every page (rule 9).
+                walled = captured.evidence.block_reason in BOT_WALL_REASONS
+                walls_in_a_row = walls_in_a_row + 1 if walled else 0
+                if walls_in_a_row >= WALLS_IN_A_ROW_TO_STOP:
                     break
             if watchdog.fired.is_set():
                 partial = True
@@ -182,8 +208,12 @@ def capture_pages(
 
 
 def _is_rate_limited(captured: object) -> TypeGuard[_CapturedPage]:
-    """True when a captured page is the site's "slow down" (HTTP 429) answer."""
-    return isinstance(captured, _CapturedPage) and captured.evidence.block_reason == "rate_limited"
+    """True when a captured page is the site's "slow down" answer (HTTP 429).
+
+    Judged by the status, not the block reason: a 429 often carries a "Just a moment..."
+    bot check (bluetokai), which is classed as a challenge but still means "slow down".
+    """
+    return isinstance(captured, _CapturedPage) and captured.evidence.http_status == 429
 
 
 def _wait_before_retry(retry_after_s: float | None, deadline: float | None) -> None:
@@ -275,12 +305,15 @@ def _capture_one_page(
         final_url = page.url
         extracted = _extract_page(page, _ms_left(page_deadline))
         cookies = [_cookie_record(cookie) for cookie in context.cookies()]
-        try:
-            screenshot = page.screenshot(
-                full_page=True, type="png", timeout=_ms_left(page_deadline)
-            )
-        except PlaywrightError:
-            screenshot = b""
+        # Is this the real site? (scanner/blocking.py) A page that isn't (an error status, a
+        # bot check, Chromium's error page, an empty shell) gets no screenshot: we store as
+        # little of it as we can (CLAUDE.md rule 13), and nothing in it is the owner's page.
+        if extracted is None:
+            block = classify_unreadable_page(status_code, final_url)
+        else:
+            title, visible_text, *_rest, element_count = extracted
+            block = classify_page(status_code, final_url, title, visible_text, element_count)
+        screenshot = b"" if block else _take_screenshot(page, page_deadline)
     finally:
         with suppress(PlaywrightError):
             context.close()
@@ -288,7 +321,6 @@ def _capture_one_page(
     if extracted is None:
         # The page froze or crashed before we could read it; keep its request evidence. An
         # error status still says why (e.g. 403), so the report can tell a wall from a hang.
-        block = classify_unreadable_page(status_code, final_url)
         return _CapturedPage(
             PageEvidence(
                 url=url,
@@ -301,12 +333,10 @@ def _capture_one_page(
             screenshot,
             retry_after_s,
         )
-    title, visible_text, forms, footer_links, header_links, banner, element_count = extracted
+    title, visible_text, forms, footer_links, header_links, banner, _element_count = extracted
 
-    # Not the real site (an error status, a bot check, Chromium's error page, an empty
-    # shell): keep what it loaded and its screenshot, but none of its content, so no check
-    # can read it as the owner's page (scanner/blocking.py).
-    block = classify_page(status_code, final_url, title, visible_text, element_count)
+    # Not the real site: keep the requests it made, but none of its content, so no check can
+    # read it as the owner's page.
     if block is not None:
         return _CapturedPage(
             PageEvidence(
@@ -337,6 +367,14 @@ def _capture_one_page(
         ),
         screenshot,
     )
+
+
+def _take_screenshot(page: Page, page_deadline: float) -> bytes:
+    """A full-page PNG within the page's time budget; empty when the page won't render."""
+    try:
+        return page.screenshot(full_page=True, type="png", timeout=_ms_left(page_deadline))
+    except PlaywrightError:
+        return b""
 
 
 def _record_requests(page: Page) -> list[RequestRecord]:

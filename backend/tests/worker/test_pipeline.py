@@ -401,9 +401,39 @@ def test_a_bot_check_page_is_named_in_the_note() -> None:
     assert note is not None and "checking your browser" in note
 
 
-def test_most_pages_walled_means_no_score() -> None:
-    pages = [_ok("/"), _walled("/a"), _walled("/b", "rate_limited", 429), _ok("/c"), _walled("/d")]
-    assert pipeline.bot_wall(_plan(found=5), _captured(pages)) is not None
+def test_walled_pages_beyond_a_readable_home_are_skipped_and_named() -> None:
+    """bluetokai: the home page loaded, so we score what we read and name what we skipped."""
+    pages = [_ok("/"), _walled("/a"), _walled("/b", "not_found", 404), _ok("/c"), _walled("/d")]
+    plan, captured = _plan(found=5), _captured(pages)
+    assert pipeline.bot_wall(plan, captured) is None
+    note = pipeline.scan_note(plan, captured)
+    assert note is not None
+    assert "We skipped 3 pages: /a (the site turned us away), /b (page not found)" in note
+    assert "covers the other 2" in note
+
+
+def test_a_walled_legal_page_is_not_mistaken_for_the_home_page() -> None:
+    """If the home page redirected off-site it isn't captured; the first page is then a
+    legal page, and one challenged legal page must not wall off the whole site."""
+    pages = [_walled("/privacy", "challenge", 200), _ok("/contact"), _ok("/about")]
+    assert pipeline.bot_wall(_plan(found=3), _captured(pages)) is None
+
+
+def test_the_note_names_our_ip_so_sites_never_allow_by_name_alone() -> None:
+    note = pipeline.bot_wall(_plan(found=1), _captured([_walled("/")]), egress_ip="203.0.113.7")
+    assert note is not None and "203.0.113.7" in note and "AdrianBot" in note
+    assert "doesn't count against you" in note
+
+
+def test_shopify_slowing_us_down_gets_its_own_note() -> None:
+    plan = _plan(error_pages=(("https://shop.example.in/", 429),), shopify=True)
+    note = pipeline.bot_wall(plan, _captured([]))
+    assert note == pipeline.SHOPIFY_SLOW_DOWN_NOTE
+
+
+def test_left_out_sections_are_named() -> None:
+    note = pipeline.scan_note(_plan(found=3), _captured([_ok("/")]), "", ("collections",))
+    assert note is not None and "/collections/…" in note
 
 
 def test_one_walled_page_among_many_is_only_skipped() -> None:
@@ -423,7 +453,7 @@ def test_note_when_the_site_asked_us_to_slow_down() -> None:
         rate_limited=True,
     )
     note = pipeline.scan_note(_plan(found=9), captured)
-    assert note is not None and "slow down after 2 pages" in note
+    assert note is not None and "after 2 pages we stopped" in note
 
 
 def test_note_when_nothing_loaded() -> None:
@@ -458,8 +488,8 @@ def test_note_when_one_page_was_slow_but_time_was_left() -> None:
     plan = _plan(found=3, slow_pages=("https://shop.example.in/blog",))
     note = pipeline.scan_note(plan, _captured([ok]))
     assert note == (
-        "1 page was too slow or failed to load, so this report covers the other 1. "
-        "Scanning again later may reach them."
+        "We skipped 1 page: /blog (too slow). This report covers the other 1. "
+        "A later scan may reach them."
     )
 
 
@@ -468,9 +498,30 @@ def test_note_counts_slow_and_broken_pages_together() -> None:
     broken = PageEvidence(url="https://shop.example.in/faq", capture_error="froze")
     plan = _plan(found=4, slow_pages=("https://shop.example.in/blog",))
     note = pipeline.scan_note(plan, _captured([ok, broken]))
-    assert note is not None and note.startswith("2 pages were too slow")
+    assert note is not None
+    assert note.startswith("We skipped 2 pages: /faq (too slow or broken), /blog (too slow).")
 
 
 def test_no_note_for_a_complete_scan() -> None:
     ok = PageEvidence(url="https://shop.example.in/")
     assert pipeline.scan_note(_plan(found=1), _captured([ok])) is None
+
+
+def test_no_check_ever_cites_a_walled_page() -> None:
+    """The original bug: 16 bot-check pages on bluetokai each got a C01 tip. Run every check
+    on a site with walled pages and make sure no finding points at one of them."""
+    from adrian.checks import run_all
+    from adrian.scanner.evidence import EnrichedSiteEvidence
+
+    walled = [_walled("/a"), _walled("/b", "challenge", 200), _walled("/c", "rate_limited", 429)]
+    home = PageEvidence(
+        url="https://shop.example.in/",
+        http_status=200,
+        visible_text="Welcome to the shop.",
+        footer_links=["https://shop.example.in/privacy"],
+    )
+    site = EnrichedSiteEvidence(
+        evidence=SiteEvidence(origin="https://shop.example.in", pages=[home, *walled])
+    )
+    cited = {finding.page_url for finding in run_all(site).findings}
+    assert cited.isdisjoint({page.url for page in walled})

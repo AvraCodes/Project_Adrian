@@ -19,6 +19,7 @@ Output: a PageBlock (reason + plain message), or None when the page looks real
 import re
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 BlockReason = Literal[
     "refused", "rate_limited", "challenge", "not_found", "server_error", "load_failed", "empty"
@@ -101,6 +102,10 @@ def classify_page(
         return by_status
 
     if len(text) < EMPTY_TEXT_CHARS and element_count == 0:
+        # "202 Accepted" with nothing in it is how some firewalls (AWS WAF, Zepto) hold back
+        # a visitor they want to check: a bot check, not a broken page.
+        if status == 202:
+            return PageBlock("challenge", "The site showed a bot check instead of the page.")
         return PageBlock("empty", "The page showed no content.")
     return None
 
@@ -135,3 +140,45 @@ def parse_retry_after(value: str | None) -> float | None:
     except ValueError:
         return None
     return seconds if seconds >= 0 else None
+
+
+SlowDownAction = Literal["retry", "skip_section", "stop"]
+
+
+class SlowDownTracker:
+    """Decides what to do each time the site answers 429 ("slow down"), per scan.
+
+    - The first 429 anywhere: wait as long as the site asks, retry the page, and keep a
+      slower pace from then on.
+    - A later 429 on an ordinary section (Shopify throttles `/collections/*` for good):
+      skip the rest of that section, but keep visiting the others.
+    - A later 429 on an important page (home, legal, contact) or in a second section: the
+      site wants us gone, so stop visiting pages altogether.
+
+    Used by both the crawler and page capture, so the whole scan follows one rule.
+    """
+
+    def __init__(self) -> None:
+        self.waited = False
+        self.skipped_sections: set[str] = set()
+
+    def is_skipped(self, url: str) -> bool:
+        """True for a URL in a section that kept answering 429."""
+        return _section_of(url) in self.skipped_sections
+
+    def on_rate_limited(self, url: str, important: bool) -> SlowDownAction:
+        """Record a 429 for `url` and say whether to retry, skip its section, or stop."""
+        if not self.waited:
+            self.waited = True
+            return "retry"
+        section = _section_of(url)
+        if important or not section or self.skipped_sections:
+            return "stop"
+        self.skipped_sections.add(section)
+        return "skip_section"
+
+
+def _section_of(url: str) -> str:
+    """The first path segment ("collections" for /collections/bags); "" for the home page."""
+    path = urlsplit(url).path.strip("/")
+    return path.split("/", maxsplit=1)[0].lower() if path else ""

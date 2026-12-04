@@ -293,8 +293,9 @@ def test_crawl_delay_reaches_the_plan(serve_routes) -> None:
     assert plan.crawl_delay_s == 0.2
 
 
-def test_a_slow_down_answer_is_retried_once_then_discovery_stops(serve_routes) -> None:
-    """429 once: wait and retry the page. 429 again: stop asking for pages (rule 9)."""
+def test_a_slow_down_is_retried_once_then_its_section_is_skipped(serve_routes) -> None:
+    """429 once: wait, retry, slow down. 429 again on /a: skip the /a section only, so
+    /b (another section) is still found (Shopify throttles /collections for good)."""
     answers = iter([429, 200])
     hits: list[str] = []
 
@@ -325,5 +326,23 @@ def test_a_slow_down_answer_is_retried_once_then_discovery_stops(serve_routes) -
     assert hits == ["home 429", "home 200"]
     # After the first "slow down", the next request waited for the slower pace.
     assert asked_at["/a"] - started >= crawler.SLOWED_DOWN_DELAY_SECONDS
+    assert plan.rate_limited is False
+    assert plan.skipped_sections == ("a",)
+    assert plan.slowed_down is True
+    assert plan.urls == (f"{origin}/", f"{origin}/b")
+
+
+def test_a_slow_down_on_a_legal_page_stops_discovery(serve_routes) -> None:
+    """After one 429, a 429 on an important page (privacy) means the site wants us gone."""
+    limited = (429, {"Content-Type": "text/html", "Retry-After": "0"}, b"")
+    home = "<a href='/privacy'>Privacy</a><a href='/shop'>Shop</a>"
+    with serve_routes({"/": home, "/privacy": limited, "/shop": "<p>shop</p>"}) as origin:
+        plan = _crawl(origin, polite_delay_s=0)
     assert plan.rate_limited is True
-    assert plan.urls == (f"{origin}/",)
+    assert f"{origin}/shop" not in plan.urls
+
+
+def test_shopify_headers_are_noticed(serve_routes) -> None:
+    home = (200, {"Content-Type": "text/html", "x-shopid": "123"}, b"<p>shop</p>")
+    with serve_routes({"/": home}) as origin:
+        assert _crawl(origin).shopify is True
