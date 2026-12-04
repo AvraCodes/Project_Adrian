@@ -82,6 +82,7 @@ crawler never leaves the origin and respects a robots.txt disallow in the fixtur
 | 3.5 | `reporting/fingerprint.py` + `reporting/score.py` (ADR-0006, ADR-0013); pipeline writes findings + score in one transaction; `RULESET_VERSION` stored on the scan | backend-engineer |
 | 3.6 | `GET /api/scans/{id}/report` and `GET /api/checks`; Bruno + types | integration-engineer |
 | 3.7 | Unit test per check (fail + pass) + full fixture-site test (bad-shop finds all planted issues, good-shop zero `fail`) + `test_catalog_in_sync.py` (code IDs = DPDP_CHECKS.md IDs) + fingerprint stability test | qa-engineer |
+| 3.8 | Actionable findings (M3 review, Q12): each finding carries `review_question` (needs-review items), `legal_basis`, `screenshot_url` and `fix_group`; a `tip` result for best practice that costs no points | backend-engineer |
 
 **Branch:** `feat/m3-checks`
 **Acceptance:** bad-shop produces **exactly** the planted findings listed in

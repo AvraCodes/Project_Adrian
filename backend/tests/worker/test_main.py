@@ -7,29 +7,31 @@ on the last attempt, the scan is failed with a plain-language message.
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from adrian.db.models import Job, JobKind, JobStatus, Scan, ScanStatus
+from adrian.db.models import Job, JobKind, JobStatus, Page, Scan, ScanStatus
 from adrian.scanner.crawler import CrawlPlan
-from adrian.scanner.evidence import SiteEvidence
+from adrian.scanner.evidence import PageEvidence, SiteEvidence
 from adrian.scanner.page_capture import CaptureResult
 from adrian.worker import main, pipeline, queue
+
+
+def capture_nothing(
+    origin: str, _urls: object, *, pages_found: int, **_kwargs: object
+) -> CaptureResult:
+    """A capture that visits no pages (no browser needed)."""
+    return CaptureResult(SiteEvidence(origin=origin, pages_found=pages_found), False)
 
 
 @pytest.fixture(autouse=True)
 def no_stub_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the worker loop test offline; browser behavior has dedicated integration tests."""
     monkeypatch.setattr(pipeline, "crawl_site", lambda *_args, **_kwargs: CrawlPlan((), 0))
-    monkeypatch.setattr(
-        pipeline,
-        "capture_pages",
-        lambda origin, _urls, *, pages_found, **_kwargs: CaptureResult(
-            SiteEvidence(origin=origin, pages_found=pages_found), False
-        ),
-    )
+    monkeypatch.setattr(pipeline, "capture_pages", capture_nothing)
 
 
 def test_one_round_processes_one_job_end_to_end(
@@ -104,3 +106,97 @@ def test_worker_that_loses_its_lease_mid_scan_leaves_the_job_alone(
     assert taken_over.attempts == 2
     assert taken_over.last_error is None
     assert session.get_one(Scan, scan.id).status != ScanStatus.FAILED
+
+
+class WorkerKilled(BaseException):
+    """Stands in for SIGKILL: the worker stops dead, with no clean-up of any kind."""
+
+
+def test_scan_of_a_killed_worker_is_finished_by_another_after_the_lease_expires(
+    session: Session,
+    session_factory: sessionmaker[Session],
+    make_scan: Callable[..., Scan],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scan = make_scan()
+    job = queue.enqueue(session, JobKind.SCAN, {"scan_id": str(scan.id)})
+
+    # Worker A claims the job, saves one page, then is killed mid-scan.
+    def capture_then_die(origin: str, _urls: object, *, on_page, **_kwargs: object) -> None:  # noqa: ANN001
+        on_page(PageEvidence(url=origin + "/"), b"")
+        raise WorkerKilled
+
+    monkeypatch.setattr(pipeline, "capture_pages", capture_then_die)
+    with session_factory() as worker_a:
+        claimed = queue.claim_next(worker_a)
+    assert claimed is not None
+    with pytest.raises(WorkerKilled), session_factory() as worker_a:
+        pipeline.run_scan(worker_a, scan.id, lambda: None)
+    session.expire_all()
+    assert session.get_one(Scan, scan.id).pages_scanned == 1  # A really was mid-scan
+
+    # While A's lease is still valid nobody else may take the job.
+    monkeypatch.setattr(pipeline, "capture_pages", capture_nothing)
+    assert main.run_once(session_factory) is False
+
+    # The lease runs out; worker B's next ordinary round takes the job and finishes it.
+    session.execute(
+        update(Job)
+        .where(Job.id == job.id)
+        .values(lease_expires_at=func.now() - timedelta(seconds=1))
+    )
+    session.commit()
+    assert main.run_once(session_factory) is True
+
+    session.expire_all()
+    finished_job = session.get_one(Job, job.id)
+    assert finished_job.status == JobStatus.DONE and finished_job.attempts == 2
+    assert session.get_one(Scan, scan.id).status == ScanStatus.DONE
+    # B started fresh: A's half-finished page is gone.
+    assert session.scalar(select(func.count()).select_from(Page)) == 0
+
+
+def _run_loop_briefly(monkeypatch: pytest.MonkeyPatch, cleanup: Callable[..., None]) -> None:
+    """Run five rounds of the worker loop with the scheduler and queue stubbed out.
+
+    Rounds are counted, not timed, so a slow test machine can't change the outcome.
+    """
+    import threading
+
+    stop = threading.Event()
+    rounds = 0
+
+    def one_round(_factory) -> bool:
+        nonlocal rounds
+        rounds += 1
+        if rounds >= 5:
+            stop.set()
+        return True  # "did a job": go round again at once, no waiting
+
+    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)  # the pause after a failed round
+    monkeypatch.setattr(main, "run_scheduler", lambda _factory: None)
+    monkeypatch.setattr(main, "run_once", one_round)
+    monkeypatch.setattr(main, "run_cleanup", cleanup)
+    main.run_forever(None, stop)  # type: ignore[arg-type]
+
+
+def test_a_failed_cleanup_is_retried_sooner_than_a_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One database blip must not put off the next cleanup for 24 hours.
+    monkeypatch.setattr(main.retention, "CLEANUP_RETRY_SECONDS", 0)
+    calls: list[int] = []
+
+    def flaky_cleanup(_factory) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("database restarted")
+
+    _run_loop_briefly(monkeypatch, flaky_cleanup)
+
+    assert len(calls) == 2  # retried once, then a day away after the success
+
+
+def test_a_successful_cleanup_waits_a_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main.retention, "CLEANUP_RETRY_SECONDS", 0)
+    calls: list[int] = []
+    _run_loop_briefly(monkeypatch, lambda _factory: calls.append(1))
+    assert len(calls) == 1

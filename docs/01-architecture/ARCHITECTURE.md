@@ -143,7 +143,10 @@ sites      id (uuid) · origin (unique, canonical, e.g. https://shop.example.in)
            — the TARGET being scanned. Public, shared, owns no settings.
 
 monitors   id (uuid) · site_id → sites · verification_token · verified_at (null until verified)
-           rescan_every_hours (default 168) · created_at
+           rescan_every_hours (default 168) · verification_failures · verification_lost_at
+           · created_at
+           — ownership is re-checked before each scheduled re-scan; 2 failures in a row pause
+           the monitor (verified_at cleared, verification_lost_at set; ADR-0024).
            — an OWNER watching a site. v1 has one implicit owner; v2 adds workspace_id.
            Several monitors may watch the same site (ADR-0014).
 
@@ -153,24 +156,28 @@ scans      id (uuid) · site_id → sites · monitor_id → monitors (null for o
            region (where the scan ran, e.g. "ap-south-1")
            started_at · finished_at · stage_timings (JSONB: capture/enrich/check/score seconds)
            pages_found · pages_scanned · score (0–100, null until done)
-           ai_used (bool) · notice_draft (text, null) · error (text, null) · created_at
+           ai_used (bool) · notice_draft (text, null) · error (text, null)
+           · checks_not_run (JSONB list of check ids with no result, saved at scan time) · created_at
            UNIQUE partial index: one row per site_id WHERE status IN ('queued','running')
 
 pages      id · scan_id → scans · url · http_status · title
            screenshot_key (media-store key, not a file path) · evidence (JSONB = PageEvidence)
            created_at
 
-findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|pass
+findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|tip|pass
            severity: critical|high|medium|low · title · summary (plain language)
            fix (plain language steps) · page_url (null = site-wide) · evidence (JSONB)
            fingerprint (hash of check_id + page path + the evidence that identifies the problem,
            e.g. tracker domain or form field name — stable across scans) · created_at
 
 jobs       id · kind: scan · payload (JSONB, e.g. {"scan_id": …}) · status: queued|running|done|failed
+           priority (0 = a person is waiting, 1 = background, e.g. scheduled re-scans)
            run_after · attempts · max_attempts (3) · lease_expires_at · last_error · created_at
 
-ai_cache   key (hash of purpose + model + prompt version + input text) · result (JSONB) · created_at
-           — identical inputs (an unchanged privacy notice) are never paid for twice
+ai_cache   key (hash of purpose + model + prompt version + input text) · purpose · result (JSONB)
+           · cost_usd · created_at — a successful answer is reused for identical inputs (an
+           unchanged privacy notice); each paid call is one row, so today's spend is one sum;
+           refused or cut-off answers aren't reused and may be retried (ADR-0022)
 ```
 
 Why JSONB for evidence: evidence shapes will change often while we tune checks; a column
@@ -191,7 +198,8 @@ real schema.
    15 minutes, return it; if it has a scan queued or running, return that one (the partial
    unique index makes this race-safe); apply the per-IP rate limit.
 3. Insert `scan` (queued, current `ruleset_version`) + `job` → return `scan`.
-4. Worker claims the oldest due job (`SKIP LOCKED`) and takes a **lease** (`lease_expires_at`
+4. Worker claims the due job with the lowest `priority`, oldest first (`SKIP LOCKED`), so a
+   person's own scan goes ahead of scheduled re-scans, and takes a **lease** (`lease_expires_at`
    = now + 10 min). It **first deletes any pages/findings left by an earlier failed attempt**
    of this scan, so retries never duplicate data. Scan → `running`.
 5. **Stage 1 — capture.** Launch a **new browser for this scan** (closed at the end, so
@@ -229,13 +237,14 @@ actually stops trackers.
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
 | GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score) |
-| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings + pages + notice draft) |
-| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty) — feeds the home page |
+| GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first, each with `review_question`, `legal_basis`, `fix_group`, `screenshot_url` (ADR-0021) + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
+| GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |
 | GET | `/api/sites/{id}/scans` | – | list of `ScanOut` |
 | POST | `/api/sites/{id}/monitors` | – | `MonitorOut` (new token + verification instructions) |
 | GET | `/api/monitors/{id}` | – | `MonitorOut` |
-| POST | `/api/monitors/{id}/verify` | – | `MonitorOut` (checks meta tag / DNS TXT now) |
+| POST | `/api/monitors/{id}/verify` | – | `MonitorOut` (checks meta tag / DNS TXT now; one guarded GET of the home page, no redirects, 10 s, 1 MB; DNS via `dnspython`; shares the per-IP limit) |
+| POST | `/api/monitors/{id}/scan` | – | `ScanOut` ("Scan now" for a verified owner: 201 fresh scan, skipping the recent-result reuse; 200 `reused=true` if one is queued/running; 409 if not verified; shares the per-IP limit) |
 | GET | `/api/monitors/{id}/diff` | `?from=&to=` (default: last two scans) | `DiffOut` (new / fixed / unchanged; `ruleset_changed` flag) |
 | GET | `/media/{key}` | – | screenshots (v1: served by the API from local disk; later: signed URL from object storage) |
 
@@ -376,7 +385,11 @@ notice; secrets only in env vars.
 - **Logs:** structured (JSON in production) with `scan_id`, `job_id`, `stage`, `url`;
   `stage_timings` saved on every scan. An error tracker (e.g. Sentry) comes when we deploy —
   ask Avra first.
-- **Cleanup:** a daily job applies the retention rules in §11.
+- **Cleanup:** once a day the worker (`worker/retention.py`) applies the retention rules in
+  §11: finished scans older than 90 days are deleted with their files; screenshots of scans
+  older than 30 days are deleted unless the site has a *verified* monitor; done or failed
+  jobs older than 7 days are deleted; saved AI answers older than 90 days are deleted.
+  Queued and running scans are never touched. A failed run is retried after an hour.
 
 ## 13. Scaling path (when → what)
 

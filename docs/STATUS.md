@@ -2,24 +2,123 @@
 
 *Update in every PR. Newest information at the top of each section.*
 
-**Current milestone:** M2 — Scanner (done, PR open) → next: M3 checks engine
-**Last review:** [M1 review, 2026-12-02](05-reviews/review-m1-2026-12-02.md)
+**Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
+**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) + [CTO/backend view by Codex](05-reviews/review-m7-codex-2026-12-04.md).
+Codex findings: ownership re-check (#24), "Scan now" freshness (#27), production startup
+guard, client IP behind the proxy, URL-free logs and the metadata block (#26); logins, atomic
+AI budget, shared media store and network egress isolation are pre-launch gates ("Noticed")
 
 ## Milestones
 
 | Milestone | Status | PR |
 | --- | --- | --- |
-| M0 Bootstrap | Done — PR open | #2 |
-| M1 Data model, scan API, queue | Done — PR open | #5 |
-| M2 Scanner | Done — PR open | |
-| M3 Checks engine | Not started | |
-| M4 AI assist | Not started | |
-| M5 Report UI | Not started | |
-| M6 Monitoring + diff | Not started | |
-| M7 Hardening | Not started | |
+| M0 Bootstrap | Done — merged | #2 |
+| M1 Data model, scan API, queue | Done — merged | #5 |
+| M2 Scanner | Done — merged | #8, #9 |
+| M3 Checks engine | Done — merged | #11, #13 |
+| M4 AI assist | Done — merged | #14 |
+| M5 Report UI | Done — merged | #15 |
+| M6 Monitoring + diff | Done — merged | #17 |
+| M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
+  (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
+- Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
+  (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
+  it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
+  completes monitoring v1; email alerts come with logins.
+- Crawler fix: a site whose bare domain redirects to `www.` (licious.in, freshtohome.com, wakefit.co: most real sites) was crawled as zero pages. The crawler now treats `www.` and the bare host as one site, like page capture already did; the home page still leads the plan. Found by the first real scans on the pilot.
+- **Pilot live 2026-12-04** at https://adrian-pilot.indiasouthcentral.cloudapp.azure.com (Azure B2ats_v2, India South Central). First build ~5.5 min; HTTPS certificate in ~10 s; example.com scan done in ~30 s, score 80. Guide fixed: status commands need `--env-file`.
+- Deploy kit tuned for the free 1 GB Azure VM (Standard_B2ats_v2): 4 GB swap, worker shm 512 MB, SCAN_MAX_PAGES=20 in the example settings; ADR-0026 and deploy/README.md updated. Avra can't top up credit, so the pilot runs on free-tier hours.
+- M8 deploy kit (ADR-0026, `deploy/`): Docker images for the backend (with Chromium) and the
+  web app, a production Compose file (Postgres, migrations, API, one worker, web, Caddy with
+  automatic HTTPS), a server setup script and a step-by-step Azure guide. Tested locally
+  end to end: health OK, a real scan of example.com done with a screenshot served through
+  Caddy, JSON logs. From the Codex M7 review: production startup refuses development
+  settings (`ENVIRONMENT=production`), the API trusts Caddy's forwarded client IP for rate
+  limits, containers can't reach the cloud metadata service, and logs drop URL queries.
+- Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
+  checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
+  monitor, and the monitor page says "Verification lost". Verifying again resumes it.
+- Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
+  sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
+  sections) and the monitor page (verification steps, comparison, retry, not found).
+  `make test` runs them, and so does CI's web job (Avra approved the workflow edit).
+- Trust pass from the M7 review:
+  - the report shows "Most of these duties apply from 14 May 2027" under the score;
+  - an "AI draft, not reviewed by a lawyer" note sits above the notice draft;
+  - Save as PDF, with an optional "Prepared by" name kept in the browser (ADR-0023);
+  - step-by-step Shopify and WordPress instructions for the verification tag;
+  - the compliance-analyst softened four wordings (C02, C04, C06, C09). RULESET_VERSION
+    2026.12.8: finding text is saved with each scan, so the diff flags the change.
+- Worker fixes from the M7 review:
+  - the incomplete-scan note no longer blames the time limit when one page was just slow, and
+    it counts only pages that loaded;
+  - jobs carry a priority, so people's own scans go ahead of scheduled re-scans;
+  - the diff accepts its two scans in either order;
+  - an unreadable cached AI answer is asked again instead of turning the AI off for that input;
+  - a failed daily cleanup retries in an hour, not a day;
+  - saved AI answers are deleted after 90 days.
+- Avra answered Q4, Q13, Q14 and Q15 (ADR-0023 to ADR-0026).
+- M7 7.4 retention: once a day the worker deletes finished scans older than 90 days with their
+  files, screenshots older than 30 days unless the site has a verified monitor, and done or
+  failed jobs older than 7 days (files before rows, so a failure never strands files).
+- M7 7.4 logs: `LOG_FORMAT=json` gives one JSON object per line; lines written during a job
+  carry `job_id`, `scan_id` and `stage` (`adrian/logs.py`). Checked live on a real worker run.
+- M7 acceptance: a test kills a worker mid-scan (after it saved a page); nobody can take the
+  job while the lease holds; once it expires, the next worker round re-runs the scan from
+  scratch and finishes it.
+- M7 measurements (input for Q4): a 21-page local site scans in 57 s on average (62 s with
+  uncached AI); peak memory of the worker and Chromium is 478 MB
+  ([measurements](05-reviews/m7-measurements-2026-12-04.md)).
+- M7 7.6 README: how it works, a 10-minute demo script on bad-shop, retention and logs.
+- M6 monitoring: monitors with a random token; ownership verified by a home-page meta tag (one
+  guarded GET through the pinned transport) or a DNS TXT record (`dnspython`); the worker's
+  scheduler queues re-scans every 10 minutes for verified, due monitors only (the one-active-
+  scan index prevents duplicates); "what changed" by fingerprint with a `ruleset_changed`
+  flag; monitor page (verification steps with copy buttons, check now, scan now, what changed,
+  history) and "Watch this site for changes" on the report. Acceptance: verify a local site,
+  add a tracker, re-scan, the tracker shows under "new" (test). 400 backend tests.
+- M6 review fix: a problem the newer scan couldn't look at again (its page failed to load, or
+  its check didn't run) is listed under "Not checked this time", never "Fixed". Creating a
+  monitor now shares the per-visitor rate limit. CodeRabbit on #17: verification follows up
+  to two same-site redirects (apex to www), each checked by the guard, and unpacks gzip with a
+  1 MB cap (no zip bomb); the monitor page tells a failed comparison from "no history yet";
+  "Watch this site" can't be double-clicked into two monitors and shows its errors.
+- M5 report UI: home (URL form, plain-English errors from the API, the checks list from
+  `GET /api/checks`, link to Adrian's own privacy page), scan page (polls every 2 s, then the
+  report), report (score with a deduction strip that shows the maths, "Fix these first", problems,
+  review items with their yes/no question, tips, passed folded, proof folded under "What we saw",
+  legal basis, drafted notice rendered from Markdown with a copy button, pages checked,
+  disclaimer), print stylesheet, 375px layout. Screenshots in `docs/05-reviews/m5-screens/`.
+  Verified with a real scan of the bad-shop fixture through API, worker and real AI.
+- QA probes of real-site patterns (Codex, M3): two valid false passes fixed. C06 no longer
+  treats "Manage preferences" as a refusal; C09 passes only with a required parent step, not
+  wording. C07 and C12 no longer repeat C02's AI paragraph. C13's switcher finding declined:
+  the adopted rule accepts a switcher. RULESET_VERSION 2026.12.7.
+- M4 cost tuning (Avra: cheapest without losing quality): eval in `backend/evals/notice_ai.py`.
+  Grading stays on Sonnet 5.5 at low effort (100%, same as high); drafting moves to Haiku 5.5
+  with the disclaimer added by code (all checks pass). About $0.006 per scan instead of $0.026.
+  The live API test passes.
+- M4 AI assist (ADR-0022): `ai/` client (cached, budget-capped, never fails a scan), field
+  classification (Haiku 5.5), notice grading with verified quotes and a drafted notice (Sonnet 5.5),
+  enrich stage in the pipeline (`ai_used`, `notice_draft`); C02/C07/C12/C10 prefer AI notes
+  (pass or needs review only). With no key, scans are unchanged. The budget is a pre-call
+  cutoff (a call started just under it may end slightly over). 374 tests with a fake Claude;
+  one live test runs with `RUN_LIVE_AI=1` once the key is in `.env`. RULESET_VERSION 2026.12.6.
+- M3 task 3.8, actionable findings (Q12, ADR-0021): each finding carries a yes/no
+  `review_question`, its `legal_basis`, a `fix_group` and a `screenshot_url`; a no-cost `tip`
+  result for best practice (C01). One migration. RULESET_VERSION 2026.12.5.
+- M3 checks engine: legal basis of C01–C13 verified (Act from the Gazette; Rules quotes
+  `VERIFY-SOURCE` until Codex compares the MeitY PDF) and Avra adopted the eleven narrowings
+  (Q11, ADR-0020); check interface + registry; all 13 checks (deterministic and keyword-
+  fallback interpretive); fingerprints (ADR-0013) and score (ADR-0006) written with the scan
+  in one transaction; `GET /api/scans/{id}/report` (409 until done) and `GET /api/checks`;
+  Bruno + types. bad-shop yields exactly its planted findings, good-shop none (real Chromium
+  run). RULESET_VERSION 2026.12.4 after the CodeRabbit review (one manual
+  `@coderabbitai review` per PR into main: the repo has under 10 stars, so no auto-review).
 - Q9 hardening (ADR-0019): `canonical_origin` connects only to the addresses the guard
   checked (no DNS rebinding) and stops at a true 5 s wall-clock deadline (slow-drip safe);
   job leases fenced by attempt number, so a stale worker can't renew, complete or fail a job.
@@ -72,20 +171,48 @@
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
 
 ## In progress
-- Open PRs, in merge order: #3 CI → #1 planning pack → #2 M0 → #5 M1 → M2 (stacked); Avra merges
+- M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
-- M1 zoom-out review (CLAUDE.md §8), then M3 Checks engine.
+- M7: hardening and the real-world run (needs Avra's Q5 site list and the Q4 hosting choice).
 
 ## Blockers / waiting on Avra
-- **Q9:** approve or defer the proposed pre-pilot DNS pinning, absolute timeout and worker lease-fencing tasks from the M1 review.
+- **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything
+  still works without it (keyword fallbacks).
+- **Codex:** compare the Rules quotes with the official MeitY PDF (HANDOFF_PROMPTS.md, Prompt D).
+- **Before launch:** a privacy lawyer reviews L1–L11 (ADR-0020).
+- **Q5:** the list of real sites for the pilot scans.
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
-- **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
+- **Q4 decided 2026-12-04:** one VM in Mumbai with Docker Compose (ADR-0026). Creating the account and deploying wait for Avra (M8). Q13–Q15 answered (ADR-0023 to ADR-0025).
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- **First real scans from the pilot (2026-12-04):**
+  - Sites that build their links only in JavaScript (licious.in: 0 `<a>` links in the HTML) give a one-page scan: discovery reads raw HTML. v2: discover links from the rendered page, or read sitemap.xml.
+  - Cloudflare refuses some sites to any non-browser visitor (wakefit.co answers 403 even to curl with a browser user agent). The report's note covers it; nothing to fix on our side.
+  - outboxlabs.com redirects to itself forever (https -> http -> http), so Adrian refuses it with "redirects too many times". Correct; the site is misconfigured.
+  - mokobara.com: 12 pages opened on the 1 GB VM, all froze; the same pages load in ~7 s on a laptop. Likely memory pressure from heavy Shopify pages (screenshots ~2 MB). Check worker logs and `free -m` on the VM; options: longer page timeout, smaller screenshots, or more memory.
+- Before a public launch (Codex M7 review): logins and per-owner access to reports
+  (ADR-0008); an atomic AI budget before running two workers; a shared media store before the
+  API and worker run on separate machines; network-level egress isolation for the worker
+  (today: net_guard in code + the metadata block on the host). Nit: a real process-kill test
+  for worker crashes.
+- C09: the rule 10 (children) quote is still `VERIFY-SOURCE`. MeitY's PDF refused automated
+  reads, so someone must check r.10's text in a browser. A lawyer should also confirm the
+  C04 and C06 inferences before launch.
+- Adrian's own privacy page has a `[privacy contact email]` placeholder: needs Avra's real
+  address before launch.
+- C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
+  follow the switcher and check the linked page is translated (Codex QA probe, 2026-12-03).
+- Host-name lookups (`net_guard.resolve_host`, plain `getaddrinfo`) have no timeout of their
+  own, so a very slow DNS server can hold `POST /api/scans` or monitor verification past the
+  5 s / 10 s deadlines (CodeRabbit on #17). Fix in net_guard with a bounded lookup.
+- C05 children's-ads sub-check (s.9(3)) agreed for later (ADR-0020, L4): new check id plus a
+  RULESET_VERSION bump.
+- C03 sees the links inside a form but not the text around it, so a form explained only in
+  nearby prose is still reported (the fix, adding a link, is cheap).
 - `PageEvidence.capture_error` (new, M2 review) must be read by M3 checks: a failed page is
   "not checked", never "no forms / no trackers".
 - A robots.txt note is stored in `scans.error` while the scan is `done`; the report UI (M5)
@@ -109,6 +236,5 @@
 - Between retries (during backoff) a scan stays `running`; fine for the UI, revisit in M7.
 - `scans.site_id` / `scans.monitor_id` have no ON DELETE rule; decide with retention (M7) / monitors (M6).
 - Starlette warns that `TestClient` with `httpx` is deprecated (wants `httpx2`). Tests pass; revisit when it breaks or when we next touch test deps.
-- `LOG_FORMAT` is read but no logging setup exists yet; add with the worker (M1/M7).
 - `make test` needs Postgres running (`make db` first) — the health test uses the real DB on purpose.
 - Web uses ESLint 9 / TypeScript 5.9 because Next 15 and openapi-typescript require them; upgrading means moving to Next 16 later.

@@ -1,0 +1,25 @@
+meta {
+  name: Diff needs two scans
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/monitors/{{monitorId}}/diff
+  body: none
+  auth: none
+}
+
+tests {
+  test("answers 409 with a reason, or 200 once two scans exist", function () {
+    expect([200, 409]).to.include(res.getStatus());
+    if (res.getStatus() === 409) {
+      expect(res.getBody().detail).to.contain("two finished scans");
+    }
+  });
+}
+
+docs {
+  What changed between the site's last two finished scans: new, fixed and unchanged problems,
+  and whether our checks changed in between. 409 until two scans have finished.
+}

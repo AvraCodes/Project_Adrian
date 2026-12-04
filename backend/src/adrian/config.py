@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The repo-root `.env` is found relative to this file (backend/src/adrian/config.py), so
@@ -62,11 +62,34 @@ class Settings(BaseSettings):
     retention_scan_days: int = 90
 
     # Bumped whenever checks, severities or the tracker list change (ADR-0013).
-    ruleset_version: str = "2026.12.2"
+    ruleset_version: str = "2026.12.8"
 
     # Misc: log style, and the web app's address allowed by CORS.
     log_format: Literal["pretty", "json"] = "pretty"
     web_origin: str = "http://localhost:3000"
+
+    # "production" turns on the startup checks below; the deploy sets it (deploy/).
+    environment: Literal["development", "production"] = "development"
+
+    @model_validator(mode="after")
+    def _refuse_unsafe_production(self) -> "Settings":
+        """In production, fail at startup on settings only fit for a laptop (Codex M7 review).
+
+        A missing or half-filled production.env would otherwise start against the public
+        development password, allow scans of private addresses, or answer on plain HTTP.
+        """
+        if self.environment != "production":
+            return self
+        problems = []
+        if "adrian:adrian@" in self.database_url:
+            problems.append("DATABASE_URL uses the development password")
+        if self.allow_private_targets:
+            problems.append("ALLOW_PRIVATE_TARGETS must be false")
+        if not self.web_origin.startswith("https://"):
+            problems.append("WEB_ORIGIN must be an https:// address")
+        if problems:
+            raise ValueError("Unsafe production settings: " + "; ".join(problems))
+        return self
 
 
 @lru_cache

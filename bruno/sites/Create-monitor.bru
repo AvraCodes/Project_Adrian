@@ -1,0 +1,29 @@
+meta {
+  name: Create monitor
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/sites/{{siteId}}/monitors
+  body: none
+  auth: none
+}
+
+vars:post-response {
+  monitorId: res.body.id
+}
+
+tests {
+  test("creates an unverified monitor with both ways to verify", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().verified).to.equal(false);
+    expect(res.getBody().verification.meta_tag).to.contain('name="adrian-verification"');
+    expect(res.getBody().verification.dns_txt_value).to.match(/^adrian-verification=/);
+  });
+}
+
+docs {
+  Start watching a site (run "Create scan" first; it sets `siteId`). Re-scans only begin after
+  the owner verifies with the meta tag or DNS record shown in the reply. Sets `monitorId`.
+}

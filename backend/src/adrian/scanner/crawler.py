@@ -45,6 +45,12 @@ class CrawlPlan:
     # Set when robots.txt stopped us from visiting even the home page: "disallowed" when the
     # site asks crawlers to stay out, "unreachable" when robots.txt could not be read.
     robots_block: Literal["disallowed", "unreachable"] | None = None
+    # Links we followed that answered with an error (4xx/5xx), as (url, status). They are
+    # never captured, but a check needs to know, e.g. that the privacy notice link is broken.
+    error_pages: tuple[tuple[str, int], ...] = ()
+    # Pages that were too slow to answer within their own time limit while the scan still had
+    # time left. They count as found but can't be checked; the report's note says so.
+    slow_pages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +141,11 @@ def _discover(
     queue: list[tuple[int, int, str]] = []
     found: set[str] = set()
     not_pages: set[str] = set()
+    error_pages: list[tuple[str, int]] = []
+    slow_pages: list[str] = []
+    # Where each redirect came from, so an error at the end of a chain (/privacy -> /gone ->
+    # 404) is also recorded against the links that pointed into it.
+    redirected_from: dict[str, list[str]] = {}
     page_order = 0
     _enqueue(queue, found, origin_root, origin_root, "home", False, page_order)
     html_pages: list[str] = []
@@ -151,19 +162,33 @@ def _discover(
         fetches_left -= 1
         try:
             document = _fetch_document(client, url, page_timeout_s, deadline, MAX_DISCOVERY_BYTES)
+        except httpx.TimeoutException:
+            # The page stopped answering part-way (e.g. headers, then nothing): slow, not
+            # missing, unless the whole scan ran out of time.
+            if _deadline_passed(deadline):
+                partial = True
+                not_pages.add(url)
+            else:
+                slow_pages.append(url)
+            continue
         except httpx.HTTPError:
             not_pages.add(url)
             continue
 
-        # A slow page is cut off: it is not used, and the plan is marked incomplete.
+        # A slow page is cut off and not used. If the whole scan ran out of time, the plan is
+        # incomplete; if only this page was slow, we note it and carry on with the others.
         if document.timed_out:
-            partial = True
-            not_pages.add(url)
+            if _deadline_passed(deadline):
+                partial = True
+                not_pages.add(url)
+            else:
+                slow_pages.append(url)
         elif document.status in REDIRECT_STATUSES:
             # Follow on-site redirects as new candidates; `found` dedupes `/a` -> `/a/`.
             not_pages.add(url)
             destination = _redirect_target(url, document.location)
             if destination and _same_origin(destination, origin_root):
+                redirected_from.setdefault(destination, []).append(url)
                 page_order += 1
                 _enqueue(queue, found, origin_root, destination, "", False, page_order)
         elif 200 <= document.status < 300 and _is_html(document):
@@ -183,22 +208,37 @@ def _discover(
                     page_order,
                 )
         else:
-            # Errors and non-HTML files (PDFs, images) are never captured as pages.
+            # Errors and non-HTML files (PDFs, images) are never captured as pages. Errors
+            # are remembered, so checks can report a broken link (e.g. to the notice).
             not_pages.add(url)
+            if document.status >= 400:
+                for broken in _redirect_sources(url, redirected_from):
+                    error_pages.append((broken, document.status))
         if queue and polite_delay_s > 0:
             remaining_s = _remaining_timeout(polite_delay_s, deadline)
             if remaining_s > 0:
                 time.sleep(remaining_s)
     partial = partial or (bool(queue) and _deadline_passed(deadline))
 
-    # Legal and contact pages go first, but the home page always leads.
+    # Legal and contact pages go first, but the home page always leads. The home page is
+    # the starting address, or the page it redirected to (e.g. `licious.in` -> `www.`).
     capture_order = {url: index for index, url in enumerate(html_pages)}
     html_pages.sort(key=lambda url: (capture_priorities.get(url, 7), capture_order[url]))
-    if origin_root in html_pages:
-        html_pages.remove(origin_root)
-        html_pages.insert(0, origin_root)
+    home = next(
+        (url for url in html_pages if origin_root in _redirect_sources(url, redirected_from)),
+        None,
+    )
+    if home is not None:
+        html_pages.remove(home)
+        html_pages.insert(0, home)
     crawlable_found = sum(_robots_allows(robots, url) for url in found - not_pages)
-    return CrawlPlan(tuple(html_pages), crawlable_found, partial=partial)
+    return CrawlPlan(
+        tuple(html_pages),
+        crawlable_found,
+        partial=partial,
+        error_pages=tuple(error_pages),
+        slow_pages=tuple(slow_pages),
+    )
 
 
 def _fetch_robots(
@@ -329,6 +369,17 @@ def _is_html(document: _Document) -> bool:
     return "<html" in document.text[:512].lower()
 
 
+def _redirect_sources(url: str, redirected_from: dict[str, list[str]]) -> list[str]:
+    """`url` plus every URL whose redirects led to it (a chain is at most a few hops)."""
+    found, todo = [url], [url]
+    while todo:
+        for source in redirected_from.get(todo.pop(), []):
+            if source not in found:
+                found.append(source)
+                todo.append(source)
+    return found
+
+
 def _redirect_target(url: str, location: str | None) -> str | None:
     """Resolve a redirect target; the caller rejects it if it leaves the starting origin."""
     return urljoin(url, location) if location else None
@@ -369,7 +420,13 @@ def _page_priority(url: str, label: str, source_has_form: bool) -> int:
 
 
 def _same_origin(candidate: str, origin: str) -> bool:
-    """Compare scheme, hostname and effective port; paths do not affect origin."""
+    """Compare scheme, hostname and effective port; paths do not affect origin.
+
+    A leading `www.` is ignored on both sides. A site's identity drops it (ARCHITECTURE §5),
+    so a scan of `licious.in` starts at `https://licious.in/` and must be allowed to follow
+    the site's own redirect to `https://www.licious.in/`. Page capture already treats the
+    two the same way (`page_capture._same_site`).
+    """
     try:
         candidate_parts = urlsplit(candidate)
         origin_parts = urlsplit(origin)
@@ -383,9 +440,14 @@ def _same_origin(candidate: str, origin: str) -> bool:
         return False
     return (
         candidate_parts.scheme.lower() == origin_parts.scheme.lower()
-        and candidate_parts.hostname.lower() == origin_parts.hostname.lower()
+        and _without_www(candidate_parts.hostname) == _without_www(origin_parts.hostname)
         and candidate_port == origin_port
     )
+
+
+def _without_www(hostname: str) -> str:
+    """Lower-case host name with one leading `www.` removed."""
+    return hostname.lower().removeprefix("www.")
 
 
 def _without_fragment(url: str) -> str:

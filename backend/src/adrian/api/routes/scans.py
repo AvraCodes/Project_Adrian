@@ -30,6 +30,7 @@ from adrian.api.schemas import ScanCreate, ScanOut
 from adrian.config import get_settings
 from adrian.db.models import JobKind, Scan, ScanStatus, ScanTrigger, Site
 from adrian.db.session import get_session
+from adrian.logs import safe_url
 from adrian.scanner.urls import canonical_origin, normalise_input
 from adrian.worker import queue
 
@@ -74,7 +75,7 @@ def resolve_origin(raw_url: str) -> str:
     except ValueError as err:
         # The scanner's errors carry a user-friendly message (str) and a technical one
         # (.detail) for us. Only the friendly one leaves the API.
-        logger.info("Scan request refused for %r: %s", raw_url, getattr(err, "detail", err))
+        logger.info("Scan request refused for %r: %s", safe_url(raw_url), type(err).__name__)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(err)) from err
 
 
@@ -94,15 +95,20 @@ def find_or_create_site(session: Session, origin: str) -> Site:
     return site
 
 
+def find_active_scan(session: Session, site: Site) -> Scan | None:
+    """The site's scan that is still queued or running, if any (at most one per site)."""
+    return session.scalar(
+        select(Scan).where(Scan.site_id == site.id, Scan.status.in_(ACTIVE_STATUSES))
+    )
+
+
 def find_reusable_scan(session: Session, site: Site) -> Scan | None:
     """A scan we should hand back instead of starting a new one, if any.
 
     Either one that is still queued/running (never run two scans of one site at once), or
     one that finished successfully within SCAN_REUSE_MINUTES (the site barely changed).
     """
-    active = session.scalar(
-        select(Scan).where(Scan.site_id == site.id, Scan.status.in_(ACTIVE_STATUSES))
-    )
+    active = find_active_scan(session, site)
     if active is not None:
         return active
     reuse_after = datetime.now(UTC) - timedelta(minutes=get_settings().scan_reuse_minutes)
@@ -118,11 +124,15 @@ def find_reusable_scan(session: Session, site: Site) -> Scan | None:
     )
 
 
-def create_scan(session: Session, site: Site) -> Scan | None:
-    """Insert a queued scan and its job, committed together. None if we lost a race."""
+def create_scan(session: Session, site: Site, monitor_id: uuid.UUID | None = None) -> Scan | None:
+    """Insert a queued scan and its job, committed together. None if we lost a race.
+
+    `monitor_id` is set when an owner asks for the scan from their monitor page.
+    """
     settings = get_settings()
     scan = Scan(
         site_id=site.id,
+        monitor_id=monitor_id,
         status=ScanStatus.QUEUED,
         trigger=ScanTrigger.MANUAL,
         ruleset_version=settings.ruleset_version,
@@ -170,6 +180,9 @@ def create_or_reuse_scan(
     # 4. Hand back an existing scan when there is one.
     existing = find_reusable_scan(session, site)
     if existing is not None:
+        # A queued scheduled re-scan now has a person waiting for it: let it go first.
+        if existing.status == ScanStatus.QUEUED:
+            queue.promote_scan_job(session, str(existing.id))
         response.status_code = status.HTTP_200_OK
         return to_scan_out(existing, origin, reused=True)
 

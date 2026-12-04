@@ -6,88 +6,23 @@ Chromium. Nothing may leave the test machine, so tests that need a "public" site
 and the proxy's socket connect instead of touching the internet.
 
 Fixtures:
-- `chromium_available`: skips browser tests when Chromium isn't installed. When the
-  environment variable ADRIAN_REQUIRE_BROWSER is "1" (CI sets it), a missing Chromium is a
-  test failure instead of a skip, so browser tests can never silently stop running.
-- `serve_routes`: a tiny scriptable web server; each path maps to a status, headers and body,
-  or to a function that writes its own (slow or odd) response. A plain string is HTML.
+- `chromium_available` lives in tests/conftest.py (the checks' acceptance test uses it too).
+- `serve_routes` lives in tests/conftest.py (API tests use it too): a scriptable local web
+  server for crawl and capture tests.
 - `pinned_public_host`: makes `shop.test` look like a public host (8.8.8.8) whose traffic
   is quietly delivered to a local server, and records every upstream connection the proxy
   attempts. This lets tests run with the private-address flag OFF, like production.
 """
 
 import ipaddress
-import os
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from threading import Thread
 
 import pytest
-from playwright.sync_api import sync_playwright
 
 from adrian.scanner import egress_proxy, net_guard
 
-# A route is an HTML string (served as 200 text/html), a fixed (status, headers, body)
-# answer, or a function that writes the response itself, e.g. one byte per second.
-RouteAnswer = str | tuple[int, dict[str, str], bytes] | Callable[[BaseHTTPRequestHandler], None]
-
 PUBLIC_TEST_HOST = "shop.test"
 PUBLIC_TEST_ADDRESS = "8.8.8.8"
-
-
-@pytest.fixture(scope="session")
-def chromium_available() -> None:
-    """Run browser integration tests only when Chromium was installed (required in CI)."""
-    with sync_playwright() as playwright:
-        executable = Path(playwright.chromium.executable_path)
-    if not executable.is_file():
-        message = "Chromium is not installed in this environment"
-        if os.environ.get("ADRIAN_REQUIRE_BROWSER") == "1":
-            pytest.fail(f"{message}, but ADRIAN_REQUIRE_BROWSER=1 requires it")
-        pytest.skip(message)
-
-
-@pytest.fixture
-def serve_routes() -> Callable[[dict[str, RouteAnswer]], AbstractContextManager[str]]:
-    """Serve a dict of path -> answer on a random localhost port until the context exits."""
-
-    @contextmanager
-    def serve(routes: dict[str, RouteAnswer]) -> Iterator[str]:
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *_args: object) -> None:
-                """Keep test output quiet."""
-
-            def do_GET(self) -> None:
-                """Answer from the routes table; unknown paths are a plain 404."""
-                answer = routes.get(self.path.split("?", maxsplit=1)[0])
-                if callable(answer):
-                    answer(self)
-                    return
-                if isinstance(answer, str):
-                    answer = (200, {"Content-Type": "text/html; charset=utf-8"}, answer.encode())
-                status, headers, body = answer or (404, {}, b"not found")
-                self.send_response(status)
-                for name, value in headers.items():
-                    self.send_header(name, value)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        server.daemon_threads = True
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            yield f"http://127.0.0.1:{server.server_port}"
-        finally:
-            server.shutdown()
-            thread.join(timeout=5)
-            server.server_close()
-
-    return serve
 
 
 @dataclass

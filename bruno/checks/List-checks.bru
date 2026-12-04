@@ -1,0 +1,26 @@
+meta {
+  name: List checks
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/checks
+  body: none
+  auth: none
+}
+
+tests {
+  test("lists all thirteen DPDP checks in order", function () {
+    expect(res.getStatus()).to.equal(200);
+    const ids = res.getBody().map((check) => check.id);
+    expect(ids).to.have.length(13);
+    expect(ids[0]).to.equal("C01");
+    expect(ids[12]).to.equal("C13");
+  });
+}
+
+docs {
+  Every DPDP check Adrian runs, with its title, one-line description, certainty and default
+  severity, for the home page. Comes straight from each check's CheckMeta in code.
+}

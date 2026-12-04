@@ -1,0 +1,132 @@
+/**
+ * Scan page: live progress while Adrian scans, then the report.
+ *
+ * Big picture: the home page sends people here right after starting a scan. We ask the
+ * API for the scan's status every 2 seconds (pages checked of pages found) until it is
+ * done or failed. When done, we load the full report once and stop polling.
+ */
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { use, useEffect, useRef, useState } from "react";
+import { ProgressBar } from "@/components/ProgressBar";
+import { ReportView } from "@/components/ReportView";
+import { createMonitor, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
+import { siteName } from "@/lib/report";
+
+const POLL_MS = 2000;
+// A scan keeps running on the server even if one status check fails (a Wi-Fi blip), so we
+// only give up after this many failures in a row, or at once if the scan doesn't exist.
+const MAX_FAILED_POLLS = 3;
+
+type View =
+  | { kind: "loading" }
+  | { kind: "scanning"; scan: ScanOut }
+  | { kind: "report"; report: ReportOut }
+  | { kind: "failed"; message: string };
+
+export default function ScanPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
+  const [view, setView] = useState<View>({ kind: "loading" });
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failedPolls = 0;
+
+    async function poll() {
+      const result = await getScan(id);
+      if (!active) return;
+      if (!result.ok) {
+        failedPolls += 1;
+        if (result.status === 404 || failedPolls >= MAX_FAILED_POLLS) {
+          setView({ kind: "failed", message: result.message });
+        } else {
+          timer = setTimeout(poll, POLL_MS);
+        }
+        return;
+      }
+      failedPolls = 0;
+      const scan = result.data;
+      if (scan.status === "failed") {
+        setView({ kind: "failed", message: scan.error ?? "This scan couldn't be finished." });
+      } else if (scan.status === "done") {
+        const report = await getReport(id);
+        if (!active) return;
+        setView(report.ok ? { kind: "report", report: report.data } : { kind: "failed", message: report.message });
+      } else {
+        setView({ kind: "scanning", scan });
+        timer = setTimeout(poll, POLL_MS);
+      }
+    }
+
+    poll();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [id]);
+
+  // From a report, an owner can start watching the site (M6 monitoring). The ref stops a
+  // double click from creating two monitors; a failure is shown next to the button.
+  const watchingRef = useRef(false);
+  const [watching, setWatching] = useState(false);
+  const [watchError, setWatchError] = useState<string | null>(null);
+  async function watch(siteId: string) {
+    if (watchingRef.current) return;
+    watchingRef.current = true;
+    setWatching(true);
+    setWatchError(null);
+    const result = await createMonitor(siteId);
+    if (result.ok) return router.push(`/monitors/${result.data.id}`);
+    watchingRef.current = false;
+    setWatching(false);
+    setWatchError(result.message);
+  }
+
+  if (view.kind === "report") {
+    const siteId = view.report.scan.site_id;
+    return (
+      <ReportView
+        report={view.report}
+        onWatch={() => watch(siteId)}
+        watching={watching}
+        watchError={watchError}
+      />
+    );
+  }
+  if (view.kind === "failed") {
+    return (
+      <section className="space-y-4" aria-live="polite">
+        <h1 className="text-2xl font-semibold">We couldn&rsquo;t finish this scan</h1>
+        <p>{view.message}</p>
+        <Link href="/">Start a new scan</Link>
+      </section>
+    );
+  }
+
+  const scan = view.kind === "scanning" ? view.scan : null;
+  const site = scan ? siteName(scan.origin) : "the website";
+  const progress =
+    scan && scan.pages_found > 0
+      ? `Checked ${scan.pages_scanned} of ${scan.pages_found} pages.`
+      : "Finding the site's pages.";
+  return (
+    <section className="space-y-6" aria-live="polite">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold break-words">Scanning {site}</h1>
+        <p className="text-muted">
+          {scan?.status === "queued" ? "Waiting for a free scanner." : progress} This usually
+          takes two to three minutes. You can leave this page open.
+        </p>
+      </div>
+      <ProgressBar
+        done={scan?.pages_scanned ?? 0}
+        total={scan?.pages_found ?? 0}
+        label={`Scan progress for ${site}`}
+      />
+    </section>
+  );
+}

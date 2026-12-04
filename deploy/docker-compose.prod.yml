@@ -1,0 +1,101 @@
+# Adrian in production: everything on one machine (ADR-0026).
+#
+# Big picture: Postgres, a one-off migration step, the API, the scan worker, the web app,
+# and Caddy in front for HTTPS. Only Caddy is reachable from outside. Settings and secrets
+# come from deploy/production.env (never committed); see deploy/README.md.
+#
+# Run from the repo root:
+#   docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml up -d --build
+
+x-backend: &backend
+  build:
+    context: ..
+    dockerfile: deploy/backend.Dockerfile
+  image: adrian-backend
+  env_file: production.env
+  environment:
+    DATABASE_URL: postgresql+psycopg://adrian:${POSTGRES_PASSWORD}@db:5432/adrian
+    MEDIA_DIR: /data/media
+    WEB_ORIGIN: https://${ADRIAN_DOMAIN}
+    ALLOW_PRIVATE_TARGETS: "false"   # never true in production (ADR-0010)
+    ENVIRONMENT: production          # startup refuses development-only settings
+    LOG_FORMAT: json
+  volumes:
+    - media:/data/media
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: adrian
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: adrian
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adrian -d adrian"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Applies database migrations, then exits. The API and worker wait for it.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    # Caddy is the only client, so trust its X-Forwarded-For: the per-visitor rate limit
+    # then sees the visitor's address, not Caddy's. The API port is not published.
+    command:
+      ["uvicorn", "adrian.api.main:app", "--host", "0.0.0.0", "--port", "8000",
+       "--proxy-headers", "--forwarded-allow-ips", "*"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "adrian.worker.main"]
+    # Chromium needs more shared memory than Docker's 64 MB default. This is a ceiling,
+    # not a reservation; 512 MB fits the 1 GB free-tier VM (ADR-0026).
+    shm_size: 512mb
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${ADRIAN_DOMAIN}
+    image: adrian-web
+    restart: unless-stopped
+
+  caddy:
+    # Pinned: the floating caddy:2 build (Nov 2026) crashed on ARM Docker in testing.
+    image: caddy:2.10.2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ADRIAN_DOMAIN: ${ADRIAN_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped
+
+volumes:
+  db:
+  media:
+  caddy-data:

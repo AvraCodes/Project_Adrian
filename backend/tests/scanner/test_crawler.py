@@ -95,6 +95,27 @@ def test_slow_drip_page_is_cut_off_at_the_scan_deadline(serve_routes) -> None:
     assert f"{origin}/trickle" not in plan.urls
 
 
+def test_a_page_that_stops_answering_counts_as_slow(serve_routes, monkeypatch) -> None:
+    """A read timeout raised mid-page is a slow page, not a missing one."""
+    import httpx
+
+    real_fetch = crawler._fetch_document
+
+    def fetch(client, url, *args, **kwargs):
+        if url.endswith("/trickle"):
+            raise httpx.ReadTimeout("no more bytes")
+        return real_fetch(client, url, *args, **kwargs)
+
+    monkeypatch.setattr(crawler, "_fetch_document", fetch)
+    routes = {"/": HOME_WITH_TRICKLE, "/trickle": "<html>x</html>", "/privacy": "<html>p</html>"}
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    assert plan.partial is False
+    assert plan.slow_pages == (f"{origin}/trickle",)
+    assert plan.pages_found == 3
+
+
 def test_slow_drip_page_is_cut_off_by_the_page_clock(serve_routes) -> None:
     """Without a scan deadline, the per-page wall clock still stops a slow drip."""
     routes = {"/": HOME_WITH_TRICKLE, "/trickle": _trickle, "/privacy": "<html>notice</html>"}
@@ -104,7 +125,10 @@ def test_slow_drip_page_is_cut_off_by_the_page_clock(serve_routes) -> None:
         elapsed = time.monotonic() - started
 
     assert elapsed < 6
-    assert plan.partial is True
+    # Only one page was slow and the scan had time left, so the plan is not "partial".
+    assert plan.partial is False
+    assert plan.slow_pages == (f"{origin}/trickle",)
+    assert plan.pages_found == 3
     assert set(plan.urls) == {f"{origin}/", f"{origin}/privacy"}
 
 
@@ -188,4 +212,66 @@ def test_plan_holds_only_html_pages_and_dedupes_redirect_targets(serve_routes) -
         plan = _crawl(origin)
 
     assert plan.urls == (f"{origin}/", f"{origin}/privacy/")
+    assert plan.pages_found == 2
+
+
+def test_a_link_that_redirects_to_a_404_is_recorded_as_broken(serve_routes) -> None:
+    """/privacy -> /gone -> 404: the error is recorded against /privacy too (C01 uses it)."""
+    routes = {
+        "/": '<html><a href="/privacy">Privacy</a></html>',
+        "/privacy": (301, {"Location": "/gone"}, b""),
+    }
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    broken = dict(plan.error_pages)
+    assert broken[f"{origin}/gone"] == 404
+    assert broken[f"{origin}/privacy"] == 404
+
+
+def test_bare_domain_that_redirects_to_www_is_crawled(
+    serve_routes, pinned_public_host, monkeypatch
+) -> None:
+    """`shop.test` -> `www.shop.test` (like licious.in): pages are found, home page first.
+
+    Before this fix the crawler treated the `www.` redirect as leaving the site and found
+    nothing, so most real sites scanned as "couldn't load any page".
+    """
+    from adrian.scanner import net_guard
+
+    # Make www.shop.test resolve like shop.test, so both reach the same local server.
+    resolve_pinned = net_guard.resolve_host
+    monkeypatch.setattr(
+        net_guard,
+        "resolve_host",
+        lambda host: resolve_pinned("shop.test" if host == "www.shop.test" else host),
+    )
+
+    def home(handler) -> None:
+        # The bare domain only redirects; the real home page lives on www.
+        if handler.headers.get("Host", "").startswith("www."):
+            body = b'<html><a href="/privacy">Privacy</a></html>'
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/html")
+        else:
+            body = b""
+            handler.send_response(301)
+            handler.send_header("Location", "http://www.shop.test/")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    routes = {"/": home, "/privacy": "<html>notice</html>"}
+    with serve_routes(routes) as local_origin, EgressProxy(allow_private=False) as proxy:
+        pinned_public_host.local_port = int(local_origin.rsplit(":", 1)[1])
+        plan = crawl_site(
+            pinned_public_host.origin,
+            proxy_url=proxy.url,
+            user_agent=USER_AGENT,
+            max_pages=5,
+            page_timeout_s=5,
+            polite_delay_s=0,
+        )
+
+    assert plan.urls == ("http://www.shop.test/", "http://www.shop.test/privacy")
     assert plan.pages_found == 2

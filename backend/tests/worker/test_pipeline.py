@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from adrian.checks import REGISTRY
 from adrian.config import get_settings
 from adrian.db.models import (
     Finding,
@@ -99,7 +100,10 @@ def test_retried_scan_clears_leftover_rows_and_finishes(
     session.expire_all()
     finished = session.get_one(Scan, scan.id)
     assert _count(session, Page, scan) == 1
-    assert _count(session, Finding, scan) == 0
+    # The earlier attempt's finding is gone; this attempt wrote one result per check.
+    fingerprints = session.scalars(select(Finding.fingerprint).where(Finding.scan_id == scan.id))
+    assert "fp" not in set(fingerprints)
+    assert _count(session, Finding, scan) == len(REGISTRY)
     assert finished.status == ScanStatus.DONE
     assert finished.started_at is not None and finished.finished_at is not None
     assert finished.pages_found == 1 and finished.pages_scanned == 1
@@ -200,3 +204,186 @@ def test_scan_whose_job_gave_up_is_failed(session: Session, make_scan: Callable[
     session.expire_all()
     assert session.get_one(Scan, stuck.id).status == ScanStatus.FAILED
     assert session.get_one(Scan, healthy.id).status == ScanStatus.RUNNING
+
+
+def test_findings_and_score_are_saved_with_the_finished_scan(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    # The fake capture returns one bare page: no privacy notice and no privacy contact.
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    rows = session.scalars(select(Finding).where(Finding.scan_id == scan.id)).all()
+    failed = {row.check_id for row in rows if row.result == FindingResult.FAIL}
+    assert {"C01", "C08"} <= failed
+    assert all(len(row.fingerprint) == 32 for row in rows)
+    assert finished.score is not None and finished.score < 100
+    assert "checks" in finished.stage_timings
+
+
+def test_scan_with_no_readable_page_gets_no_findings_and_no_score(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # robots.txt blocked everything: nothing was captured, so there is nothing to judge.
+    monkeypatch.setattr(pipeline, "crawl_site", lambda origin, **_kwargs: CrawlPlan((), 0))
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    assert _count(session, Finding, scan) == 0
+    assert session.get_one(Scan, scan.id).score is None
+
+
+def test_a_retry_forgets_the_previous_attempts_score_and_timings(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    scan = make_scan(status=ScanStatus.RUNNING)
+    scan.score = 42
+    scan.stage_timings = {"capture": 9.9}
+    scan.checks_not_run = ["C05"]
+    session.commit()
+
+    pipeline._start_fresh(session, scan.id, LocalMediaStore(get_settings().media_dir))
+
+    session.expire_all()
+    fresh = session.get_one(Scan, scan.id)
+    assert fresh.score is None
+    assert fresh.stage_timings == {}
+    assert fresh.checks_not_run == []
+
+
+def test_a_crashed_check_means_no_score(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One check breaking must not leave a better-looking score than the site deserves.
+    real_run_all = pipeline.run_all
+
+    def run_all_with_a_crash(site):
+        run = real_run_all(site)
+        return run.model_copy(update={"crashed_checks": ["C04"]})
+
+    monkeypatch.setattr(pipeline, "run_all", run_all_with_a_crash)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.status == ScanStatus.DONE
+    assert finished.score is None
+    assert _count(session, Finding, scan) > 0  # the checks that ran are kept
+
+
+def test_checks_not_run_are_saved_with_the_scan(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_run_all = pipeline.run_all
+    monkeypatch.setattr(
+        pipeline,
+        "run_all",
+        lambda site: real_run_all(site).model_copy(update={"crashed_checks": ["C04"]}),
+    )
+    crashed = make_scan(status=ScanStatus.RUNNING)
+    pipeline.run_scan(session, crashed.id, renew_lease=lambda: None)
+
+    # And a scan with no readable page lists every check as not run.
+    monkeypatch.setattr(pipeline, "crawl_site", lambda origin, **_kwargs: CrawlPlan((), 0))
+    empty = make_scan(status=ScanStatus.RUNNING)
+    pipeline.run_scan(session, empty.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    assert session.get_one(Scan, crashed.id).checks_not_run == ["C04"]
+    assert session.get_one(Scan, empty.id).checks_not_run == sorted(REGISTRY)
+
+
+def test_with_ai_the_draft_notice_is_saved_and_ai_used_is_set(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrian.ai.enrich import Enrichment
+    from adrian.scanner.evidence import EnrichedSiteEvidence
+
+    def fake_enrich(evidence, ai, **_models):
+        site = EnrichedSiteEvidence(evidence=evidence)
+        return Enrichment(site=site, notice_draft="# Draft notice", ai_used=True)
+
+    monkeypatch.setattr(pipeline, "enrich", fake_enrich)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.ai_used is True
+    assert finished.notice_draft == "# Draft notice"
+    assert "enrich" in finished.stage_timings
+
+
+# --- notes for incomplete scans (M7 task 7.3) ---------------------------------------------
+
+
+def _plan(**fields) -> CrawlPlan:
+    return CrawlPlan(urls=fields.pop("urls", ()), pages_found=fields.pop("found", 0), **fields)
+
+
+def _captured(pages, partial: bool = False) -> CaptureResult:
+    return CaptureResult(SiteEvidence(origin="https://shop.example.in", pages=pages), partial)
+
+
+def test_note_when_the_home_page_refuses_automated_visitors() -> None:
+    plan = _plan(error_pages=(("https://shop.example.in/", 403),))
+    note = pipeline.scan_note(plan, _captured([]))
+    assert note is not None and "HTTP 403" in note and "allow Adrian" in note
+
+
+def test_note_when_nothing_loaded() -> None:
+    note = pipeline.scan_note(_plan(), _captured([]))
+    assert note is not None and note.startswith("We couldn't load any page")
+
+
+def test_note_when_every_page_broke() -> None:
+    broken = PageEvidence(url="https://shop.example.in/", capture_error="froze")
+    note = pipeline.scan_note(_plan(found=1), _captured([broken]))
+    assert note is not None and note.startswith("Every page we opened froze")
+
+
+def test_note_when_the_time_limit_cut_the_scan_short() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    note = pipeline.scan_note(_plan(found=12), _captured([ok], partial=True))
+    assert note == (
+        "We hit the time limit before checking every page: this report covers 1 of the 12 "
+        "pages we found."
+    )
+
+
+def test_time_limit_note_counts_only_pages_that_loaded() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    broken = PageEvidence(url="https://shop.example.in/faq", capture_error="froze")
+    note = pipeline.scan_note(_plan(found=12), _captured([ok, broken], partial=True))
+    assert note is not None and "covers 1 of the 12" in note
+
+
+def test_note_when_one_page_was_slow_but_time_was_left() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    plan = _plan(found=3, slow_pages=("https://shop.example.in/blog",))
+    note = pipeline.scan_note(plan, _captured([ok]))
+    assert note == (
+        "1 page was too slow or failed to load, so this report covers the other 1. "
+        "Scanning again later may reach them."
+    )
+
+
+def test_note_counts_slow_and_broken_pages_together() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    broken = PageEvidence(url="https://shop.example.in/faq", capture_error="froze")
+    plan = _plan(found=4, slow_pages=("https://shop.example.in/blog",))
+    note = pipeline.scan_note(plan, _captured([ok, broken]))
+    assert note is not None and note.startswith("2 pages were too slow")
+
+
+def test_no_note_for_a_complete_scan() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    assert pipeline.scan_note(_plan(found=1), _captured([ok])) is None

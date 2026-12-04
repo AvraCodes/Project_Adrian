@@ -1,0 +1,31 @@
+meta {
+  name: Get report
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/scans/{{scanId}}/report
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns the report once done, or 409 while the scan is still running", function () {
+    const status = res.getStatus();
+    expect([200, 409]).to.include(status);
+    if (status === 200) {
+      expect(res.getBody().scan.id).to.equal(bru.getVar("scanId"));
+      expect(res.getBody().duties_apply_from).to.equal("May 2027");
+      expect(res.getBody().disclaimer).to.contain("not legal advice");
+    } else {
+      expect(res.getBody().detail).to.equal("The report isn't ready yet.");
+    }
+  });
+}
+
+docs {
+  The full report of a finished scan: findings (problems first), pages with screenshot links,
+  the score maths, when the duties apply, and the "not legal advice" note. Answers 409 until
+  the scan is `done`. Run "Create scan" first; it sets `scanId`.
+}

@@ -77,3 +77,124 @@ export async function getHealth(): Promise<HealthResult> {
     ? { kind: "healthy", health: body }
     : { kind: "db-down", health: body };
 }
+
+// --- Scans, reports and the list of checks (M5) ----------------------------------------
+
+export type ScanOut = components["schemas"]["ScanOut"];
+export type ReportOut = components["schemas"]["ReportOut"];
+export type FindingOut = components["schemas"]["FindingOut"];
+export type PageOut = components["schemas"]["PageOut"];
+export type DeductionOut = components["schemas"]["DeductionOut"];
+export type CheckMetaOut = components["schemas"]["CheckMetaOut"];
+
+/**
+ * Every call below answers with either the data or a plain-language problem the page can
+ * show as is. The API's own `detail` message is used when it sends one (it is written for
+ * people, e.g. "This web address is too long."); otherwise we say what went wrong.
+ */
+export type ApiResult<T> =
+  | { ok: true; data: T; status: number }
+  // status is 0 when nothing answered (network error or timeout): worth retrying.
+  | { ok: false; message: string; status: number };
+
+const NO_ANSWER = "Adrian's server didn't answer. Check your connection and try again.";
+
+async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<ApiResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+      ...init,
+    });
+  } catch (error) {
+    console.error(`API ${path}: no response`, error);
+    return { ok: false, message: NO_ANSWER, status: 0 };
+  }
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // An empty or non-JSON body; handled below.
+  }
+  if (!response.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    // FastAPI validation errors are a list; only a plain string is shown to people.
+    const message =
+      typeof detail === "string" ? detail : `Something went wrong (error ${response.status}).`;
+    return { ok: false, message, status: response.status };
+  }
+  return { ok: true, data: body as T, status: response.status };
+}
+
+/** Start a scan of `url` (or get back a recent one of the same site). */
+export function createScan(url: string): Promise<ApiResult<ScanOut>> {
+  // Finding the site's real address follows its redirects, so allow a little longer.
+  return call<ScanOut>(
+    "/api/scans",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    },
+    20000,
+  );
+}
+
+/** Status and progress of one scan. */
+export function getScan(scanId: string): Promise<ApiResult<ScanOut>> {
+  return call<ScanOut>(`/api/scans/${encodeURIComponent(scanId)}`);
+}
+
+/** The full report of a finished scan (the API answers 409 until it is done). */
+export function getReport(scanId: string): Promise<ApiResult<ReportOut>> {
+  return call<ReportOut>(`/api/scans/${encodeURIComponent(scanId)}/report`);
+}
+
+/** Every check Adrian runs, for the home page. */
+export function listChecks(): Promise<ApiResult<CheckMetaOut[]>> {
+  return call<CheckMetaOut[]>("/api/checks");
+}
+
+/** A screenshot or other media link from the API, as a full URL. */
+export function mediaUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
+
+// --- Monitoring (M6) -------------------------------------------------------------------
+
+export type MonitorOut = components["schemas"]["MonitorOut"];
+export type DiffOut = components["schemas"]["DiffOut"];
+
+/** Start watching a site (from its report). Re-scans begin once the owner verifies. */
+export function createMonitor(siteId: string): Promise<ApiResult<MonitorOut>> {
+  return call<MonitorOut>(`/api/sites/${encodeURIComponent(siteId)}/monitors`, { method: "POST" });
+}
+
+/** A monitor: verification state, the steps to verify, recent scans. */
+export function getMonitor(monitorId: string): Promise<ApiResult<MonitorOut>> {
+  return call<MonitorOut>(`/api/monitors/${encodeURIComponent(monitorId)}`);
+}
+
+/** Look for the verification tag or DNS record now (can take a few seconds). */
+export function verifyMonitor(monitorId: string): Promise<ApiResult<MonitorOut>> {
+  return call<MonitorOut>(
+    `/api/monitors/${encodeURIComponent(monitorId)}/verify`,
+    { method: "POST" },
+    30000,
+  );
+}
+
+/**
+ * Start a fresh scan of a verified monitor's site, skipping the "finished a few minutes ago"
+ * reuse of createScan so an owner who just fixed something sees new evidence. If a scan of
+ * the site is already queued or running, the API hands that one back instead.
+ */
+export function scanMonitorNow(monitorId: string): Promise<ApiResult<ScanOut>> {
+  return call<ScanOut>(`/api/monitors/${encodeURIComponent(monitorId)}/scan`, { method: "POST" });
+}
+
+/** What changed between the site's last two finished scans (409 until there are two). */
+export function getDiff(monitorId: string): Promise<ApiResult<DiffOut>> {
+  return call<DiffOut>(`/api/monitors/${encodeURIComponent(monitorId)}/diff`);
+}

@@ -27,13 +27,14 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from playwright.sync_api import sync_playwright
 from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -178,6 +179,66 @@ def serve_fixture_site() -> Callable[[Path], AbstractContextManager[str]]:
         # Each test gets its own ephemeral port, so parallel scanner tests do not collide.
         handler = partial(SimpleHTTPRequestHandler, directory=str(site_directory))
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+            server.server_close()
+
+    return serve
+
+
+# Browser tests (scanner and the checks' fixture-site acceptance test) skip without Chromium.
+# When ADRIAN_REQUIRE_BROWSER is "1" (CI sets it), a missing Chromium fails them instead, so
+# browser tests can never silently stop running.
+@pytest.fixture(scope="session")
+def chromium_available() -> None:
+    """Run browser integration tests only when Chromium was installed (required in CI)."""
+    with sync_playwright() as playwright:
+        executable = Path(playwright.chromium.executable_path)
+    if not executable.is_file():
+        message = "Chromium is not installed in this environment"
+        if os.environ.get("ADRIAN_REQUIRE_BROWSER") == "1":
+            pytest.fail(f"{message}, but ADRIAN_REQUIRE_BROWSER=1 requires it")
+        pytest.skip(message)
+
+
+# A route is an HTML string (served as 200 text/html), a fixed (status, headers, body)
+# answer, or a function that writes the response itself, e.g. one byte per second.
+RouteAnswer = str | tuple[int, dict[str, str], bytes] | Callable[[BaseHTTPRequestHandler], None]
+
+
+@pytest.fixture
+def serve_routes() -> Callable[[dict[str, RouteAnswer]], AbstractContextManager[str]]:
+    """Serve a dict of path -> answer on a random localhost port until the context exits."""
+
+    @contextmanager
+    def serve(routes: dict[str, RouteAnswer]) -> Iterator[str]:
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_args: object) -> None:
+                """Keep test output quiet."""
+
+            def do_GET(self) -> None:
+                """Answer from the routes table; unknown paths are a plain 404."""
+                answer = routes.get(self.path.split("?", maxsplit=1)[0])
+                if callable(answer):
+                    answer(self)
+                    return
+                if isinstance(answer, str):
+                    answer = (200, {"Content-Type": "text/html; charset=utf-8"}, answer.encode())
+                status, headers, body = answer or (404, {}, b"not found")
+                self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         server.daemon_threads = True
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

@@ -13,12 +13,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from adrian.api.routes import scans as scans_route
 from adrian.config import get_settings
 from adrian.db.models import Job, JobKind, Scan, ScanStatus, Site
+from adrian.worker import queue
 
 ORIGIN = "https://shop.example.in"
 
@@ -85,6 +86,22 @@ def test_same_site_twice_returns_the_active_scan(
     assert second.json()["id"] == first["id"]
     assert second.json()["reused"] is True
     assert len(session.scalars(select(Job)).all()) == 1  # no second job
+
+
+def test_asking_for_a_queued_scheduled_rescan_moves_it_to_the_front(
+    client: TestClient, session: Session, fake_origin: Callable[[str], None]
+) -> None:
+    first = client.post("/api/scans", json={"url": "shop.example.in"}).json()
+    # Pretend the scheduler queued it: background priority.
+    session.execute(update(Job).values(priority=queue.PRIORITY_BACKGROUND))
+    session.commit()
+
+    again = client.post("/api/scans", json={"url": "shop.example.in"}).json()
+
+    assert again["id"] == first["id"]
+    [job] = session.scalars(select(Job)).all()
+    session.refresh(job)
+    assert job.priority == queue.PRIORITY_PERSON_WAITING
 
 
 def test_recent_done_scan_is_reused(

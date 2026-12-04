@@ -27,11 +27,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Identity,
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     Text,
     func,
     text,
@@ -75,6 +77,7 @@ class FindingResult(StrEnum):
     FAIL = "fail"
     NEEDS_REVIEW = "needs_review"
     PASS = "pass"
+    TIP = "tip"  # best-practice advice, costs no points (ADR-0021)
 
 
 class Severity(StrEnum):
@@ -136,6 +139,10 @@ class Monitor(Base):
     verification_token: Mapped[str] = mapped_column(Text)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rescan_every_hours: Mapped[int] = mapped_column(Integer, server_default=text("168"))
+    # Ownership is re-checked before each scheduled scan (ADR-0024). Failed checks in a row;
+    # after MAX_FAILED_CHECKS the monitor is paused: verified_at is cleared and this is set.
+    verification_failures: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    verification_lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -181,6 +188,11 @@ class Scan(Base):
     score: Mapped[int | None] = mapped_column(Integer)
     ai_used: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     notice_draft: Mapped[str | None] = mapped_column(Text)
+    # Check ids that gave no result in this scan (crashed, or no page could be read), saved
+    # at scan time so the report stays right after checks are added or removed later.
+    checks_not_run: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     # Plain-language message shown to the user when the scan failed.
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
@@ -236,8 +248,9 @@ class Job(Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        # Workers look for "queued jobs that are due", oldest first; this index serves that.
-        Index("ix_jobs_status_run_after", "status", "run_after"),
+        # Workers look for "queued jobs that are due", most urgent then oldest first; this
+        # index serves that.
+        Index("ix_jobs_status_priority_run_after", "status", "priority", "run_after"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -248,6 +261,9 @@ class Job(Base):
     status: Mapped[JobStatus] = mapped_column(
         text_enum(JobStatus, "job_status"), server_default=JobStatus.QUEUED.value
     )
+    # 0 = a person is waiting for this; 1 = background work (scheduled re-scans, cleanup).
+    # Workers take the lowest number first (worker/queue.py claim_next).
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     # The job may not start before this time; retries push it into the future (backoff).
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))
@@ -264,5 +280,10 @@ class AiCache(Base):
     __tablename__ = "ai_cache"
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
+    # What the answer was for ("classify_fields", "grade_notice", "draft_notice").
+    purpose: Mapped[str] = mapped_column(Text, server_default=text("''"))
     result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # What the call that produced this answer cost. Every paid call stores exactly one row,
+    # so today's spend is the sum of today's rows (the daily budget, ARCHITECTURE §11).
+    cost_usd: Mapped[float] = mapped_column(Float, server_default=text("0"))
     created_at: Mapped[datetime] = created_at_column()
