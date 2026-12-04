@@ -7,7 +7,7 @@
  * outlined Inter letters, so the logo never depends on which font the visitor has.
  *
  * Used by: SiteHeader (lockup) and the report's print cover (lockup). The favicon set in
- * src/app (icon.svg, favicon.ico, apple-icon.png) is the same mark on an iris tile.
+ * src/app (icon.svg, apple-icon.tsx) is the same mark on an iris tile.
  */
 
 // The chevron "A" on a 32-unit grid; the lens sits in its counter. Shared by both exports.

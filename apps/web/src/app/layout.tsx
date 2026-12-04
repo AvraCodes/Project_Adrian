@@ -7,7 +7,7 @@
  * page picks its own reading width inside the main area.
  *
  * The favicon, app icons, sharing image and web manifest are files next to this one
- * (icon.svg, favicon.ico, apple-icon.png, opengraph-image.tsx, manifest.ts); Next.js adds
+ * (icon.svg, apple-icon.tsx, opengraph-image.tsx, manifest.ts); Next.js adds
  * the right <link> and <meta> tags for them, so none are written by hand here.
  */
 import type { Metadata, Viewport } from "next";
