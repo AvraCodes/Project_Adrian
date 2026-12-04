@@ -3,7 +3,10 @@
 *Update in every PR. Newest information at the top of each section.*
 
 **Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
-**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) (CTO/backend from Codex pending)
+**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) + [CTO/backend view by Codex](05-reviews/review-m7-codex-2026-12-04.md).
+Codex findings: ownership re-check (#24), "Scan now" freshness (#27), production startup
+guard, client IP behind the proxy, URL-free logs and the metadata block (#26); logins, atomic
+AI budget, shared media store and network egress isolation are pre-launch gates ("Noticed")
 
 ## Milestones
 
@@ -22,6 +25,10 @@
 ## Done
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
+- Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
+  (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
+  it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
+  completes monitoring v1; email alerts come with logins.
 - M8 deploy kit (ADR-0026, `deploy/`): Docker images for the backend (with Chromium) and the
   web app, a production Compose file (Postgres, migrations, API, one worker, web, Caddy with
   automatic HTTPS), a server setup script and a step-by-step Azure guide. Tested locally

@@ -35,12 +35,15 @@ export default function RootLayout({
         </a>
 
         <header className="border-b border-border bg-surface">
-          <div className="mx-auto flex max-w-content items-center px-4 py-4">
+          <div className="mx-auto flex max-w-content items-center justify-between px-4 py-4">
             <Link
               href="/"
               className="text-lg font-semibold tracking-tight text-text no-underline hover:text-text"
             >
               Adrian
+            </Link>
+            <Link href="/monitors" className="text-sm">
+              Watched sites
             </Link>
           </div>
         </header>

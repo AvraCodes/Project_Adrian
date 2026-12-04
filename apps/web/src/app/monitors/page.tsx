@@ -1,0 +1,87 @@
+/**
+ * Watched sites: every monitor this browser has opened, on one page (ADR-0023).
+ *
+ * Big picture: the list itself lives in localStorage (lib/watched.ts). For each entry we
+ * ask the API for the monitor, to show whether the site is verified and its latest score.
+ * An agency can open this page to see all its clients' sites at a glance.
+ */
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
+import { getMonitor, type MonitorOut } from "@/lib/api";
+import { siteName } from "@/lib/report";
+import { forgetWatched, watchedSites, type WatchedSite } from "@/lib/watched";
+
+type Row = WatchedSite & { monitor: MonitorOut | null; problem: string | null };
+
+export default function WatchedSitesPage() {
+  const [rows, setRows] = useState<Row[] | null>(null);
+
+  // localStorage only exists in the browser, so the list is read after the first render;
+  // then every monitor is fetched at once.
+  useEffect(() => {
+    const sites = watchedSites();
+    Promise.all(
+      sites.map(async (site) => {
+        const result = await getMonitor(site.monitorId);
+        return result.ok
+          ? { ...site, monitor: result.data, problem: null }
+          : { ...site, monitor: null, problem: result.message };
+      }),
+    ).then(setRows);
+  }, []);
+
+  function forget(monitorId: string) {
+    forgetWatched(monitorId);
+    setRows((current) => current?.filter((row) => row.monitorId !== monitorId) ?? null);
+  }
+
+  return (
+    <div className="space-y-8">
+      <header className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Watched sites</h1>
+        <p className="text-muted">
+          Every site you&rsquo;ve set up watching in this browser. The list is saved in this
+          browser only: on another device, open each site&rsquo;s monitor link once.
+        </p>
+      </header>
+      {rows === null ? (
+        <p className="text-muted">Loading your watched sites.</p>
+      ) : rows.length === 0 ? (
+        <EmptyState>
+          No watched sites yet. Scan a site, then choose &ldquo;Watch this site for changes&rdquo;
+          on its report.
+        </EmptyState>
+      ) : (
+        <ul className="divide-y divide-border border-y border-border">
+          {rows.map((row) => (
+            <li key={row.monitorId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="space-y-1">
+                <Link href={`/monitors/${row.monitorId}`} className="font-medium">
+                  {siteName(row.origin)}
+                </Link>
+                <p className="text-sm text-muted">{status(row)}</p>
+              </div>
+              <Button type="button" variant="quiet" onClick={() => forget(row.monitorId)}>
+                Remove from this list
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** One plain line per site: verification state and the latest finished score. */
+function status(row: Row): string {
+  if (!row.monitor) return row.problem ?? "Couldn't load this monitor.";
+  const latest = row.monitor.recent_scans.find((scan) => scan.status === "done");
+  const score = latest?.score != null ? `Latest score ${latest.score} / 100` : "No score yet";
+  if (row.monitor.verified) return `${score}. Verified, re-scanned automatically.`;
+  if (row.monitor.verification_lost_at) return `${score}. Verification lost: re-scans paused.`;
+  return `${score}. Not verified yet.`;
+}
