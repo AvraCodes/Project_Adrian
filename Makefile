@@ -39,9 +39,10 @@ dev-worker:
 dev-web:
 	cd apps/web && pnpm dev
 
-test:  ## backend tests + frontend type check
+test:  ## backend tests + frontend type check + frontend component tests
 	cd backend && uv run pytest
 	cd apps/web && pnpm typecheck
+	cd apps/web && pnpm test
 
 lint:  ## ruff (lint + format check) + eslint
 	cd backend && uv run ruff check . && uv run ruff format --check .
