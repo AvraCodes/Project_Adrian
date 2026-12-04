@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
+  checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
+  monitor, and the monitor page says "Verification lost". Verifying again resumes it.
 - Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
   sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
   sections) and the monitor page (verification steps, comparison, retry, not found).
