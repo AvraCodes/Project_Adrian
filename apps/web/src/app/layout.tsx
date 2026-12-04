@@ -37,8 +37,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
-    // Matches --color-bg in tokens.css (soft charcoal dark theme, not pure black).
-    { media: "(prefers-color-scheme: dark)", color: "#141519" },
+    // Matches --color-bg in tokens.css (the "deep ink" navy dark theme).
+    { media: "(prefers-color-scheme: dark)", color: "#0b1020" },
   ],
 };
 
