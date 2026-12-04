@@ -28,6 +28,15 @@ def upgrade() -> None:
         "jobs",
         sa.Column("priority", sa.SmallInteger(), server_default=sa.text("0"), nullable=False),
     )
+    # Scheduled re-scans already waiting in the queue are background work too, or they would
+    # still go ahead of the next person's scan right after the upgrade.
+    op.execute(
+        """
+        UPDATE jobs SET priority = 1
+        WHERE status = 'queued'
+          AND payload->>'scan_id' IN (SELECT id::text FROM scans WHERE trigger = 'scheduled')
+        """
+    )
     op.drop_index("ix_jobs_status_run_after", table_name="jobs")
     op.create_index(
         "ix_jobs_status_priority_run_after", "jobs", ["status", "priority", "run_after"]

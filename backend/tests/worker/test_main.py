@@ -157,15 +157,26 @@ def test_scan_of_a_killed_worker_is_finished_by_another_after_the_lease_expires(
 
 
 def _run_loop_briefly(monkeypatch: pytest.MonkeyPatch, cleanup: Callable[..., None]) -> None:
-    """Run the worker loop for a moment with the scheduler and queue stubbed out."""
+    """Run five rounds of the worker loop with the scheduler and queue stubbed out.
+
+    Rounds are counted, not timed, so a slow test machine can't change the outcome.
+    """
     import threading
 
-    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)
-    monkeypatch.setattr(main, "run_scheduler", lambda _factory: None)
-    monkeypatch.setattr(main, "run_once", lambda _factory: False)
-    monkeypatch.setattr(main, "run_cleanup", cleanup)
     stop = threading.Event()
-    threading.Timer(0.3, stop.set).start()
+    rounds = 0
+
+    def one_round(_factory) -> bool:
+        nonlocal rounds
+        rounds += 1
+        if rounds >= 5:
+            stop.set()
+        return True  # "did a job": go round again at once, no waiting
+
+    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)  # the pause after a failed round
+    monkeypatch.setattr(main, "run_scheduler", lambda _factory: None)
+    monkeypatch.setattr(main, "run_once", one_round)
+    monkeypatch.setattr(main, "run_cleanup", cleanup)
     main.run_forever(None, stop)  # type: ignore[arg-type]
 
 

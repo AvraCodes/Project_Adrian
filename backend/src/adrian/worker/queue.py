@@ -73,6 +73,24 @@ def enqueue(
     return job
 
 
+def promote_scan_job(session: Session, scan_id: str) -> None:
+    """A person is now waiting for this scan's queued job: move it to the front, and commit.
+
+    Used when someone asks for a scan and gets back a scheduled re-scan that is still
+    queued; it must not wait behind other people's scans as background work.
+    """
+    session.execute(
+        update(Job)
+        .where(
+            Job.status == JobStatus.QUEUED,
+            Job.payload["scan_id"].astext == scan_id,
+            Job.priority != PRIORITY_PERSON_WAITING,
+        )
+        .values(priority=PRIORITY_PERSON_WAITING)
+    )
+    session.commit()
+
+
 def claim_next(session: Session, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Job | None:
     """Take the most urgent due job, mark it running under a lease, commit; None if none."""
     # Pick one due job and lock it; SKIP LOCKED makes other workers pass over it instead of

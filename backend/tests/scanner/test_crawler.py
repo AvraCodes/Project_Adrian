@@ -95,6 +95,27 @@ def test_slow_drip_page_is_cut_off_at_the_scan_deadline(serve_routes) -> None:
     assert f"{origin}/trickle" not in plan.urls
 
 
+def test_a_page_that_stops_answering_counts_as_slow(serve_routes, monkeypatch) -> None:
+    """A read timeout raised mid-page is a slow page, not a missing one."""
+    import httpx
+
+    real_fetch = crawler._fetch_document
+
+    def fetch(client, url, *args, **kwargs):
+        if url.endswith("/trickle"):
+            raise httpx.ReadTimeout("no more bytes")
+        return real_fetch(client, url, *args, **kwargs)
+
+    monkeypatch.setattr(crawler, "_fetch_document", fetch)
+    routes = {"/": HOME_WITH_TRICKLE, "/trickle": "<html>x</html>", "/privacy": "<html>p</html>"}
+    with serve_routes(routes) as origin:
+        plan = _crawl(origin)
+
+    assert plan.partial is False
+    assert plan.slow_pages == (f"{origin}/trickle",)
+    assert plan.pages_found == 3
+
+
 def test_slow_drip_page_is_cut_off_by_the_page_clock(serve_routes) -> None:
     """Without a scan deadline, the per-page wall clock still stops a slow drip."""
     routes = {"/": HOME_WITH_TRICKLE, "/trickle": _trickle, "/privacy": "<html>notice</html>"}
