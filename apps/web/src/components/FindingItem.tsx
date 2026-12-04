@@ -78,16 +78,24 @@ function evidencePages(evidence: FindingOut["evidence"]): { paths: string[]; mor
   return { paths, more };
 }
 
+/** How many pieces of proof a finding has (rows, the page list, a screenshot). */
+function evidenceCount(finding: FindingOut): number {
+  const pages = evidencePages(finding.evidence);
+  return evidenceRows(finding.evidence).length + (pages.paths.length > 0 ? 1 : 0) + (finding.screenshot_url ? 1 : 0);
+}
+
 function Evidence({ finding, path }: { finding: FindingOut; path: string | null }) {
   const rows = evidenceRows(finding.evidence);
   const pages = evidencePages(finding.evidence);
-  const count = rows.length + (pages.paths.length > 0 ? 1 : 0) + (finding.screenshot_url ? 1 : 0);
+  const count = evidenceCount(finding);
   if (count === 0) return null;
   return (
     // A certain problem shows its proof straight away, so a report sent to a client
     // carries the evidence; review items keep it folded.
     <Disclosure label={`Evidence (${count})`} defaultOpen={finding.result === "fail"}>
-      <div className="print-urls space-y-4">
+      {/* Its own container: beside the text the labels sit over their values; with room
+          (a full-width card), label and value share a row. */}
+      <div className="print-urls space-y-4 @container">
         {finding.screenshot_url ? (
           <a href={mediaUrl(finding.screenshot_url)} className="block w-fit">
             {/* eslint-disable-next-line @next/next/no-img-element -- served by our API */}
@@ -95,22 +103,22 @@ function Evidence({ finding, path }: { finding: FindingOut; path: string | null 
               src={mediaUrl(finding.screenshot_url)}
               alt={`Screenshot of ${path ?? "the page"}`}
               loading="lazy"
-              className="max-h-64 w-auto rounded-control border border-line"
+              className="max-h-64 w-auto max-w-full rounded-control border border-line"
             />
           </a>
         ) : null}
         {rows.length > 0 || pages.paths.length > 0 ? (
-          <dl className="grid gap-x-6 gap-y-2 text-body-sm sm:grid-cols-[9rem_1fr]">
+          <dl className="grid gap-x-6 gap-y-1 text-body-sm @min-[26rem]:grid-cols-[9rem_1fr] @min-[26rem]:gap-y-2">
             {rows.map(([label, value]) => (
               <div key={label} className="contents">
                 <dt className="text-text-2">{label}</dt>
-                <dd className="break-words">{value}</dd>
+                <dd className="mb-2 break-words @min-[26rem]:mb-0">{value}</dd>
               </div>
             ))}
             {pages.paths.length > 0 ? (
               <div className="contents">
                 <dt className="text-text-2">Found on</dt>
-                <dd>
+                <dd className="mb-2 @min-[26rem]:mb-0">
                   <ul className="space-y-0.5">
                     {pages.paths.map((pagePathText) => (
                       <li key={pagePathText} className="font-mono break-all">
@@ -139,10 +147,11 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
   const summary = finding.review_question
     ? finding.summary.replace(/\s*This needs a human to confirm\.\s*$/, "")
     : finding.summary;
+  const hasProof = evidenceCount(finding) > 0;
   return (
     <article
       id={`finding-${finding.id}`}
-      className="relative scroll-mt-8 space-y-4 overflow-hidden rounded-card border border-line bg-surface py-6 pr-6 pl-7"
+      className="relative scroll-mt-8 space-y-4 overflow-hidden rounded-card border border-line bg-surface py-6 pr-6 pl-7 @container sm:pr-8 sm:pl-9"
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={edgeStyle(finding)} />
       <header className="space-y-3">
@@ -160,18 +169,33 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
         <h3 className="text-title-3">{finding.title}</h3>
       </header>
 
-      <p>{summary}</p>
+      {/* The claim on the left, the proof beside it when the card is wide enough (about
+          800 px, so a two-column report on a big screen); otherwise one under the other.
+          The text column stops at 72 characters either way. */}
+      <div
+        className={`grid gap-x-10 gap-y-4 ${
+          hasProof ? "@min-[50rem]:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]" : ""
+        }`}
+      >
+        <div className="min-w-0 max-w-[72ch] space-y-4 text-pretty">
+          <p>{summary}</p>
 
-      {finding.review_question ? (
-        <p className="rounded-control bg-accent-tint px-4 py-3">
-          <span className="font-semibold">Question for you: </span>
-          {finding.review_question}
-        </p>
-      ) : null}
+          {finding.review_question ? (
+            <p className="rounded-control bg-accent-tint px-4 py-3">
+              <span className="font-semibold">Question for you: </span>
+              {finding.review_question}
+            </p>
+          ) : null}
 
-      {finding.fix ? <Labelled label="How to fix">{finding.fix}</Labelled> : null}
+          {finding.fix ? <Labelled label="How to fix">{finding.fix}</Labelled> : null}
+        </div>
 
-      <Evidence finding={finding} path={path} />
+        {hasProof ? (
+          <div className="min-w-0 @min-[50rem]:border-l @min-[50rem]:border-line @min-[50rem]:pl-8">
+            <Evidence finding={finding} path={path} />
+          </div>
+        ) : null}
+      </div>
 
       {finding.legal_basis ? (
         <p className="border-t border-line pt-3 text-body-sm text-text-2">

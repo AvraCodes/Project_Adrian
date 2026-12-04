@@ -11,7 +11,7 @@ import { Mark } from "./Logo";
 export function SiteFooter() {
   return (
     <footer className="border-t border-line">
-      <div className="mx-auto flex max-w-wide flex-col gap-4 px-6 py-8 text-body-sm text-text-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex max-w-wide flex-col gap-4 px-gutter py-8 text-body-sm text-text-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-3">
           <Mark className="size-5 shrink-0 text-text" title="" />
           Adrian finds gaps. It is not legal advice.

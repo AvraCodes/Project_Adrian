@@ -28,10 +28,17 @@ const blocked = {
   notice_draft: null,
 };
 
+/** The score section (the rail's index repeats the number in one line on wide screens). */
+function scoreSection(): HTMLElement {
+  const section = document.getElementById("score");
+  if (!section) throw new Error("score section missing");
+  return section;
+}
+
 describe("ReportView", () => {
   it("shows the score with its verdict and the date the duties apply from", () => {
     render(<ReportView report={report} />);
-    expect(screen.getByText("22")).toBeInTheDocument();
+    expect(within(scoreSection()).getByText("22")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Many serious gaps" })).toBeInTheDocument();
     expect(
       screen.getByText(/Most of these duties apply from 14 May 2027\. Fixing them now/),
@@ -43,7 +50,7 @@ describe("ReportView", () => {
     render(<ReportView report={{ ...report, scan: { ...scan, error: note } }} />);
     const callout = screen.getAllByRole("note").find((el) => el.textContent?.includes(note));
     if (!callout) throw new Error("partial-scan note missing");
-    const score = screen.getByText("22");
+    const score = within(scoreSection()).getByText("22");
     expect(callout.compareDocumentPosition(score) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -152,6 +159,13 @@ describe("ReportView", () => {
     rerender(<ReportView report={report} onWatch={() => {}} watchError="Too many requests." />);
     expect(screen.getByRole("button", { name: /Watch this site/ })).toBeEnabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Too many requests.");
+  });
+
+  it("keeps the score in the section index, which marks no section until one is read", () => {
+    render(<ReportView report={report} />);
+    const index = screen.getByRole("navigation", { name: "Report sections" });
+    expect(within(index).getByRole("link", { name: "Score 22 out of 100: Many serious gaps" })).toHaveAttribute("href", "#score");
+    expect(within(index).getByRole("link", { name: /Problems/ })).not.toHaveAttribute("aria-current");
   });
 
   it("says Security checks are coming later", () => {

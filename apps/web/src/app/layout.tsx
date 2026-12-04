@@ -57,7 +57,7 @@ export default function RootLayout({
 
         <SiteHeader />
 
-        <main id="main" className="mx-auto w-full max-w-wide flex-1 px-6 pt-12 pb-24 sm:pt-16">
+        <main id="main" className="mx-auto w-full max-w-wide flex-1 px-gutter pt-12 pb-24 sm:pt-16">
           {children}
         </main>
 

@@ -25,8 +25,10 @@ type ScoreObjectProps = {
 
 export function ScoreObject({ score, verdict, context, basis, segments, children, headingId, verdictAs: Verdict = "h2" }: ScoreObjectProps) {
   return (
-    <div className="rounded-object bg-surface px-6 pt-8 pb-6 shadow-object sm:px-8 print:border print:border-line print:shadow-none">
-      <div className="grid items-end gap-x-8 gap-y-4 sm:grid-cols-[auto_1fr]">
+    // A container: the number and the verdict sit side by side when the object is wide
+    // (the report on a tablet, the PDF), and stack when it is narrow (a phone, the rail).
+    <div className="rounded-object bg-surface px-6 pt-8 pb-6 shadow-object @container sm:px-8 print:border print:border-line print:shadow-none">
+      <div className="grid items-end gap-x-8 gap-y-4 @min-[30rem]:grid-cols-[auto_1fr]">
         <div className="space-y-3">
           <p className="flex items-baseline gap-2 tabular-nums">
             <span className="text-score">{score}</span>

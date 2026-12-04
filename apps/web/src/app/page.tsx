@@ -79,7 +79,7 @@ export default function HomePage() {
           </Button>
         </form>
         <RecentScanChips />
-        <p className="text-body-sm text-text-2">
+        <p className="max-w-[72ch] text-body-sm text-text-2">
           We only read public pages and never fill in your forms. See{" "}
           <Link href="/privacy">how Adrian handles data</Link>.
         </p>

@@ -16,6 +16,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { ReportOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
 import {
@@ -26,6 +27,7 @@ import {
   pagesRead,
   readableDate,
   siteName,
+  verdict,
 } from "@/lib/report";
 import { AboutThisReport } from "./AboutThisReport";
 import { BlockedReport } from "./BlockedReport";
@@ -62,7 +64,7 @@ export function ReportView(props: ReportViewProps) {
   const blocked = isBlocked(scan);
 
   return (
-    <div className="mx-auto max-w-content min-[1100px]:max-w-[63rem]">
+    <div className="mx-auto max-w-content min-[1100px]:max-w-none">
       {/* Where this report sits: under Recent scans, where people find it again. */}
       <nav aria-label="Breadcrumb" className="mb-4 text-body-sm print:hidden">
         <ol className="flex flex-wrap items-center gap-2 text-text-2">
@@ -122,24 +124,34 @@ export function ReportView(props: ReportViewProps) {
   );
 }
 
-/** The score, the findings and the rest, with the section index beside them. */
+/**
+ * The score, the findings and the rest. On screens 1100 px and wider this is two columns:
+ * a rail on the left (the score object with "Fix these first", then an index of the
+ * sections) and the findings on the right. The index, headed by the score in one line,
+ * stays in view while you read and marks where you are. Only the index sticks, not the
+ * whole rail: the score object alone is taller than many laptop windows, so a sticky rail
+ * would hide the index inside its own scroll area. Narrower screens and paper get one
+ * column in reading order; on paper the index is left out.
+ */
 function ReportBody({ report }: { report: ReportOut }) {
   const { scan } = report;
   const groups = groupFindings(report.findings);
   const sections = [
-    { id: "score", label: "Score" },
-    { id: "problems", label: `Problems (${groups.fail.length})` },
-    { id: "review", label: `Needs your review (${groups.needs_review.length})` },
-    ...(groups.tip.length ? [{ id: "tips", label: `Tips (${groups.tip.length})` }] : []),
-    ...(groups.pass.length ? [{ id: "passed", label: `Passed (${groups.pass.length})` }] : []),
+    { id: "problems", label: "Problems", count: groups.fail.length },
+    { id: "review", label: "Needs your review", count: groups.needs_review.length },
+    ...(groups.tip.length ? [{ id: "tips", label: "Tips", count: groups.tip.length }] : []),
+    ...(groups.pass.length ? [{ id: "passed", label: "Passed", count: groups.pass.length }] : []),
     { id: "draft", label: "Draft notice" },
-    { id: "pages", label: "Pages we checked" },
+    { id: "pages", label: "Pages we checked", count: report.pages.length },
   ];
 
   return (
-    <div className="mt-10 grid gap-12 min-[1100px]:grid-cols-[11rem_minmax(0,48rem)] min-[1100px]:gap-16">
-      <SectionIndex sections={sections} />
-      <div className="min-w-0 space-y-16">
+    <div
+      data-report-grid
+      className="mt-10 grid gap-16 min-[1100px]:grid-cols-[minmax(21rem,26rem)_minmax(0,1fr)] min-[1100px]:gap-x-[clamp(3rem,5vw,6rem)] print:block"
+    >
+      {/* The rail: as tall as the findings column, so the index inside it can stick. */}
+      <div className="min-w-0 space-y-10">
         <section id="score" aria-labelledby="score-heading" className="scroll-mt-8 space-y-4">
           {/* A finished scan can still be incomplete (robots.txt, a bot shield, the time
               limit): the worker explains why in plain words, above the score it affects. */}
@@ -156,7 +168,10 @@ function ReportBody({ report }: { report: ReportOut }) {
             </Callout>
           ) : null}
         </section>
+        <SectionIndex sections={sections} score={scan.score} />
+      </div>
 
+      <div className="min-w-0 space-y-20 print:mt-16 print:space-y-16">
         <FindingSection id="problems" title="Problems" findings={groups.fail}
           empty="No certain problems found. Check the items that need your review below." />
         <FindingSection id="review" title="Needs your review" findings={groups.needs_review}
@@ -175,21 +190,96 @@ function ReportBody({ report }: { report: ReportOut }) {
   );
 }
 
-/** On wide screens, a short list of the report's sections that stays in view. */
-function SectionIndex({ sections }: { sections: { id: string; label: string }[] }) {
+type IndexEntry = { id: string; label: string; count?: number };
+
+/** Which section is being read: the last one whose top has passed the upper third of the window. */
+function useCurrentSection(ids: string[]): string | null {
+  const [current, setCurrent] = useState<string | null>(null);
+  const key = ids.join(",");
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    const elements = key.split(",").flatMap((id) => document.getElementById(id) ?? []);
+    const visible = new Map<string, boolean>();
+    // A thin band a third of the way down the window: the section crossing it is "here".
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) visible.set(entry.target.id, entry.isIntersecting);
+        const here = elements.find((el) => visible.get(el.id));
+        if (here) setCurrent(here.id);
+      },
+      { rootMargin: "-33% 0px -66% 0px" },
+    );
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [key]);
+  return current;
+}
+
+/** Whether the element with this id is on screen (assumed so until the browser says). */
+function useInView(id: string): boolean {
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const element = document.getElementById(id);
+    // Without a way to tell (very old browsers), treat it as scrolled away: show the line.
+    if (!element || !("IntersectionObserver" in window)) return setInView(false);
+    const observer = new IntersectionObserver((entries) => setInView(entries.some((e) => e.isIntersecting)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [id]);
+  return inView;
+}
+
+/**
+ * On wide screens, the index of the report's sections, with the one being read marked. It
+ * sticks below the top of the window (scrolling on its own only if it ever outgrows it),
+ * and starts with the score in one line, so the number stays in sight after the score
+ * object has scrolled away.
+ */
+function SectionIndex({ sections, score }: { sections: IndexEntry[]; score: number | null }) {
+  const current = useCurrentSection(sections.map((s) => s.id));
+  const scoreInView = useInView("score");
   return (
-    <nav aria-label="Report sections" className="hidden min-[1100px]:block print:hidden">
-      <ul className="sticky top-8 space-y-1 border-l border-line">
-        {sections.map((section) => (
-          <li key={section.id}>
-            <a
-              href={`#${section.id}`}
-              className="-ml-px block border-l border-transparent py-1.5 pl-4 text-body-sm text-text-2 no-underline hover:border-text hover:text-text"
-            >
-              {section.label}
-            </a>
-          </li>
-        ))}
+    <nav
+      data-report-rail
+      aria-label="Report sections"
+      className="sticky top-8 hidden max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain [scrollbar-width:thin] min-[1100px]:block print:hidden"
+    >
+      {score !== null ? (
+        // Shown only once the score object has scrolled away (it would repeat it right
+        // below otherwise). Its space is always kept, so the index never jumps.
+        <a
+          href="#score"
+          aria-label={`Score ${score} out of 100: ${verdict(score)}`}
+          aria-hidden={scoreInView || undefined}
+          tabIndex={scoreInView ? -1 : undefined}
+          className={`mb-4 flex items-baseline gap-3 border-b border-line pb-4 text-text no-underline transition-[opacity,translate] duration-(--dur-mid) ease-(--ease-out) hover:text-accent motion-reduce:transition-none ${
+            scoreInView ? "invisible -translate-y-1 opacity-0" : "visible translate-y-0 opacity-100"
+          }`}
+        >
+          <span className="text-title-2 tabular-nums">{score}</span>
+          <span className="text-body-sm text-text-2">/ 100 &middot; {verdict(score)}</span>
+        </a>
+      ) : null}
+      <ul className="space-y-0.5 border-l border-line">
+        {sections.map((section) => {
+          const here = section.id === current;
+          return (
+            <li key={section.id}>
+              <a
+                href={`#${section.id}`}
+                aria-current={here ? "location" : undefined}
+                className={`-ml-px flex items-baseline justify-between gap-4 border-l py-1.5 pr-2 pl-4 text-body-sm no-underline transition-colors duration-(--dur-fast) hover:border-text hover:text-text ${
+                  here ? "border-accent font-semibold text-text" : "border-transparent text-text-2"
+                }`}
+              >
+                {section.label}
+                {section.count !== undefined ? (
+                  <span className="font-normal text-text-2 tabular-nums">{section.count}</span>
+                ) : null}
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
@@ -209,7 +299,7 @@ function FindingSection(props: {
           {props.title}{" "}
           <span className="font-normal text-text-2 tabular-nums">({props.findings.length})</span>
         </h2>
-        {props.intro ? <p className="text-text-2">{props.intro}</p> : null}
+        {props.intro ? <p className="max-w-[72ch] text-text-2">{props.intro}</p> : null}
       </div>
       {props.findings.length > 0 ? (
         <div className="space-y-4">
@@ -266,7 +356,10 @@ function DraftSection({ draft }: { draft: string | null }) {
             before you publish it.
           </Callout>
           <div className="draft-notice rounded-card border border-line bg-surface px-6 py-6 sm:max-h-[36rem] sm:overflow-auto sm:px-10 sm:py-8">
-            <MarkdownText markdown={draft} />
+            {/* The draft reads like a document: a comfortable line length on any screen. */}
+            <div className="max-w-prose">
+              <MarkdownText markdown={draft} />
+            </div>
           </div>
         </>
       ) : (

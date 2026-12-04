@@ -249,18 +249,18 @@ SHOT_WIDTHS = [390, 1024, 1440, 1920]
 # Counted in the browser: animations still running (reduced motion should leave none).
 COUNT_ANIMATIONS = "() => document.getAnimations().filter(a => a.playState === 'running').length"
 
-# For every paragraph with more than 75 characters of text: how wide it is in "ch" of its
-# own font (a "0" measured in that font). Returns the ones wider than 75ch.
+# For every paragraph with more than 75 characters of text: how wide it is in CSS "ch" of
+# its own font (measured with a 100ch-wide probe inside it, so it matches what max-w-[72ch]
+# means). Returns the ones wider than 75ch.
 WIDE_PARAGRAPHS = """() => {
   const wide = [];
   for (const p of document.querySelectorAll('main p')) {
     const text = (p.textContent || '').trim();
     if (text.length <= 75 || p.offsetParent === null) continue;
     const probe = document.createElement('span');
-    probe.textContent = '0';
-    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+    probe.style.cssText = 'position:absolute;visibility:hidden;display:block;width:100ch';
     p.appendChild(probe);
-    const ch = probe.getBoundingClientRect().width;
+    const ch = probe.getBoundingClientRect().width / 100;
     probe.remove();
     const style = getComputedStyle(p);
     const width = p.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -351,6 +351,18 @@ def check_home_fold(browser: Browser, base: str, results: Results) -> None:
         )
 
 
+def check_rail_in_view(browser: Browser, base: str, results: Results) -> None:
+    """At 1440 x 900, scrolled half-way down the report, the section index is fully in view."""
+    page = open_page(browser, base + f"/scan/{REPORT_ID}", 1440, 900)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight / 2)")
+    page.wait_for_timeout(300)
+    box = page.locator("[data-report-rail]").first.bounding_box()
+    page.context.close()
+    in_view = box is not None and box["y"] >= 0 and box["y"] + box["height"] <= 900
+    detail = f"top {box['y']:.0f}, bottom {box['y'] + box['height']:.0f}" if box else "not shown"
+    results.add(in_view, "report: section index in view while scrolling at 1440x900", detail)
+
+
 def check_print_rail(browser: Browser, base: str, results: Results) -> None:
     """Printed, the report is one column: the side rail is hidden."""
     page = open_page(browser, base + f"/scan/{REPORT_ID}", 1440, 900)
@@ -363,6 +375,10 @@ def check_print_rail(browser: Browser, base: str, results: Results) -> None:
         results.add(
             hidden, "report: rail hidden in print", "display none" if hidden else "still shown"
         )
+    # And the report itself is one column on paper, not a grid.
+    grid = page.locator("[data-report-grid]")
+    display = grid.first.evaluate("el => getComputedStyle(el).display") if grid.count() else None
+    results.add(display == "block", "report: one column in print", f"display {display}")
     page.context.close()
 
 
@@ -377,6 +393,11 @@ def take_shots(browser: Browser, base: str, shots: Path, names: set[str]) -> Non
                 page = open_page(browser, base + path, width, 900, color_scheme=scheme)
                 page.screenshot(path=str(shots / f"{name}-{width}-{scheme}.png"), full_page=True)
                 page.context.close()
+    # The report as a PDF, the way "Download PDF" prints it (Chromium's print to PDF).
+    if "report" in names:
+        page = open_page(browser, base + f"/scan/{REPORT_ID}", 1440, 900)
+        page.pdf(path=str(shots / "report.pdf"), format="A4", print_background=True)
+        page.context.close()
 
 
 def main() -> int:
@@ -403,6 +424,7 @@ def main() -> int:
         if "home" in present:
             check_home_fold(browser, base, results)
         if "report" in present:
+            check_rail_in_view(browser, base, results)
             check_print_rail(browser, base, results)
         if args.shots:
             take_shots(browser, base, args.shots, present)
