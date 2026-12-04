@@ -138,6 +138,11 @@ jobs:
         if: hashFiles('apps/web/package.json') != ''
         run: pnpm typecheck
 
+      # Component tests for the report and monitor pages (ADR-0025). No server, no network.
+      - name: Component tests (vitest)
+        if: hashFiles('apps/web/package.json') != ''
+        run: pnpm test
+
       - name: Build
         if: hashFiles('apps/web/package.json') != ''
         run: pnpm build
