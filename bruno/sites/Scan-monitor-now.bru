@@ -1,0 +1,29 @@
+meta {
+  name: Scan monitor now
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/monitors/{{monitorId}}/scan
+  body: none
+  auth: none
+}
+
+tests {
+  test("refuses plainly until the site is verified, or starts/returns a scan", function () {
+    expect([200, 201, 409]).to.include(res.getStatus());
+    if (res.getStatus() === 409) {
+      expect(res.getBody().detail).to.equal("Verify that you run this site first.");
+    } else {
+      expect(res.getBody().id).to.be.a("string");
+    }
+  });
+}
+
+docs {
+  "Scan now" for a verified owner: always starts a fresh scan (201), skipping the
+  "finished in the last few minutes" reuse of Create scan, unless a scan of the site is
+  already queued or running (200, reused=true). The monitor from "Create monitor" isn't
+  verified, so this answers 409.
+}

@@ -244,6 +244,7 @@ actually stops trackers.
 | POST | `/api/sites/{id}/monitors` | – | `MonitorOut` (new token + verification instructions) |
 | GET | `/api/monitors/{id}` | – | `MonitorOut` |
 | POST | `/api/monitors/{id}/verify` | – | `MonitorOut` (checks meta tag / DNS TXT now; one guarded GET of the home page, no redirects, 10 s, 1 MB; DNS via `dnspython`; shares the per-IP limit) |
+| POST | `/api/monitors/{id}/scan` | – | `ScanOut` ("Scan now" for a verified owner: 201 fresh scan, skipping the recent-result reuse; 200 `reused=true` if one is queued/running; 409 if not verified; shares the per-IP limit) |
 | GET | `/api/monitors/{id}/diff` | `?from=&to=` (default: last two scans) | `DiffOut` (new / fixed / unchanged; `ruleset_changed` flag) |
 | GET | `/media/{key}` | – | screenshots (v1: served by the API from local disk; later: signed URL from object storage) |
 

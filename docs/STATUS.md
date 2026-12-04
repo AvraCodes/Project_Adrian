@@ -20,6 +20,8 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
+  (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
   checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
   monitor, and the monitor page says "Verification lost". Verifying again resumes it.
@@ -177,9 +179,6 @@
   address before launch.
 - C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
   follow the switcher and check the linked page is translated (Codex QA probe, 2026-12-03).
-- "Scan now" on the monitor page goes through `POST /api/scans`, which returns the previous
-  scan if it finished in the last `SCAN_REUSE_MINUTES` (15). An owner who fixes something and
-  re-scans at once sees the old result. Verified monitors should be able to skip reuse.
 - Host-name lookups (`net_guard.resolve_host`, plain `getaddrinfo`) have no timeout of their
   own, so a very slow DNS server can hold `POST /api/scans` or monitor verification past the
   5 s / 10 s deadlines (CodeRabbit on #17). Fix in net_guard with a bounded lookup.

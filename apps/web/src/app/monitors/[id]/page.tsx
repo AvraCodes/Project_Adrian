@@ -16,11 +16,11 @@ import { CopyButton } from "@/components/CopyButton";
 import { EmptyState } from "@/components/EmptyState";
 import { FindingItem } from "@/components/FindingItem";
 import {
-  createScan,
   type DiffOut,
   getDiff,
   getMonitor,
   type MonitorOut,
+  scanMonitorNow,
   verifyMonitor,
 } from "@/lib/api";
 import { readableDate, siteName } from "@/lib/report";
@@ -59,9 +59,10 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
     setMessage(result.data.verification_message ?? null);
   }
 
+  // "Scan now" always asks for a fresh scan (never a result from a few minutes ago), so an
+  // owner who just fixed something sees it; then we follow the scan's progress page.
   async function scanNow() {
-    if (!monitor) return;
-    const result = await createScan(monitor.origin);
+    const result = await scanMonitorNow(id);
     if (result.ok) router.push(`/scan/${result.data.id}`);
     else setMessage(result.message);
   }

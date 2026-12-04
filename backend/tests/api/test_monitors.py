@@ -11,15 +11,15 @@ from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from adrian.config import get_settings
-from adrian.db.models import Monitor, Scan, ScanStatus, Site
+from adrian.db.models import Job, JobKind, Monitor, Scan, ScanStatus, Site
 from adrian.scanner.crawler import CrawlPlan
 from adrian.scanner.evidence import PageEvidence, RequestRecord, SiteEvidence
 from adrian.scanner.page_capture import CaptureResult
-from adrian.worker import pipeline
+from adrian.worker import pipeline, queue
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 
@@ -104,6 +104,74 @@ def test_verifying_again_resumes_a_paused_monitor(
     assert body["verified"] is True and body["verification_lost_at"] is None
     session.refresh(monitor)
     assert monitor.verification_failures == 0
+
+
+def verified_monitor(session: Session, site: Site) -> Monitor:
+    monitor = Monitor(site_id=site.id, verification_token="t", verified_at=func.now())
+    session.add(monitor)
+    session.commit()
+    return monitor
+
+
+def test_scan_now_skips_a_recent_result_for_a_verified_owner(
+    client: TestClient, session: Session
+) -> None:
+    # An owner who just fixed something must get fresh evidence, not the 5-minute-old scan
+    # that POST /api/scans would hand back.
+    site = new_site(session)
+    monitor = verified_monitor(session, site)
+    recent = Scan(
+        site_id=site.id,
+        status=ScanStatus.DONE,
+        ruleset_version="x",
+        region="test",
+        finished_at=func.now(),
+    )
+    session.add(recent)
+    session.commit()
+
+    response = client.post(f"/api/monitors/{monitor.id}/scan")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["id"] != str(recent.id) and body["reused"] is False
+    assert body["status"] == "queued" and body["trigger"] == "manual"
+    assert session.get_one(Scan, body["id"]).monitor_id == monitor.id
+    job = session.scalars(select(Job).where(Job.payload["scan_id"].astext == body["id"])).one()
+    assert job.priority == queue.PRIORITY_PERSON_WAITING
+
+
+def test_scan_now_returns_the_scan_already_in_progress(
+    client: TestClient, session: Session
+) -> None:
+    site = new_site(session)
+    monitor = verified_monitor(session, site)
+    # A scheduled re-scan is still waiting in the queue as background work.
+    queued = Scan(site_id=site.id, status=ScanStatus.QUEUED, ruleset_version="x", region="test")
+    session.add(queued)
+    session.flush()
+    job = queue.enqueue(
+        session, JobKind.SCAN, {"scan_id": str(queued.id)}, priority=queue.PRIORITY_BACKGROUND
+    )
+
+    response = client.post(f"/api/monitors/{monitor.id}/scan")
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(queued.id) and response.json()["reused"] is True
+    # Now a person is waiting for it, so it moves to the front of the queue.
+    session.refresh(job)
+    assert job.priority == queue.PRIORITY_PERSON_WAITING
+
+
+def test_scan_now_needs_a_verified_monitor(client: TestClient, session: Session) -> None:
+    site = new_site(session)
+    monitor = client.post(f"/api/sites/{site.id}/monitors").json()
+
+    response = client.post(f"/api/monitors/{monitor['id']}/scan")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Verify that you run this site first."
+    assert client.post(f"/api/monitors/{UNKNOWN}/scan").status_code == 404
 
 
 def test_diff_needs_two_finished_scans(client: TestClient, session: Session) -> None:
