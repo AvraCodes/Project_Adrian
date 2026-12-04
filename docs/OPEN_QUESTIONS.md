@@ -51,6 +51,9 @@ storage (e.g. Cloudflare R2) once API and worker run on separate machines.
 - **B)** one Mumbai VM with Docker Compose (e.g. AWS Lightsail ap-south-1)
 - **C)** Vercel (web) + Supabase in Mumbai (Postgres + Storage, replacing Neon + R2) + a Mumbai VM or container for the API and worker. Avra already uses Vercel and Supabase, so fewer new accounts than A.
 Option A is dropped from the comparison.
+**Decision (2026-12-04):** B, one Mumbai VM with Docker Compose (Avra, "everything you recommended").
+Measured at M7: 57 s and 478 MB per scan. Lightsail list prices are $12/mo (2 GB) to about $24/mo (4 GB); confirm the
+Mumbai price in the console when the account is set up. Creating the account and deploying still wait for Avra (M8). ADR-0026.
 
 ## Q5 — Real-site test list *(needed by M7)*
 
@@ -133,7 +136,7 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 
 **Recommendation:** B now, and email alerts in the same milestone as logins (ADR-0008 says auth comes before public launch anyway).
 **Default if no answer:** build B (UI only, easy to extend).
-**Answer:** _pending_
+**Answer (2026-12-04):** B — the browser-saved list of watched sites plus a "Save as PDF" button with an optional "Prepared by" name now; email alerts later, with logins (Avra). ADR-0023.
 
 ## Q14 — Re-check ownership of monitored sites? *(M7 review, 2026-12-04)*
 
@@ -145,7 +148,7 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 
 **Recommendation:** A. It is cheap, and it matches rule 9.
 **Default if no answer:** none. This is a policy call, so I'll wait.
-**Answer:** _pending_
+**Answer (2026-12-04):** A — re-check ownership before each scheduled scan; pause the monitor after 2 failed checks in a row (Avra). ADR-0024.
 
 ## Q15 — Frontend component tests *(M7 review, 2026-12-04)*
 
@@ -156,4 +159,4 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 
 **Recommendation:** A now; B later if needed.
 **Default if no answer:** none (it adds dependencies).
-**Answer:** _pending_
+**Answer (2026-12-04):** A — Vitest + React Testing Library as dev-only dependencies (Avra). ADR-0025.
