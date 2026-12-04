@@ -19,6 +19,7 @@ import Link from "next/link";
 import { HairlineFigure } from "@/components/HairlineFigure";
 import type { ReactNode } from "react";
 import { CertaintyTag } from "@/components/CertaintyTag";
+import { CheckIcon } from "@/components/CheckIcon";
 import { RecentScanChips } from "@/components/RecentScanChips";
 import { ScanForm } from "@/components/ScanForm";
 import { SeverityTag } from "@/components/SeverityTag";
@@ -37,7 +38,9 @@ export default async function HomePage() {
   const result = await listChecksCached();
   const checks: CheckSummary[] = result.ok ? result.data : FALLBACK_CHECKS;
   return (
-    <div className="space-y-28 sm:space-y-36">
+    // Sections alternate between the page colour and a full-width grey band, so each one
+    // reads as its own chapter without rules or boxes between them.
+    <div>
       <Hero />
       <WhatYouGet />
       <ChecksGrid checks={checks} />
@@ -55,9 +58,14 @@ function Hero() {
   return (
     <section
       aria-labelledby="home-heading"
-      className="grid items-center gap-x-[clamp(3rem,7vw,8rem)] gap-y-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]"
+      className="grid items-center gap-x-[clamp(3rem,7vw,8rem)] gap-y-16 pb-20 sm:pb-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]"
     >
       <div className="space-y-8">
+        {/* The one label above the headline: which law, in the accent's dot. */}
+        <p className="inline-flex items-center gap-2.5 text-label text-text-2">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
+          DPDP Act 2023 &middot; Rules 2025
+        </p>
         <h1 id="home-heading" className="max-w-[17ch] text-display text-balance">
           Find the privacy gaps on your website before May 2027.
         </h1>
@@ -100,10 +108,10 @@ function SectionHead({ id, title, children }: { id: string; title: string; child
   );
 }
 
-/** A small piece of the report on the grey stage. Decoration: the text beside it says it. */
+/** A small piece of the report, raised off the grey band. Decoration: the text beside it says it. */
 function Fragment({ children }: { children: ReactNode }) {
   return (
-    <div aria-hidden="true" className="flex h-52 flex-col justify-center gap-3 overflow-hidden rounded-card bg-bg-alt px-6 text-body-sm">
+    <div aria-hidden="true" className="flex h-52 flex-col justify-center gap-3 overflow-hidden rounded-card bg-surface px-6 text-body-sm shadow-raised">
       {children}
     </div>
   );
@@ -202,7 +210,7 @@ const OFFERS: { title: string; text: string; fragment: ReactNode }[] = [
 
 function WhatYouGet() {
   return (
-    <section aria-labelledby="get-heading" className="space-y-12">
+    <section aria-labelledby="get-heading" className="band space-y-12 py-20 sm:py-28">
       <SectionHead id="get-heading" title="What you get">
         A report you can act on today, and hand to a client tomorrow.
       </SectionHead>
@@ -224,14 +232,14 @@ function WhatYouGet() {
 /** Every check's title, in the two certainty groups, each linking to its entry on /checks. */
 function ChecksGrid({ checks }: { checks: CheckSummary[] }) {
   return (
-    <section aria-labelledby="checks-heading" className="space-y-12">
+    <section aria-labelledby="checks-heading" className="space-y-12 py-20 sm:py-28">
       <div className="space-y-4">
         <SectionHead id="checks-heading" title="What Adrian checks">
           {checks.length} checks on the parts of India&rsquo;s privacy law you can see from outside
           a website.
         </SectionHead>
         <p>
-          <Link href="/checks" className="inline-flex items-center gap-1.5 font-semibold">
+          <Link href="/checks" className="link-draw inline-flex items-center gap-1.5 font-semibold">
             How each check works
             <svg viewBox="0 0 12 12" aria-hidden="true" className="size-3">
               <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -251,9 +259,12 @@ function ChecksGrid({ checks }: { checks: CheckSummary[] }) {
                 <li key={check.id}>
                   <Link
                     href={`/checks#${checkAnchor(check.id)}`}
-                    className="group flex min-h-12 items-center justify-between gap-4 py-2 text-text no-underline hover:text-accent"
+                    className="row-hover group flex min-h-12 items-center justify-between gap-4 py-2 text-text no-underline hover:text-text"
                   >
-                    <span className="decoration-line-control underline-offset-4 group-hover:underline">{check.title}</span>
+                    <span className="flex min-w-0 items-center gap-3">
+                      <CheckIcon id={check.id} className="size-5 text-text-2 group-hover:text-accent" />
+                      {check.title}
+                    </span>
                     <span translate="no" className="font-mono text-label font-normal text-text-2">
                       {check.id}
                     </span>
@@ -308,7 +319,7 @@ const QUESTIONS: { question: string; answer: string }[] = [
 
 function Questions() {
   return (
-    <section aria-labelledby="faq-heading" className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <section aria-labelledby="faq-heading" className="band grid gap-x-16 py-20 sm:py-28 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <SectionHead id="faq-heading" title="Questions" />
       {/* Plain <details>: opens and closes without any JavaScript. */}
       <div className="divide-y divide-line border-y border-line">
@@ -329,12 +340,12 @@ function Questions() {
   );
 }
 
-/** The closing call to action on the grey stage, with the one line about what comes later. */
+/** The closing call to action, with the one line about what comes later. */
 function ClosingCall() {
   return (
     <section
       aria-labelledby="cta-heading"
-      className="grid items-end gap-x-16 gap-y-8 rounded-stage bg-bg-alt px-6 py-12 sm:px-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]"
+      className="grid items-end gap-x-16 gap-y-8 pt-20 sm:pt-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]"
     >
       <div className="space-y-3">
         <h2 id="cta-heading" className="text-title-1 text-balance">

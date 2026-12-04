@@ -5,6 +5,9 @@
  * you are on is marked for everyone (darker text and an iris underline) and for screen
  * readers (aria-current="page"). On phones the links fold into a small "Menu" that opens
  * in place, closes with Escape, and closes by itself after you pick a page.
+ *
+ * The bar stays at the top while the page scrolls under it, translucent and blurred
+ * (.header-glass in globals.css, with a solid fallback).
  */
 "use client";
 
@@ -65,7 +68,7 @@ export function SiteHeader() {
   }, []);
 
   return (
-    <header className="border-b border-line bg-bg">
+    <header className="header-glass sticky top-0 z-30 border-b border-line">
       <div className="mx-auto flex h-16 max-w-wide items-center justify-between px-gutter">
         <Link href="/" className="-m-2 inline-flex items-center p-2 text-text no-underline">
           <Lockup className="h-6 w-auto" title="Adrian, home" drawOnLoad />

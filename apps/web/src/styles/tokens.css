@@ -7,7 +7,7 @@
  * `text-text-2`, --text-title-1 → `text-title-1`, --radius-card → `rounded-card`.
  *
  * The look is "Clarity" (ADR-0027): white and true black, near-black ink, one iris accent,
- * hairline edges, and a single soft shadow kept for the one "object" on a page (the score).
+ * hairline edges, a quiet "raised" lift, and one deeper shadow for the one "object" on a page.
  *
  * Light values live in @theme. Dark values override the same variables further down, only
  * on screens whose system setting is dark. Print always uses the light values.
@@ -131,11 +131,19 @@
   --radius-stage: 26px;
   --radius-full: 9999px;
 
-  /* ---- Elevation: only one shadow -----------------------------------------------------
-   * Hairline borders do the work everywhere else. The shadow belongs to the single hero
-   * object on a page; spreading it to every card would flatten the look. */
+  /* ---- Elevation: two steps -------------------------------------------------------------
+   * Hairline borders do most of the work. "raised" is a quiet lift for small surfaces that
+   * sit on a grey band or answer the pointer (the home page's report fragments, check
+   * tiles on hover). "object" is the one hero object on a page (the score). In dark mode
+   * both gain a 0.5 px light edge along the top, the way light catches a raised panel. */
   --shadow-*: initial;
+  --shadow-raised: 0 1px 2px rgb(16 16 20 / 0.05), 0 6px 18px -8px rgb(16 16 20 / 0.12);
   --shadow-object: 0 1px 1px rgb(16 16 20 / 0.04), 0 18px 50px -18px rgb(16 16 20 / 0.18);
+
+  /* The sticky header: the page shows through it, softly blurred (globals.css). The solid
+   * colour is the fallback for browsers without backdrop blur. */
+  --color-header: rgb(255 255 255 / 0.72);
+  --color-header-solid: #ffffff;
 
   /* ---- Motion ---------------------------------------------------------------------------
    * Calm and short. Everything that moves is behind prefers-reduced-motion in globals.css. */
@@ -179,6 +187,11 @@
     --color-info-tint: #112337;
     --color-warning: #ffd60a;
     --color-warning-tint: #362f12;
-    --shadow-object: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 20px 50px -24px rgb(0 0 0 / 0.6);
+    --shadow-raised: inset 0 0.5px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(255 255 255 / 0.06),
+      0 8px 24px -12px rgb(0 0 0 / 0.7);
+    --shadow-object: inset 0 0.5px 0 rgb(255 255 255 / 0.1), 0 0 0 0.5px rgb(255 255 255 / 0.08),
+      0 20px 50px -24px rgb(0 0 0 / 0.6);
+    --color-header: rgb(18 18 20 / 0.72);
+    --color-header-solid: #121214;
   }
 }

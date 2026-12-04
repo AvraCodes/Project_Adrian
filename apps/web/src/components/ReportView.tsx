@@ -242,7 +242,7 @@ function SectionIndex({ sections, score }: { sections: IndexEntry[]; score: numb
     <nav
       data-report-rail
       aria-label="Report sections"
-      className="sticky top-8 hidden max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain [scrollbar-width:thin] min-[1100px]:block print:hidden"
+      className="sticky top-24 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain [scrollbar-width:thin] min-[1100px]:block print:hidden"
     >
       {score !== null ? (
         // Shown only once the score object has scrolled away (it would repeat it right
@@ -381,7 +381,7 @@ function PagesSection({ pages }: { pages: ReportOut["pages"] }) {
       </h2>
       <ul className="print-urls divide-y divide-line border-y border-line">
         {pages.map((page) => (
-          <li key={page.url} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1">
+          <li key={page.url} className="row-hover flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1">
             <a href={page.url} className="font-mono text-body-sm break-all">
               {pagePath(page.url)}
             </a>

@@ -85,7 +85,7 @@ export default function RecentScansPage() {
 function RecentRow({ entry, onRemove }: { entry: RecentScan; onRemove: () => void }) {
   const site = siteName(entry.origin);
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
+    <li className="row-hover flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
       <div className="min-w-0 space-y-1">
         <Link href={`/scan/${entry.scanId}`} className="text-title-3 break-words text-text decoration-line-control hover:text-accent">
           {site}

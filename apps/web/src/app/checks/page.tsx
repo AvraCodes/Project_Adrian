@@ -14,6 +14,7 @@
  */
 import type { Metadata } from "next";
 import { CertaintyTag } from "@/components/CertaintyTag";
+import { CheckIcon } from "@/components/CheckIcon";
 import { listChecksCached } from "@/lib/api";
 import { checkGuide } from "@/lib/check-guides";
 import { checkAnchor, type CheckSummary, FALLBACK_CHECKS, groupChecks } from "@/lib/checks";
@@ -38,8 +39,11 @@ function CheckEntry({ check }: { check: CheckSummary }) {
       className="grid scroll-mt-8 gap-x-12 gap-y-5 border-t border-line py-10 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]"
     >
       <div className="space-y-2">
-        <p translate="no" className="font-mono text-label font-normal text-text-2">
-          {check.id}
+        <p className="flex items-center gap-2.5 text-text-2">
+          <CheckIcon id={check.id} />
+          <span translate="no" className="font-mono text-label font-normal">
+            {check.id}
+          </span>
         </p>
         <h3 className="text-title-3 text-balance">{check.title}</h3>
       </div>
@@ -82,7 +86,7 @@ export default async function ChecksPage() {
 
       <div className="grid gap-16 min-[1100px]:grid-cols-[15rem_minmax(0,1fr)] min-[1100px]:gap-x-[clamp(3rem,5vw,6rem)]">
         {/* On wide screens, an index of both groups that stays in view. */}
-        <nav aria-label="Checks" className="sticky top-8 hidden max-h-[calc(100dvh-4rem)] self-start overflow-y-auto min-[1100px]:block">
+        <nav aria-label="Checks" className="sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto min-[1100px]:block">
           {groups.map((group) => (
             <div key={group.certainty} className="mb-8">
               <p className="mb-2 text-label text-text">{group.title}</p>
