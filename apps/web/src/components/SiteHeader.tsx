@@ -68,7 +68,7 @@ export function SiteHeader() {
     <header className="border-b border-line bg-bg">
       <div className="mx-auto flex h-16 max-w-wide items-center justify-between px-gutter">
         <Link href="/" className="-m-2 inline-flex items-center p-2 text-text no-underline">
-          <Lockup className="h-6 w-auto" title="Adrian, home" />
+          <Lockup className="h-6 w-auto" title="Adrian, home" drawOnLoad />
         </Link>
 
         <nav aria-label="Main" className="hidden sm:block">

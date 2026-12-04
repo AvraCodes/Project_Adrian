@@ -80,7 +80,13 @@ export async function getHealth(): Promise<HealthResult> {
 
 // --- Scans, reports and the list of checks (M5) ----------------------------------------
 
-export type ScanOut = components["schemas"]["ScanOut"];
+/**
+ * A scan's status. `recent_pages` (the paths of the last 5 pages read, newest first, only
+ * while the scan runs) is being added to the API (round-2 plan §1 row 2a). Until
+ * `make types` picks it up it is added here as optional, so the scan page works with an
+ * API that has it and one that doesn't. Once the generated type has it, this adds nothing.
+ */
+export type ScanOut = components["schemas"]["ScanOut"] & { recent_pages?: string[] };
 export type ReportOut = components["schemas"]["ReportOut"];
 export type FindingOut = components["schemas"]["FindingOut"];
 export type PageOut = components["schemas"]["PageOut"];
