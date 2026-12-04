@@ -79,6 +79,19 @@ describe("MonitorPage", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
+  it("says when verification was lost and re-scans are paused", async () => {
+    const lost = { ...monitor, verification_lost_at: "2026-12-01T10:00:00Z" };
+    getMonitor.mockResolvedValue({ ok: true, data: lost, status: 200 });
+    getDiff.mockResolvedValue({ ok: false, message: "Need two scans.", status: 409 });
+
+    await renderPage();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/Verification lost on/);
+    expect(screen.getByText(/Re-scans are paused until you prove again/)).toBeInTheDocument();
+    // The usual steps are right there to fix it.
+    expect(screen.getByText(monitor.verification.meta_tag)).toBeInTheDocument();
+  });
+
   it("explains when the monitor can't be opened", async () => {
     getMonitor.mockResolvedValue({ ok: false, message: "Monitor not found.", status: 404 });
 
