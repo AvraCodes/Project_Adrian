@@ -121,10 +121,11 @@
   --container-wide: 100rem;
 
   /* ---- Corner radius: one per tier ----------------------------------------------------
-   * The bigger the thing, the softer its corner: controls, cards, the score object, the
-   * home page's stage band. */
+   * The bigger the thing, the softer its corner: controls, the home page's address field,
+   * cards, the score object, the home page's stage band. */
   --radius-*: initial;
   --radius-control: 10px;
+  --radius-field: 16px;
   --radius-card: 18px;
   --radius-object: 22px;
   --radius-stage: 26px;

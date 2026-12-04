@@ -149,6 +149,23 @@
   .ticker-row .ticker-tick { animation: mark-draw var(--dur-mid) 120ms var(--ease-out) both; }
 }
 
+/* Home hero: the support line, the form and the sample finding rise once into place.
+   Only transform moves (they are visible from the first frame, never faded in), and the
+   headline doesn't move at all, so it is painted first and stays put. In the sample's
+   picture, the lens glides once from the top of the page to the pre-ticked box. */
+@keyframes rise {
+  from { transform: translateY(12px); }
+}
+@keyframes lens-land {
+  from { transform: translate(150px, -84px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rise { animation: rise 700ms var(--ease-out) both; }
+  .rise-later { animation-delay: 80ms; }
+  .rise-card { animation: rise 900ms 120ms var(--ease-out) both; }
+  .lens-land { animation: lens-land 1.6s 500ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+}
+
 /* Print: "Download PDF" gives a clean report. No site header or buttons, black on white,
    and findings never split across pages. The report adds its own print-only cover. */
 @media print {
