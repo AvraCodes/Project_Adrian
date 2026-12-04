@@ -14,6 +14,8 @@ import { useEffect, useRef } from "react";
 type Mounted = { set?: (value: number) => void; destroy?: () => void };
 type Figure = {
   name: string;
+  // Where the figure's unseen "demo pointer" goes, in frame units; null means "step away".
+  tour?: ([number, number] | null)[];
   range: [number, number, number];
   mount: (parts: { stage: HTMLElement; svg: SVGSVGElement; read: HTMLElement }, value: number) => Mounted;
 };
@@ -21,6 +23,7 @@ type HairlineWindow = Window & {
   HL?: {
     mk: (tag: string, attrs: Record<string, string>, parent: Element) => SVGSVGElement;
     inject?: (doc: Document) => void;
+    tour?: (stage: HTMLElement, stops: ([number, number] | null)[]) => { stop: () => void };
   };
   hairline?: (figure: Figure) => void;
 };
@@ -87,9 +90,10 @@ export function HairlineFigure({
   className?: string;
 }) {
   // The box keeps the crop's proportions, so the drawing fills it edge to edge.
-  const [, , cropWidth, cropHeight] = crop.split(" ").map(Number);
+  const [cropX = 0, cropY = 0, cropWidth = 400, cropHeight = 320] = crop.split(" ").map(Number);
   const box = useRef<HTMLDivElement>(null);
   const handle = useRef<Mounted | null>(null);
+  const touring = useRef<{ stop: () => void } | null>(null);
 
   useEffect(() => {
     const win = window as HairlineWindow;
@@ -104,11 +108,17 @@ export function HairlineFigure({
           // shape paints solid black. Safe to call more than once.
           win.HL.inject?.(document);
           stage.replaceChildren();
-          const svg = win.HL.mk("svg", { viewBox: crop, "aria-hidden": "true" }, stage);
+          // Always the whole frame: the kernel maps the pointer onto 400 × 320, so the stage
+          // must be the whole frame too (the crop happens in the layout below).
+          const svg = win.HL.mk("svg", { viewBox: FULL_FRAME, "aria-hidden": "true" }, stage);
           const read = document.createElement("span");
           read.className = "sr-only";
           stage.appendChild(read);
           handle.current = figure.mount({ stage, svg, read }, value ?? figure.range[1]);
+          // Keep it moving on its own: an unseen pointer walks the figure's tour in a loop,
+          // steps aside whenever a real pointer or keyboard takes over, and comes back after.
+          // The kernel skips it for visitors who ask for reduced motion.
+          if (figure.tour && win.HL.tour) touring.current = win.HL.tour(stage, figure.tour);
         })
         .catch(() => undefined); // decoration only: a failed load leaves the empty box
     };
@@ -116,6 +126,8 @@ export function HairlineFigure({
     return () => {
       cancelled = true;
       if (window.cancelIdleCallback) window.cancelIdleCallback(idle as number);
+      touring.current?.stop();
+      touring.current = null;
       handle.current?.destroy?.();
       handle.current = null;
     };
@@ -127,27 +139,43 @@ export function HairlineFigure({
     if (value !== undefined) handle.current?.set?.(value);
   }, [value]);
 
+  // The outer box has the crop's proportions and is what the layout aligns. Inside it, the
+  // stage is the whole 400 × 320 frame, scaled and shifted so only the cropped part sits in
+  // the box. Parts that move (the loupe rising) may show past the box; nothing is clipped.
+  // Inline on purpose: the kernel's own stylesheet sets `position: relative` on the stage,
+  // and as an unlayered sheet it would beat a Tailwind class.
+  const frameStyle = {
+    position: "absolute" as const,
+    width: `${(400 / cropWidth) * 100}%`,
+    height: `${(320 / cropHeight) * 100}%`,
+    left: `${(-cropX / cropWidth) * 100}%`,
+    top: `${(-cropY / cropHeight) * 100}%`,
+  };
   return (
     <div
-      ref={box}
-      // The kernel styles only boxes marked data-hairline; its colours come from our tokens,
-      // so the drawing follows the light and dark themes.
-      data-hairline={name}
-      style={
-        {
-          "--hl-plate": "var(--color-bg)",
-          "--hl-hi": "var(--color-accent)",
-          "--hl-edge": "var(--color-text)",
-          "--hl-mid": "var(--color-text-2)",
-          "--hairline-stroke": "1.1",
-          "--hl-lo": "var(--color-line-control)",
-          aspectRatio: `${cropWidth} / ${cropHeight}`,
-        } as React.CSSProperties
-      }
       role="img"
       aria-label={label}
-      // overflow-visible: a moving part may poke past a tight crop instead of being cut off.
-      className={`w-full text-text [&_svg]:h-full [&_svg]:w-full [&_svg]:overflow-visible ${className}`}
-    />
+      style={{ aspectRatio: `${cropWidth} / ${cropHeight}` }}
+      className={`relative w-full ${className}`}
+    >
+      <div
+        ref={box}
+        // The kernel styles only boxes marked data-hairline; its colours come from our
+        // tokens, so the drawing follows the light and dark themes.
+        data-hairline={name}
+        style={
+          {
+            ...frameStyle,
+            "--hl-plate": "var(--color-bg)",
+            "--hl-hi": "var(--color-accent)",
+            "--hl-edge": "var(--color-text)",
+            "--hl-mid": "var(--color-text-2)",
+            "--hairline-stroke": "1.1",
+            "--hl-lo": "var(--color-line-control)",
+          } as React.CSSProperties
+        }
+        className="text-text [&_svg]:h-full [&_svg]:w-full"
+      />
+    </div>
   );
 }
