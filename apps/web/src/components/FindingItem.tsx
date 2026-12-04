@@ -54,21 +54,21 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
     <article
       id={`finding-${finding.id}`}
       className={`scroll-mt-6 space-y-3 border-l-4 bg-surface py-4 pl-4 pr-4 sm:pl-5 ${
-        showSeverity ? RULE[finding.severity] : "border-l-border"
-      } border-y border-r border-y-border border-r-border rounded-r-base`}
+        showSeverity ? RULE[finding.severity] : "border-l-line"
+      } border-y border-r border-y-line border-r-line rounded-r-control`}
     >
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           {showSeverity ? <SeverityBadge severity={finding.severity} /> : null}
           {path ? (
-            <a href={finding.page_url ?? undefined} className="font-mono text-sm break-all">
+            <a href={finding.page_url ?? undefined} className="font-mono text-body-sm break-all">
               {path}
             </a>
           ) : (
-            <span className="text-sm text-muted">Whole site</span>
+            <span className="text-body-sm text-text-2">Whole site</span>
           )}
         </div>
-        <h3 className="text-lg font-semibold leading-snug">{finding.title}</h3>
+        <h3 className="text-title-3">{finding.title}</h3>
       </header>
 
       {/* The yes/no question below already asks the reader to confirm, so the generic
@@ -80,7 +80,7 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
       </p>
 
       {finding.review_question ? (
-        <p className="rounded-base bg-background px-3 py-2 leading-relaxed">
+        <p className="rounded-control bg-bg-alt px-3 py-2 leading-relaxed">
           <span className="font-medium">Question for you: </span>
           {finding.review_question}
         </p>
@@ -97,7 +97,7 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
         // A certain problem shows its proof straight away, so a report sent to a client
         // carries the evidence; other results keep it folded.
         <details className="group" open={finding.result === "fail"}>
-          <summary className="cursor-pointer text-sm font-medium text-accent">
+          <summary className="cursor-pointer text-body-sm font-medium text-accent">
             What we saw
           </summary>
           <div className="mt-3 space-y-3">
@@ -108,15 +108,15 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
                   src={mediaUrl(finding.screenshot_url)}
                   alt={`Screenshot of ${path ?? "the page"}`}
                   loading="lazy"
-                  className="max-h-64 w-auto rounded-base border border-border"
+                  className="max-h-64 w-auto rounded-control border border-line"
                 />
               </a>
             ) : null}
             {rows.length > 0 ? (
-              <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">
+              <dl className="grid gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[10rem_1fr]">
                 {rows.map(([label, value]) => (
                   <div key={label} className="contents">
-                    <dt className="text-muted">{label}</dt>
+                    <dt className="text-text-2">{label}</dt>
                     <dd className="break-words">{value}</dd>
                   </div>
                 ))}
@@ -127,7 +127,7 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
       ) : null}
 
       {finding.legal_basis ? (
-        <p className="text-xs text-muted">Legal basis: {finding.legal_basis}</p>
+        <p className="text-body-sm text-text-2">Legal basis: {finding.legal_basis}</p>
       ) : null}
     </article>
   );

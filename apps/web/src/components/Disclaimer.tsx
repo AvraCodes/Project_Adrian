@@ -4,7 +4,7 @@
  */
 export function Disclaimer({ text, appliesFrom }: { text: string; appliesFrom: string }) {
   return (
-    <aside className="space-y-2 border-t border-border pt-6 text-sm text-muted">
+    <aside className="space-y-2 border-t border-line pt-6 text-body-sm text-text-2">
       <p>Most of these duties apply from {appliesFrom}.</p>
       <p>{text}</p>
     </aside>

@@ -23,7 +23,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   }
 
   return (
-    <Button type="button" variant="quiet" onClick={copy} aria-live="polite">
+    <Button type="button" variant="secondary" onClick={copy} aria-live="polite">
       {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : label}
     </Button>
   );

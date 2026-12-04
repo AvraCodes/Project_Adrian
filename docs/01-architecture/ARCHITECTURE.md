@@ -307,13 +307,28 @@ NEXT_PUBLIC_API_URL=http://localhost:8000   # read by the web app: lives in apps
 The backend reads the root `.env`; Next.js reads `apps/web/.env.local`. Each has its own
 `.env.example`.
 
-## 9. Frontend design rules (v1 = simple, clean, easy to restyle)
+## 9. Frontend design rules ("Clarity", ADR-0027)
 
-- All colours, spacing, radii, fonts live in `styles/tokens.css` as CSS variables; Tailwind
-  reads them. Changing the brand later = editing one file.
-- Look: white/off-white background, near-black text, one accent colour, severity colours
-  (critical red, high orange, medium amber, low slate). Generous spacing, 1px borders, 8px
-  radius. System font stack + one monospace for URLs/code.
+- All colours, type roles, spacing, widths, radii, the one shadow and motion timings live in
+  `styles/tokens.css` as CSS variables; Tailwind reads them (`bg-surface`, `text-title-2`,
+  `rounded-card`, `max-w-wide`). Tailwind's own palette and text sizes are wiped, so a
+  colour or size that isn't a token doesn't exist. Changing the brand = editing one file.
+- **Dark mode** is a second set of values for the same tokens, applied on screens whose
+  system setting is dark. Components never use `dark:` classes. Print always uses light.
+- **Colour:** white / true-black pages, ink text, one accent (iris) for actions, links, focus
+  and the current place. Severity and results own red, orange, amber, slate, green and blue,
+  each with a pale tint; severity is always shape + word + colour, never colour alone.
+  Hairlines (`line`) are decoration; anything you type in or press is outlined with
+  `line-control` (3:1).
+- **Type:** system font (San Francisco) with Inter self-hosted by `next/font` elsewhere; type
+  roles `display`, `title-1…3`, `body`, `body-sm`, `label`, `score` (nothing below 13 px);
+  monospace only for literal URLs and code.
+- **Layout:** 8-point grid (even Tailwind steps only); widths `prose` 42 rem, `content`
+  48 rem, `wide` 72 rem; radius by tier (`control`, `card`, `object`, `stage`); a single soft
+  shadow, `shadow-object`, only on the page's hero object.
+- **Motion:** short and calm, only behind `prefers-reduced-motion: no-preference`.
+- **Brand assets** are Next.js metadata files in `src/app/` (`icon.svg`, `favicon.ico`,
+  `apple-icon.png`, `opengraph-image.tsx`, `manifest.ts`); the logo is `components/Logo.tsx`.
 - **No AI-slop tells:** no gradients, glassmorphism, glowing blobs, emoji in UI, stock
   illustrations, "✨ Powered by AI" badges, or fake testimonials.
 - Every page works on a 375px-wide phone.

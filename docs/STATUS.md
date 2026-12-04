@@ -24,6 +24,11 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- Brand foundation (`feat/brand-foundation`, ADR-0027 "Clarity"): light + dark tokens with
+  type roles, Inter via `next/font`, `Logo`, favicon / app icons / sharing card / manifest,
+  site header (current place marked, phone menu) and footer, `Button` (primary / secondary /
+  quiet, `ButtonLink`), `TextInput`, `Callout`, `Skeleton`, `EmptyState`; privacy page as a
+  dated document naming the operator (Avra Paul), contact "coming soon".
 - Frontend round 2, point 2a: `GET /api/scans/{id}` returns `recent_pages`, the last 5 pages a
   running scan read, as short paths (no host/query/fragment; emails and token-like segments
   masked). Empty outside a run. Reads only the URL column; one cheap query per poll.
@@ -208,6 +213,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - M7: hardening and the real-world run (needs Avra's Q5 site list and the Q4 hosting choice).
 
 ## Blockers / waiting on Avra
+- **Launch blocker (Q20):** the privacy page says "Contact: coming soon". Adrian's own check
+  C08 would fail Adrian until a privacy contact address is published there.
 - **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything
   still works without it (keyword fallbacks).
 - **Codex:** compare the Rules quotes with the official MeitY PDF (HANDOFF_PROMPTS.md, Prompt D).

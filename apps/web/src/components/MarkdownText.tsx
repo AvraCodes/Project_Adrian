@@ -51,7 +51,7 @@ function blocks(markdown: string): Block[] {
   return result.filter((b) => !(b.kind === "paragraph" && !b.text));
 }
 
-const HEADING_CLASS = ["", "text-xl font-semibold", "text-lg font-semibold", "font-semibold", "font-medium"];
+const HEADING_CLASS = ["", "text-title-2 font-semibold", "text-title-3 font-semibold", "font-semibold", "font-medium"];
 
 export function MarkdownText({ markdown }: { markdown: string }) {
   return (
@@ -76,7 +76,7 @@ export function MarkdownText({ markdown }: { markdown: string }) {
             );
           case "quote":
             return (
-              <p key={i} className="border-l-4 border-l-warning bg-background px-3 py-2 text-sm">
+              <p key={i} className="border-l-4 border-l-warning bg-bg-alt px-3 py-2 text-body-sm">
                 {inline(block.text)}
               </p>
             );

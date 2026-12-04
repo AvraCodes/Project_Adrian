@@ -161,3 +161,18 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 **Recommendation:** A now; B later if needed.
 **Default if no answer:** none (it adds dependencies).
 **Answer (2026-12-04):** A — Vitest + React Testing Library as dev-only dependencies (Avra). ADR-0025.
+
+## Q16–Q20 — Brand and design *(design phase 1, 2026-12-04, answered)*
+
+**Context:** the design audit and three brand directions (Clarity, Benchmark, Pagemap) for the
+"lacks professionalism" brief. The full options were in the phase-1 design hand-off.
+- **Q16 Direction:** Clarity, plus Benchmark's title block on the PDF cover; the page map stays out for now.
+- **Q17 Mark:** adopt the soft chevron "A" with a lens, on an iris tile; accent iris #4B44D8, dark mode #A5A0FF.
+- **Q18 Hero:** deadline-led, "Find the privacy gaps on your website before May 2027.", with the
+  sub-line "…with proof for each issue and how to fix it"; tagline "Website privacy checks for India".
+- **Q19 Security:** a quiet "Security: coming later" tag in the report's module control and one line on home.
+- **Q20 Privacy contact:** no domain or company yet. The operator is Avra Paul, an individual,
+  until a company is registered; never print a company name. Show "Contact: coming soon" until
+  an address exists (a launch blocker), and add a "Last updated" line.
+
+**Answer (2026-12-04):** as above (Avra). ADR-0027.

@@ -31,7 +31,7 @@ export function SaveAsPdf() {
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1 print:hidden">
-        <label htmlFor={inputId} className="block text-sm text-muted">
+        <label htmlFor={inputId} className="block text-body-sm text-text-2">
           Prepared by (optional, shown on the PDF)
         </label>
         <input
@@ -40,14 +40,14 @@ export function SaveAsPdf() {
           onChange={(event) => remember(event.target.value)}
           placeholder="Your agency or name"
           maxLength={80}
-          className="rounded-base border border-border bg-surface px-3 py-2"
+          className="rounded-control border border-line bg-surface px-3 py-2"
         />
       </div>
-      <Button type="button" variant="quiet" onClick={() => window.print()}>
+      <Button type="button" variant="secondary" onClick={() => window.print()}>
         Save as PDF
       </Button>
       {preparedBy.trim() ? (
-        <p className="hidden text-sm print:block">Prepared by {preparedBy.trim()}</p>
+        <p className="hidden text-body-sm print:block">Prepared by {preparedBy.trim()}</p>
       ) : null}
     </div>
   );

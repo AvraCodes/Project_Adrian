@@ -1,70 +1,177 @@
 /*
- * Design tokens — the one file to edit to restyle Adrian (ADR-0009, ARCHITECTURE §9).
+ * Design tokens: the one file to edit to restyle Adrian (ADR-0009, ADR-0027, ARCHITECTURE §9).
  *
- * Big picture: every colour, spacing step, corner radius and font the app uses is
- * defined here as a CSS variable. Tailwind v4 reads this @theme block and turns each
- * token into utility classes, e.g. --color-surface → `bg-surface`, --color-muted →
- * `text-muted`, --color-border → `border-border`, --radius-base → `rounded-base`.
+ * Big picture: every colour, text style, spacing step, corner radius, shadow and timing the
+ * app uses is defined here as a CSS variable. Tailwind v4 reads this @theme block and turns
+ * each token into utility classes, e.g. --color-surface → `bg-surface`, --color-text-2 →
+ * `text-text-2`, --text-title-1 → `text-title-1`, --radius-card → `rounded-card`.
  *
- * "static" means every variable is always written to :root, even if no class uses it
- * yet, so plain CSS (globals.css) can rely on them too.
+ * The look is "Clarity" (ADR-0027): white and true black, near-black ink, one iris accent,
+ * hairline edges, and a single soft shadow kept for the one "object" on a page (the score).
  *
- * Components must never hard-code a colour. To enforce that, we wipe Tailwind's
- * built-in palette (`--color-*: initial`): classes like `bg-red-500` simply don't exist.
+ * Light values live in @theme. Dark values override the same variables further down, only
+ * on screens whose system setting is dark. Print always uses the light values.
+ *
+ * "static" means every variable is always written to :root, even if no class uses it yet,
+ * so plain CSS (globals.css) can rely on them too. Components must never hard-code a colour:
+ * we wipe Tailwind's built-in palette (`--color-*: initial`), so `bg-red-500` doesn't exist.
  */
 @theme static {
-  /* ---- Colours: page and text ------------------------------------------------
-   * Calm, paper-like: off-white page, white cards, near-black text, one grey for
-   * secondary text (about 6:1 contrast on the page colour, above WCAG AA). */
+  /* ---- Colours: page, surfaces and text ------------------------------------------
+   * bg is the page; bg-alt is the quiet grey "stage" (bands, tracks, skeletons); surface
+   * is cards and inputs. text-2 is secondary text (6:1 on bg-alt, AA). */
   --color-*: initial;
-  --color-background: #fafaf8;
+  --color-bg: #ffffff;
+  --color-bg-alt: #f4f4f6;
   --color-surface: #ffffff;
-  --color-text: #1b1b1a;
-  --color-muted: #5b5b57;
-  --color-border: #e3e3de;
+  --color-text: #16161a;
+  --color-text-2: #5c5d66;
 
-  /* ---- Colour: the single accent ----------------------------------------------
-   * Used for links, primary buttons and the keyboard focus ring. One accent only. */
-  --color-accent: #1f4f8f;
-  --color-accent-hover: #173d70;
+  /* Two kinds of line: hairlines are decoration only (dividers, card edges); control lines
+   * outline things you can type in or press, so they meet the 3:1 rule (WCAG 1.4.11). */
+  --color-line: #e3e3e8;
+  --color-line-control: #8c8d96;
+
+  /* ---- Colour: the single accent, "iris" -------------------------------------------
+   * Primary buttons, links, the focus ring and the current place. Used sparingly. It is
+   * deliberately not red, orange, amber or green: those mean severity. */
+  --color-accent: #4b44d8;
+  --color-accent-hover: #3d36bc;
+  --color-accent-tint: #eeedfc;
   --color-on-accent: #ffffff;
 
-  /* ---- Colours: finding severity ----------------------------------------------
-   * Critical red, high orange, medium amber, low slate. All dark enough to be
-   * used as text on white. */
+  /* ---- Colours: finding severity and results ----------------------------------------
+   * Each has a strong colour (text, icons, bar segments) and a pale tint (tag backgrounds).
+   * The strong colour reads at 4.5:1 or better on both white and its own tint. */
   --color-critical: #b42318;
-  --color-high: #c2410c;
-  --color-medium: #a15c07;
-  --color-low: #475467;
+  --color-critical-tint: #fef1f0;
+  --color-high: #b54708;
+  --color-high-tint: #fef4ea;
+  --color-medium: #8f6400;
+  --color-medium-tint: #fdf8e7;
+  --color-low: #4b5565;
+  --color-low-tint: #f1f3f6;
+  --color-pass: #087443;
+  --color-pass-tint: #ecf8f1;
+  --color-info: #1d5c96;
+  --color-info-tint: #eef4fb;
+  /* "Scan incomplete" and "AI draft" notices share medium's amber. */
+  --color-warning: #8f6400;
+  --color-warning-tint: #fdf8e7;
 
-  /* ---- Colours: system states -------------------------------------------------
-   * Healthy / warning / error, e.g. the API status dot on the home page. */
-  --color-success: #067647;
-  --color-warning: #a15c07;
-  --color-error: #b42318;
+  /* ---- Type: roles, not raw sizes ----------------------------------------------------
+   * Each role sets size, line height, tracking and weight together, so `text-title-2`
+   * is the whole style. Headlines are large and tightly tracked; body text is roomy.
+   * display and title-1 shrink smoothly on small screens. Nothing is smaller than 13 px. */
+  --text-*: initial;
+  --text-display: clamp(2.375rem, 1.6rem + 2.6vw, 3.5rem);
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.038em;
+  --text-display--font-weight: 650;
+  --text-title-1: clamp(1.75rem, 1.5rem + 0.8vw, 2.125rem);
+  --text-title-1--line-height: 1.18;
+  --text-title-1--letter-spacing: -0.03em;
+  --text-title-1--font-weight: 650;
+  --text-title-2: 1.5rem;
+  --text-title-2--line-height: 1.875rem;
+  --text-title-2--letter-spacing: -0.02em;
+  --text-title-2--font-weight: 600;
+  --text-title-3: 1.1875rem;
+  --text-title-3--line-height: 1.625rem;
+  --text-title-3--letter-spacing: -0.01em;
+  --text-title-3--font-weight: 600;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.625rem;
+  --text-body--letter-spacing: -0.005em;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+  --text-label--font-weight: 600;
+  --text-score: 5.5rem;
+  --text-score--line-height: 0.82;
+  --text-score--letter-spacing: -0.05em;
+  --text-score--font-weight: 640;
 
-  /* ---- Spacing -----------------------------------------------------------------
-   * One base unit; Tailwind's p-2, gap-4, mt-6 … are multiples of it (p-4 = 16px).
-   * Changing this one number makes the whole app tighter or roomier. */
-  --spacing: 0.25rem;
-
-  /* ---- Layout widths -----------------------------------------------------------
-   * Reading width for the main column (`max-w-content`). Reports read like a document. */
-  --container-content: 48rem;
-
-  /* ---- Corner radius -----------------------------------------------------------
-   * One 8px radius for cards, inputs and buttons; `full` for dots and pills. */
-  --radius-*: initial;
-  --radius-base: 8px;
-  --radius-full: 9999px;
-
-  /* ---- Fonts ---------------------------------------------------------------------
-   * System fonts load instantly and look native on every device. Monospace is for
-   * URLs and code. */
+  /* ---- Fonts --------------------------------------------------------------------------
+   * San Francisco on Apple devices (nothing to download); Inter, self-hosted by next/font,
+   * everywhere else; Noto for Indian scripts. Monospace only for literal URLs and code. */
   --font-*: initial;
   --font-sans:
-    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    "Noto Sans", sans-serif;
+    -apple-system, BlinkMacSystemFont, var(--font-inter), "Segoe UI", "Noto Sans",
+    "Noto Sans Devanagari", sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* ---- Spacing: an 8-point grid -------------------------------------------------------
+   * Tailwind's p-2, gap-4, mt-6 … are multiples of this 4 px unit (p-4 = 16 px). We use
+   * even steps only (2, 4, 6, 8, 12, 16, 20, 24) so everything lands on 8 px. */
+  --spacing: 0.25rem;
+
+  /* ---- Layout widths --------------------------------------------------------------------
+   * prose: reading text (privacy page, AI draft). content: forms and progress. wide:
+   * header, report, lists. */
+  --container-*: initial;
+  --container-prose: 42rem;
+  --container-content: 48rem;
+  --container-wide: 72rem;
+
+  /* ---- Corner radius: one per tier ----------------------------------------------------
+   * The bigger the thing, the softer its corner: controls, cards, the score object, the
+   * home page's stage band. */
+  --radius-*: initial;
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-object: 22px;
+  --radius-stage: 26px;
+  --radius-full: 9999px;
+
+  /* ---- Elevation: only one shadow -----------------------------------------------------
+   * Hairline borders do the work everywhere else. The shadow belongs to the single hero
+   * object on a page; spreading it to every card would flatten the look. */
+  --shadow-*: initial;
+  --shadow-object: 0 1px 1px rgb(16 16 20 / 0.04), 0 18px 50px -18px rgb(16 16 20 / 0.18);
+
+  /* ---- Motion ---------------------------------------------------------------------------
+   * Calm and short. Everything that moves is behind prefers-reduced-motion in globals.css. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-mid: 300ms;
+  --dur-slow: 900ms;
+}
+
+/* ---- Dark mode: designed, not inverted ---------------------------------------------------
+ * Follows the visitor's system setting (no toggle). True black page, raised surfaces in
+ * near-black, the accent and severities switch to lighter versions so they keep their
+ * contrast, and the shadow becomes a faint white hairline. Screen only: a PDF printed from
+ * a dark-mode browser still comes out on white paper. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #000000;
+    --color-bg-alt: #0f0f11;
+    --color-surface: #161618;
+    --color-text: #f4f4f6;
+    --color-text-2: #a6a7b0;
+    --color-line: #2a2a2e;
+    --color-line-control: #6e6f78;
+    --color-accent: #a5a0ff;
+    --color-accent-hover: #bdb9ff;
+    --color-accent-tint: #1e1c3a;
+    --color-on-accent: #16161a;
+    --color-critical: #ff8a80;
+    --color-critical-tint: #3a1714;
+    --color-high: #fdb27a;
+    --color-high-tint: #3a2210;
+    --color-medium: #f5cf6b;
+    --color-medium-tint: #33290f;
+    --color-low: #aeb7c6;
+    --color-low-tint: #23262c;
+    --color-pass: #6fd8a2;
+    --color-pass-tint: #0f2a1e;
+    --color-info: #8cc0f2;
+    --color-info-tint: #172636;
+    --color-warning: #f5cf6b;
+    --color-warning-tint: #33290f;
+    --shadow-object: 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+  }
 }
