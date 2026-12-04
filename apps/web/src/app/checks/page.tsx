@@ -18,8 +18,10 @@ import { CheckIcon } from "@/components/CheckIcon";
 import { listChecksCached } from "@/lib/api";
 import { checkGuide } from "@/lib/check-guides";
 import { checkAnchor, type CheckSummary, FALLBACK_CHECKS, groupChecks } from "@/lib/checks";
+import { canonical } from "@/lib/site";
 
 export const metadata: Metadata = {
+  ...canonical("/checks"),
   title: "What Adrian checks",
   description:
     "Every check Adrian runs on a website's public pages against India's DPDP Act: what it looks for, what your report shows, and how to fix it.",
