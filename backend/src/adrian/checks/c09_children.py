@@ -85,9 +85,10 @@ class ChildrensData:
                         Result.NEEDS_REVIEW,
                         summary="This form may collect a child's data, and we saw no step "
                         f"for a parent or guardian to give consent. {HUMAN_CONFIRM}",
-                        fix="If children can use this form, get consent from a parent or guardian "
-                        "that you can confirm (for example, an OTP sent to the parent's phone) "
-                        "before collecting the child's data, and say so on the form.",
+                        fix="If children can use this form, get verifiable consent from a parent "
+                        "or guardian before collecting the child's data, including a check that "
+                        "the person is an adult, and say so on the form. The rules don't name "
+                        "one method; ask a privacy lawyer which fits your site.",
                         page_url=page.url,
                         evidence={
                             "form_action": form.action,

@@ -23,6 +23,13 @@
 - Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
   checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
   monitor, and the monitor page says "Verification lost". Verifying again resumes it.
+- Trust pass from the M7 review:
+  - the report shows "Most of these duties apply from 14 May 2027" under the score;
+  - an "AI draft, not reviewed by a lawyer" note sits above the notice draft;
+  - Save as PDF, with an optional "Prepared by" name kept in the browser (ADR-0023);
+  - step-by-step Shopify and WordPress instructions for the verification tag;
+  - the compliance-analyst softened four wordings (C02, C04, C06, C09). RULESET_VERSION
+    2026.12.8: finding text is saved with each scan, so the diff flags the change.
 - Worker fixes from the M7 review:
   - the incomplete-scan note no longer blames the time limit when one page was just slow, and
     it counts only pages that loaded;
@@ -159,6 +166,9 @@
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- C09: the rule 10 (children) quote is still `VERIFY-SOURCE`. MeitY's PDF refused automated
+  reads, so someone must check r.10's text in a browser. A lawyer should also confirm the
+  C04 and C06 inferences before launch.
 - Adrian's own privacy page has a `[privacy contact email]` placeholder: needs Avra's real
   address before launch.
 - C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:
