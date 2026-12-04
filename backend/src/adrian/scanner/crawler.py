@@ -225,14 +225,15 @@ def _discover(
             # The site said "slow down" (rule 9). The first time, wait as long as it asks,
             # put the page back and keep a slower pace; later, skip that section of the
             # site, or stop when an important page or a second section is refused.
-            important = url == origin_root or _priority <= 2
+            # Important = home, legal or contact page; a link's label can also mark it.
+            important = is_important_page(url, origin_root) or _priority <= 2
             action = slow_down.on_rate_limited(url, important)
             if action == "stop":
                 rate_limited = True
                 break
             if action == "retry":
                 polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
-                _wait_before_retry(document.retry_after, deadline)
+                _wait_before_retry(document.retry_after, deadline, polite_delay_s)
                 heapq.heappush(queue, (_priority, _order, url))
                 continue
             not_pages.add(url)
@@ -557,10 +558,16 @@ def _without_fragment(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
 
 
-def _wait_before_retry(retry_after: str | None, deadline: float | None) -> None:
-    """Sleep for the site's Retry-After (or a default), capped, never past the deadline."""
+def _wait_before_retry(
+    retry_after: str | None, deadline: float | None, floor_s: float = 0.0
+) -> None:
+    """Sleep for the site's Retry-After (or a default), capped, never past the deadline.
+
+    Never shorter than our own pace (`floor_s`, which includes robots.txt's Crawl-delay):
+    "Retry-After: 0" from a site that asked for 5 seconds between visits still gets 5.
+    """
     wanted_s = parse_retry_after(retry_after)
-    wanted_s = RETRY_AFTER_DEFAULT_SECONDS if wanted_s is None else wanted_s
+    wanted_s = RETRY_AFTER_DEFAULT_SECONDS if wanted_s is None else max(wanted_s, floor_s)
     time.sleep(max(0.0, _remaining_timeout(min(wanted_s, RETRY_AFTER_MAX_SECONDS), deadline)))
 
 

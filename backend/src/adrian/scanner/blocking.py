@@ -18,11 +18,20 @@ Output: a PageBlock (reason + plain message), or None when the page looks real
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Literal
 from urllib.parse import urlsplit
 
 BlockReason = Literal[
-    "refused", "rate_limited", "challenge", "not_found", "server_error", "load_failed", "empty"
+    "refused",
+    "rate_limited",
+    "challenge",
+    "not_found",
+    "client_error",
+    "server_error",
+    "load_failed",
+    "empty",
 ]
 
 # Reasons that mean "the site keeps automated visitors out". When the home page, or most
@@ -128,17 +137,31 @@ def _classify_status(status: int | None) -> PageBlock | None:
         return PageBlock("rate_limited", "The site asked us to slow down (HTTP 429).")
     if status >= 500:
         return PageBlock("server_error", f"The site answered with an error (HTTP {status}).")
-    return PageBlock("not_found", f"This page doesn't exist (HTTP {status}).")
+    # Only 404 and 410 say "this page doesn't exist"; 408, 451 and the rest are other errors.
+    if status in (404, 410):
+        return PageBlock("not_found", f"This page doesn't exist (HTTP {status}).")
+    return PageBlock("client_error", f"The site answered with an error (HTTP {status}).")
 
 
-def parse_retry_after(value: str | None) -> float | None:
-    """Read a Retry-After header given in seconds; dates and junk count as "not given"."""
+def parse_retry_after(value: str | None, now: datetime | None = None) -> float | None:
+    """Read a Retry-After header: seconds ("18") or a date ("Wed, 21 Oct 2026 07:28:00 GMT").
+
+    A date becomes the seconds left until then (0 if it has passed). Junk counts as "not
+    given", and the caller then waits its default. Callers cap the wait.
+    """
     if value is None:
         return None
+    text = value.strip()
     try:
-        seconds = float(value.strip())
+        seconds = float(text)
     except ValueError:
-        return None
+        try:
+            when = parsedate_to_datetime(text)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            return None
+        return max(0.0, (when - (now or datetime.now(UTC))).total_seconds())
     return seconds if seconds >= 0 else None
 
 

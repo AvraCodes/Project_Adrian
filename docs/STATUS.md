@@ -32,6 +32,11 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   to 3 s, and a second 429 stops the scan with a note. robots.txt Crawl-delay is honoured (≤ 5
   s). C01's broken-link rule counts only 404/410. Sites that never answer get "didn't answer
   within 5 seconds… may not accept visitors from India". RULESET 2026.12.9.
+  Review fixes: Retry-After dates are read; a retry never waits less than the Crawl-delay;
+  after discovery is told to stop, capture visits nothing (and starts no browser); hidden
+  inputs don't make an empty page look real; only 404/410 read as "not found"; a notice we
+  couldn't open is a C01 tip, not a pass; the bot-wall note gives no allow rule until
+  `SCAN_EGRESS_IP` is set; the note says when two walls in a row stopped the scan.
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list

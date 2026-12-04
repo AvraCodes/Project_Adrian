@@ -29,7 +29,7 @@ from adrian.db.models import (
     Severity,
 )
 from adrian.scanner.crawler import CrawlPlan
-from adrian.scanner.evidence import PageEvidence, SiteEvidence
+from adrian.scanner.evidence import PageEvidence, RequestRecord, SiteEvidence
 from adrian.scanner.page_capture import CaptureResult
 from adrian.storage.media import LocalMediaStore
 from adrian.worker import pipeline
@@ -525,3 +525,69 @@ def test_no_check_ever_cites_a_walled_page() -> None:
     )
     cited = {finding.page_url for finding in run_all(site).findings}
     assert cited.isdisjoint({page.url for page in walled})
+
+
+def test_without_our_ip_the_note_gives_no_rule_on_the_name_alone() -> None:
+    note = pipeline.bot_wall(_plan(found=1), _captured([_walled("/")]))
+    assert note is not None and "write to us for our server's IP address" in note
+
+
+def test_stopping_after_two_walls_is_said_in_the_note() -> None:
+    captured = CaptureResult(
+        SiteEvidence(origin="https://shop.example.in", pages=[_ok("/"), _walled("/a")]),
+        False,
+        stopped_by_walls=True,
+    )
+    note = pipeline.scan_note(_plan(found=9), captured)
+    assert note is not None and "Two pages in a row turned us away" in note
+
+
+def test_shopify_is_judged_by_the_request_host_not_a_substring() -> None:
+    fake = _ok("/").model_copy(
+        update={
+            "requests": [
+                RequestRecord(
+                    url="https://evil.example/cdn.shopify.com.js",
+                    method="GET",
+                    resource_type="script",
+                )
+            ]
+        }
+    )
+    assert not pipeline._loads_from_shopify([fake])
+    real = _ok("/").model_copy(
+        update={
+            "requests": [
+                RequestRecord(
+                    url="https://cdn.shopify.com/s/files/app.js",
+                    method="GET",
+                    resource_type="script",
+                )
+            ]
+        }
+    )
+    assert pipeline._loads_from_shopify([real])
+
+
+def test_after_discovery_is_told_to_stop_no_page_is_visited(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second "slow down" during discovery means the site wants us gone (rule 9)."""
+    visited: list[tuple[str, ...]] = []
+
+    def stopped_crawl(origin, **_kwargs):
+        return CrawlPlan(urls=(origin,), pages_found=1, rate_limited=True, slowed_down=True)
+
+    def recording_capture(origin, urls, *, pages_found, **_kwargs):
+        visited.append(tuple(urls))
+        return CaptureResult(SiteEvidence(origin=origin, pages_found=pages_found), False)
+
+    monkeypatch.setattr(pipeline, "crawl_site", stopped_crawl)
+    monkeypatch.setattr(pipeline, "capture_pages", recording_capture)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    assert visited == [()]
+    session.expire_all()
+    assert session.get_one(Scan, scan.id).score is None

@@ -46,7 +46,11 @@ def test_a_bot_wall_on_the_notice_page_is_not_a_broken_link() -> None:
     for status in (403, 429, 503):
         walled = site(page("/"))
         walled.evidence.error_pages[PRIVACY] = status
-        assert ("fail", "/privacy") not in results(check.run(walled)), status
+        found = results(check.run(walled))
+        assert ("fail", "/privacy") not in found, status
+        # ...but we couldn't open it, so the check must not pass either: a tip says so.
+        assert ("tip", "/privacy") in found, status
+        assert not any(result == "pass" for result, _ in found), status
 
 
 def test_a_gone_notice_page_is_broken() -> None:
