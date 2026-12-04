@@ -103,9 +103,10 @@ export function HairlineFigure({
         {
           "--hl-plate": "var(--color-bg)",
           "--hl-hi": "var(--color-accent)",
-          "--hl-edge": "var(--color-text-2)",
-          "--hl-mid": "var(--color-line-control)",
-          "--hl-lo": "var(--color-line)",
+          "--hl-edge": "var(--color-text)",
+          "--hl-mid": "var(--color-text-2)",
+          "--hairline-stroke": "1.1",
+          "--hl-lo": "var(--color-line-control)",
         } as React.CSSProperties
       }
       role="img"
