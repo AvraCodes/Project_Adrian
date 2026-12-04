@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Don't advertise the framework in response headers.
   poweredByHeader: false,
+  // The production image (deploy/web.Dockerfile) sets NEXT_OUTPUT=standalone to get a small
+  // self-contained server; local `pnpm dev` and `pnpm build` are unchanged.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
 };
 
 export default nextConfig;

@@ -51,9 +51,10 @@ storage (e.g. Cloudflare R2) once API and worker run on separate machines.
 - **B)** one Mumbai VM with Docker Compose (e.g. AWS Lightsail ap-south-1)
 - **C)** Vercel (web) + Supabase in Mumbai (Postgres + Storage, replacing Neon + R2) + a Mumbai VM or container for the API and worker. Avra already uses Vercel and Supabase, so fewer new accounts than A.
 Option A is dropped from the comparison.
-**Decision (2026-12-04):** B, one Mumbai VM with Docker Compose (Avra, "everything you recommended").
-Measured at M7: 57 s and 478 MB per scan. Lightsail list prices are $12/mo (2 GB) to about $24/mo (4 GB); confirm the
-Mumbai price in the console when the account is set up. Creating the account and deploying still wait for Avra (M8). ADR-0026.
+**Decision (2026-12-04):** B, one VM with Docker Compose. Avra has no paid accounts but has Azure for
+Students ($100 credit); its allowed regions are malaysiawest, eastasia, uaenorth, indiasouthcentral and
+indonesiacentral, so the VM goes in **India South Central** (Hyderabad), the only Indian one. ADR-0026, guide
+in `deploy/README.md`. Creating the VM is Avra's step (his account).
 
 ## Q5 — Real-site test list *(needed by M7)*
 

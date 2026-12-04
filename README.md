@@ -47,6 +47,8 @@ make dev       # API on http://localhost:8000, web on http://localhost:3000
 
 Open http://localhost:3000. The page should say **API: healthy**.
 
+Deploying the pilot (one Azure VM, Docker Compose, HTTPS): see [deploy/README.md](deploy/README.md).
+
 Other commands: `make test`, `make lint`, `make types` (regenerate the web app's API types),
 `make help` (list everything). API requests for manual testing live in `bruno/`: open the
 folder in the [Bruno](https://www.usebruno.com/) app and pick the `local` environment.
