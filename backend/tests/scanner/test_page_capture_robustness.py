@@ -11,6 +11,7 @@ Tests that could hang if the protection broke arm `faulthandler` so the run is k
 the test fails) instead of waiting forever.
 """
 
+import contextlib
 import faulthandler
 import sys
 import time
@@ -18,6 +19,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from playwright._impl._errors import TargetClosedError
 
 from adrian.scanner import page_capture
 from adrian.scanner.egress_proxy import EgressProxy
@@ -351,3 +353,198 @@ def test_javascript_form_action_is_stored_as_the_page_url(chromium_available, se
     page = result.evidence.pages[0]
     assert page.capture_error is None
     assert [form.action for form in page.forms] == [f"{origin}/", f"{origin}/"]
+
+
+class _FakeBrowser:
+    """Stands in for Chromium in the recycling tests: it only knows if it was closed."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def is_connected(self) -> bool:
+        return not self.closed
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _capture_with_fake_browsers(
+    monkeypatch: pytest.MonkeyPatch, outcomes: dict[str, object], page_count: int
+) -> tuple[list[_FakeBrowser], list[_FakeBrowser]]:
+    """Run capture over `page_count` URLs with no real browser.
+
+    `outcomes` maps a URL suffix to what that page does: an error message for
+    `capture_error`, "crash" for a renderer crash, or an exception to raise.
+    Returns the browsers launched and, per page, the browser that captured it.
+    """
+    launched: list[_FakeBrowser] = []
+    used_by_page: list[_FakeBrowser] = []
+
+    def fake_launch(_playwright, _proxy_url):
+        launched.append(_FakeBrowser())
+        return launched[-1]
+
+    def fake_capture_one_page(browser, _origin, url, *_args):
+        assert not browser.closed, "a page must never be given a closed browser"
+        used_by_page.append(browser)
+        outcome = outcomes.get(url.rsplit("/", 1)[-1])
+        if isinstance(outcome, Exception):
+            raise outcome
+        if outcome == "crash":
+            return page_capture._CapturedPage(PageEvidence(url=url), b"", crashed=True)
+        return page_capture._CapturedPage(PageEvidence(url=url, capture_error=outcome), b"")
+
+    monkeypatch.setattr(page_capture, "sync_playwright", contextlib.nullcontext)
+    monkeypatch.setattr(page_capture, "_capture_one_page", fake_capture_one_page)
+    page_capture.capture_pages(
+        "https://shop.example.in",
+        tuple(f"https://shop.example.in/{index}" for index in range(page_count)),
+        pages_found=page_count,
+        proxy_url="http://127.0.0.1:1",
+        user_agent="AdrianBot",
+        allow_private=True,
+        page_timeout_s=5,
+        polite_delay_s=0,
+        launch_browser=fake_launch,
+    )
+    return launched, used_by_page
+
+
+def test_browser_is_replaced_every_eight_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """M9 D2: 20 pages -> 3 launches (pages 1-8, 9-16, 17-20), and every browser is closed."""
+    launched, used_by_page = _capture_with_fake_browsers(monkeypatch, {}, page_count=20)
+
+    assert page_capture.PAGES_PER_BROWSER == 8
+    assert len(launched) == 3
+    assert [launched.index(browser) for browser in used_by_page] == [0] * 8 + [1] * 8 + [2] * 4
+    assert all(browser.closed for browser in launched)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        page_capture.PAGE_UNRESPONSIVE,
+        "crash",
+        TargetClosedError("Target page, context or browser has been closed"),
+    ],
+    ids=["froze", "renderer crashed", "target closed"],
+)
+def test_a_frozen_or_crashed_page_gets_the_next_page_a_fresh_browser(
+    monkeypatch: pytest.MonkeyPatch, outcome: object
+) -> None:
+    """M9 D2: page 1 freezes or crashes Chromium; page 2 starts on a new browser."""
+    launched, used_by_page = _capture_with_fake_browsers(monkeypatch, {"1": outcome}, page_count=4)
+
+    assert len(launched) == 2
+    assert used_by_page[0] is used_by_page[1] and used_by_page[2] is launched[1]
+
+
+def test_an_ordinary_page_error_keeps_the_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page that is merely walled (e.g. a 403) says nothing about the browser's health."""
+    launched, _used = _capture_with_fake_browsers(
+        monkeypatch, {"1": "the site turned us away"}, page_count=4
+    )
+
+    assert len(launched) == 1
+
+
+def test_page_after_a_frozen_page_is_captured_on_a_fresh_browser(
+    chromium_available, hang_guard, serve_fixture_site
+) -> None:
+    """M9 D2: `while (true) {}` on one page, then a normal page captured with no error."""
+    launches: list[None] = []
+
+    def counting_launch(playwright, proxy_url):
+        launches.append(None)
+        return page_capture._launch_chromium(playwright, proxy_url)
+
+    with serve_fixture_site(HOSTILE_SITE) as origin:
+        result = _capture(
+            origin,
+            (f"{origin}/index.html", f"{origin}/calm.html"),
+            page_timeout_s=5,
+            launch_browser=counting_launch,
+        )
+
+    frozen, calm = result.evidence.pages
+    assert frozen.capture_error == page_capture.PAGE_UNRESPONSIVE
+    assert calm.capture_error is None and calm.title == "Calm page"
+    assert len(launches) == 2
+
+
+def _jpeg_size(image: bytes) -> tuple[int, int]:
+    """(width, height) of a JPEG, read from its frame header, with no imaging library."""
+    assert image.startswith(b"\xff\xd8"), "not a JPEG"
+    position = 2
+    while position < len(image):
+        marker, length = image[position + 1], int.from_bytes(image[position + 2 : position + 4])
+        # SOF0 (baseline) or SOF2 (progressive) holds the height, then the width.
+        if marker in (0xC0, 0xC2):
+            height = int.from_bytes(image[position + 5 : position + 7])
+            width = int.from_bytes(image[position + 7 : position + 9])
+            return width, height
+        position += 2 + length
+    raise AssertionError("no JPEG frame header found")
+
+
+def test_a_very_tall_page_gets_a_light_jpeg_of_its_top(chromium_available, serve_routes) -> None:
+    """M9 D1: a 20 000 px page -> a 1280 px wide JPEG at most 5000 px tall."""
+    tall = (
+        "<!doctype html><title>Tall page</title><body style='margin:0'>"
+        "<div style='height:20000px;background:linear-gradient(#fff,#ccc)'>"
+        + "<p style='font-size:12px'>Fresh fish delivered daily.</p>" * 40
+        + "<a href='/a'>a</a></div></body>"
+    )
+    screenshots: list[bytes] = []
+    with serve_routes({"/": tall}) as origin:
+        _capture(
+            origin,
+            (f"{origin}/",),
+            on_page=lambda _page, screenshot: screenshots.append(screenshot),
+        )
+
+    [screenshot] = screenshots
+    assert _jpeg_size(screenshot) == (1280, page_capture.SCREENSHOT_MAX_HEIGHT_PX)
+
+
+def test_a_short_page_is_not_padded_beyond_its_height(chromium_available, serve_routes) -> None:
+    """The clip never asks for more than the page has: a short page keeps its own height."""
+    short = (
+        "<!doctype html><title>Short</title><body style='margin:0'>"
+        "<div style='height:1500px'><p style='margin:0'>Fresh fish delivered daily.</p>"
+        "<a href='/a'>a</a></div>"
+    )
+    screenshots: list[bytes] = []
+    with serve_routes({"/": short}) as origin:
+        _capture(
+            origin,
+            (f"{origin}/",),
+            on_page=lambda _page, screenshot: screenshots.append(screenshot),
+        )
+
+    assert _jpeg_size(screenshots[0]) == (1280, 1500)
+
+
+def test_video_is_never_downloaded_but_is_recorded(chromium_available, serve_routes) -> None:
+    """M9 D2: a video request is refused before it leaves Chromium, and kept as evidence."""
+    video_hits: list[str] = []
+
+    def video(handler) -> None:
+        video_hits.append(handler.path)
+        handler.send_response(200)
+        handler.send_header("Content-Type", "video/mp4")
+        handler.send_header("Content-Length", "4")
+        handler.end_headers()
+        handler.wfile.write(b"\x00\x00\x00\x00")
+
+    page_markup = (
+        "<!doctype html><title>Video</title><p>Our story in a short film.</p>"
+        "<video src='/film.mp4' preload='auto' autoplay muted></video><a href='/a'>a</a>"
+    )
+    with serve_routes({"/": page_markup, "/film.mp4": video}) as origin:
+        result = _capture(origin, (f"{origin}/",))
+
+    [page] = result.evidence.pages
+    [film] = [request for request in page.requests if request.url.endswith("/film.mp4")]
+    assert film.resource_type == "media" and film.failure == page_capture.MEDIA_BLOCKED
+    assert video_hits == []

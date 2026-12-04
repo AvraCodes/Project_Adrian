@@ -9,6 +9,12 @@ proxy; the Playwright route applies the network guard again as a second layer.
 Hostile pages cannot stall the worker: every call into a page has a time limit, and a
 watchdog timer kills the whole browser when the scan's hard deadline passes. A page that
 breaks is recorded with `capture_error` and the scan moves on to the next one.
+
+The pilot runs on a 1 GB machine (M9 plan, part D), so capture stays light:
+- the screenshot is a JPEG of the top of the page only (at most 5000 px tall);
+- Chromium is replaced with a fresh one every 8 pages, and at once after a page froze or
+  crashed, so one bad page can't take every later page down with it;
+- video and audio files are never downloaded (they are still listed as requests).
 """
 
 from __future__ import annotations
@@ -25,9 +31,12 @@ from dataclasses import dataclass
 from typing import Literal, TypeGuard
 from urllib.parse import urlsplit
 
+# Playwright raises this when a page or browser died under us, but doesn't export it publicly.
+from playwright._impl._errors import TargetClosedError
 from playwright.sync_api import (
     Browser,
     Page,
+    Playwright,
     Request,
     Route,
     sync_playwright,
@@ -73,6 +82,21 @@ POLITE_DELAY_SECONDS = 1.0
 PAGE_UNRESPONSIVE = "page did not respond in time"
 PAGE_CAPTURE_FAILED = "page could not be captured"
 
+# Screenshots (M9 D1): a 1280 px wide view, cut to the top 5000 px and saved as a JPEG, so a
+# very tall page can't make Chromium build a huge image (a likely cause of a frozen worker).
+VIEWPORT_WIDTH = 1280
+VIEWPORT_HEIGHT = 720
+SCREENSHOT_MAX_HEIGHT_PX = 5_000
+SCREENSHOT_JPEG_QUALITY = 60
+
+# Browser recycling (M9 D2): a fresh Chromium after this many pages, so memory that builds up
+# over a scan is handed back, and right away after a page froze or crashed.
+PAGES_PER_BROWSER = 8
+# No GPU on the server, and at most two page processes, to keep Chromium small.
+CHROMIUM_ARGS = [*WEBRTC_PROXY_ARGS, "--disable-gpu", "--renderer-process-limit=2"]
+# The failure reason stored for video and audio requests, which we refuse to download.
+MEDIA_BLOCKED = "blocked by Adrian"
+
 
 # After this many pages in a row turn us away, capture stops visiting the site.
 WALLS_IN_A_ROW_TO_STOP = 2
@@ -97,6 +121,8 @@ class _CapturedPage:
     evidence: PageEvidence
     screenshot: bytes
     retry_after_s: float | None = None
+    # True when the page crashed its renderer: the browser is replaced before the next page.
+    crashed: bool = False
 
 
 def capture_pages(
@@ -114,8 +140,13 @@ def capture_pages(
     on_page: Callable[[PageEvidence, bytes], None] | None = None,
     slow_down: SlowDownTracker | None = None,
     is_important: Callable[[str], bool] = lambda _url: False,
+    launch_browser: Callable[[Playwright, str], Browser] | None = None,
 ) -> CaptureResult:
-    """Capture selected pages in one browser process, with a new context for each page."""
+    """Capture selected pages with a new context for each page and a fresh browser every
+    `PAGES_PER_BROWSER` pages (or after a crash).
+
+    `launch_browser(playwright, proxy_url)` starts one Chromium; tests swap it for a fake.
+    """
     pages: list[PageEvidence] = []
     partial = initially_partial
     rate_limited = False
@@ -132,32 +163,35 @@ def capture_pages(
     slow_down = slow_down or SlowDownTracker()
     if slow_down.waited:
         polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
+    launch = launch_browser or _launch_chromium
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True,
-            proxy={"server": proxy_url, "bypass": "<-loopback>"},
-            args=WEBRTC_PROXY_ARGS,
-        )
-        # The watchdog kills Chromium at the hard deadline, even if a page's script has
-        # frozen the browser in a way no per-call time limit catches.
-        watchdog = _BrowserWatchdog(browser, deadline)
+        # One Chromium at a time, started when a page needs it and replaced as it wears out.
+        browsers = _RecyclingBrowser(lambda: launch(playwright, proxy_url), deadline)
 
         def capture(url: str) -> _CapturedPage | None | Literal["stop"]:
             """One page within its time budget; "stop" when the scan's time is up."""
             remaining_s = _remaining_seconds(deadline)
-            if remaining_s <= 0 or watchdog.fired.is_set():
+            if remaining_s <= 0 or browsers.deadline_hit.is_set():
                 return "stop"
+            browser = browsers.get()
             page_deadline = time.monotonic() + min(page_timeout_s, remaining_s)
             try:
-                return _capture_one_page(
+                captured = _capture_one_page(
                     browser, origin, url, user_agent, allow_private, page_deadline
                 )
             except Exception as error:  # noqa: BLE001 - one bad page must not end the scan
-                if watchdog.fired.is_set():
+                if browsers.deadline_hit.is_set():
                     return "stop"
                 # The error's text often repeats the full URL, so log only its type.
                 logger.warning("capture of %s failed: %s", safe_url(url), type(error).__name__)
-                return _CapturedPage(PageEvidence(url=url, capture_error=PAGE_CAPTURE_FAILED), b"")
+                captured = _CapturedPage(
+                    PageEvidence(url=url, capture_error=PAGE_CAPTURE_FAILED),
+                    b"",
+                    # "Target closed": the page or the whole browser died under us.
+                    crashed=isinstance(error, TargetClosedError),
+                )
+            browsers.page_done(wore_out=captured is not None and _wore_out_browser(captured))
+            return captured
 
         try:
             for index, url in enumerate(urls):
@@ -198,12 +232,10 @@ def capture_pages(
                 if walls_in_a_row >= WALLS_IN_A_ROW_TO_STOP:
                     stopped_by_walls = True
                     break
-            if watchdog.fired.is_set():
+            if browsers.deadline_hit.is_set():
                 partial = True
         finally:
-            watchdog.cancel()
-            with suppress(PlaywrightError):
-                browser.close()
+            browsers.close()
 
     return CaptureResult(
         evidence=SiteEvidence(
@@ -238,11 +270,64 @@ def _wait_before_retry(
     time.sleep(max(0.0, min(wanted_s, RETRY_AFTER_MAX_SECONDS, _remaining_seconds(deadline))))
 
 
+def _launch_chromium(playwright: Playwright, proxy_url: str) -> Browser:
+    """Start one headless Chromium whose every connection goes through the checking proxy."""
+    return playwright.chromium.launch(
+        headless=True,
+        proxy={"server": proxy_url, "bypass": "<-loopback>"},
+        args=CHROMIUM_ARGS,
+    )
+
+
+def _wore_out_browser(captured: _CapturedPage) -> bool:
+    """True when a page froze or crashed: its browser may be stuck, so we start a new one."""
+    return captured.crashed or captured.evidence.capture_error == PAGE_UNRESPONSIVE
+
+
+class _RecyclingBrowser:
+    """Hands out one live Chromium, replacing it every `PAGES_PER_BROWSER` pages or when a
+    page froze or crashed it (M9 D2). Each browser gets its own deadline watchdog."""
+
+    def __init__(self, launch: Callable[[], Browser], deadline: float | None) -> None:
+        self._launch = launch
+        self._deadline = deadline
+        self._browser: Browser | None = None
+        self._watchdog: _BrowserWatchdog | None = None
+        self._pages_on_browser = 0
+        # Set by any browser's watchdog once the scan's hard deadline has passed.
+        self.deadline_hit = threading.Event()
+
+    def get(self) -> Browser:
+        """The current browser, launching a fresh one (and arming its watchdog) if needed."""
+        if self._browser is None:
+            self._browser = self._launch()
+            self._watchdog = _BrowserWatchdog(self._browser, self._deadline, self.deadline_hit)
+            self._pages_on_browser = 0
+        return self._browser
+
+    def page_done(self, *, wore_out: bool) -> None:
+        """Count one page; retire the browser when it is due, stuck, or already gone."""
+        self._pages_on_browser += 1
+        browser_gone = self._browser is not None and not self._browser.is_connected()
+        if wore_out or browser_gone or self._pages_on_browser >= PAGES_PER_BROWSER:
+            self.close()
+
+    def close(self) -> None:
+        """Stop the watchdog first (so it never kills a reused pid), then close the browser."""
+        if self._watchdog is not None:
+            self._watchdog.cancel()
+        if self._browser is not None:
+            with suppress(PlaywrightError):
+                self._browser.close()
+        self._browser = None
+        self._watchdog = None
+
+
 class _BrowserWatchdog:
     """A timer that kills the Chromium process when the scan's hard deadline passes."""
 
-    def __init__(self, browser: Browser, deadline: float | None) -> None:
-        self.fired = threading.Event()
+    def __init__(self, browser: Browser, deadline: float | None, fired: threading.Event) -> None:
+        self.fired = fired
         self._timer: threading.Timer | None = None
         if deadline is None:
             return
@@ -297,11 +382,18 @@ def _capture_one_page(
 
     Returns None when the page redirected off the site, so nothing about it is stored.
     """
-    context = browser.new_context(user_agent=user_agent, service_workers="block")
+    context = browser.new_context(
+        user_agent=user_agent,
+        service_workers="block",
+        viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
+    )
+    # Set when the page's renderer crashes; the browser is then replaced (M9 D2).
+    crashed: list[bool] = []
     # The context is always closed, even when a step below raises, so a broken page never
     # leaves a live tab (and its scripts) running while the next page loads.
     try:
         page = context.new_page()
+        page.on("crash", lambda _page: crashed.append(True))
         request_records = _record_requests(page)
         context.route(
             "**/*",
@@ -324,12 +416,19 @@ def _capture_one_page(
         # Is this the real site? (scanner/blocking.py) A page that isn't (an error status, a
         # bot check, Chromium's error page, an empty shell) gets no screenshot: we store as
         # little of it as we can (CLAUDE.md rule 13), and nothing in it is the owner's page.
+        page_height = 0
         if extracted is None:
             block = classify_unreadable_page(status_code, final_url)
         else:
-            title, visible_text, *_rest, element_count = extracted
+            title, visible_text, *_rest, element_count, page_height = extracted
             block = classify_page(status_code, final_url, title, visible_text, element_count)
-        screenshot = b"" if block else _take_screenshot(page, page_deadline)
+        # A page that froze before we could read it gets no screenshot either: the attempt
+        # would only spend the rest of its time budget on a stuck renderer.
+        screenshot = (
+            _take_screenshot(page, page_deadline, page_height)
+            if extracted is not None and block is None
+            else b""
+        )
     finally:
         with suppress(PlaywrightError):
             context.close()
@@ -348,8 +447,9 @@ def _capture_one_page(
             ),
             screenshot,
             retry_after_s,
+            crashed=bool(crashed),
         )
-    title, visible_text, forms, footer_links, header_links, banner, _element_count = extracted
+    title, visible_text, forms, footer_links, header_links, banner, *_counts = extracted
 
     # Not the real site: keep the requests it made, but none of its content, so no check can
     # read it as the owner's page.
@@ -366,6 +466,7 @@ def _capture_one_page(
             ),
             screenshot,
             retry_after_s,
+            crashed=bool(crashed),
         )
     return _CapturedPage(
         PageEvidence(
@@ -382,13 +483,25 @@ def _capture_one_page(
             banner=banner,
         ),
         screenshot,
+        crashed=bool(crashed),
     )
 
 
-def _take_screenshot(page: Page, page_deadline: float) -> bytes:
-    """A full-page PNG within the page's time budget; empty when the page won't render."""
+def _take_screenshot(page: Page, page_deadline: float, page_height: int) -> bytes:
+    """A JPEG of the top of the page (at most 5000 px), within the page's time budget.
+
+    `full_page=True` lets the picture reach below the first screen; the clip stops Chromium
+    from drawing the rest of a very tall page. Empty when the page won't render.
+    """
+    clip_height = max(1, min(page_height, SCREENSHOT_MAX_HEIGHT_PX))
     try:
-        return page.screenshot(full_page=True, type="png", timeout=_ms_left(page_deadline))
+        return page.screenshot(
+            full_page=True,
+            clip={"x": 0, "y": 0, "width": VIEWPORT_WIDTH, "height": clip_height},
+            type="jpeg",
+            quality=SCREENSHOT_JPEG_QUALITY,
+            timeout=_ms_left(page_deadline),
+        )
     except PlaywrightError:
         return b""
 
@@ -418,7 +531,8 @@ def _record_requests(page: Page) -> list[RequestRecord]:
         """Keep a short network failure reason so blocked requests remain visible as evidence."""
         record = records_by_request_id.get(id(request))
         if record is not None:
-            record.failure = request.failure
+            # Video and audio are refused by us (see _guard_route), not by the site: say so.
+            record.failure = MEDIA_BLOCKED if request.resource_type == "media" else request.failure
 
     page.on("request", record_request)
     page.on("response", record_response)
@@ -427,7 +541,8 @@ def _record_requests(page: Page) -> list[RequestRecord]:
 
 
 def _guard_route(route: Route, page: Page, origin: str, allow_private: bool) -> None:
-    """Refuse blocked requests and off-origin main-frame redirects before Chromium sends them."""
+    """Refuse blocked requests, off-origin main-frame redirects, and video or audio files
+    before Chromium sends them."""
     request = route.request
     try:
         net_guard.check_url(request.url, allow_private)
@@ -436,6 +551,11 @@ def _guard_route(route: Route, page: Page, origin: str, allow_private: bool) -> 
             and request.frame == page.main_frame
             and not _same_site(request.url, origin)
         ):
+            route.abort("blockedbyclient")
+            return
+        # Video and audio files are the heaviest downloads and tell us nothing about privacy,
+        # so we never fetch them (M9 D2). The request itself is still kept as evidence.
+        if request.resource_type == "media":
             route.abort("blockedbyclient")
             return
         route.continue_()
@@ -462,8 +582,13 @@ def _wait_for_network_idle(page: Page, timeout_ms: int) -> None:
 
 def _extract_page(
     page: Page, timeout_ms: int
-) -> tuple[str | None, str, list[FormEvidence], list[str], list[str], BannerEvidence, int] | None:
+) -> (
+    tuple[str | None, str, list[FormEvidence], list[str], list[str], BannerEvidence, int, int]
+    | None
+):
     """Read only public labels and default states; never inspect typed field values.
+
+    The last two values are the count of usable elements and the page's height in CSS px.
 
     Returns None if the page does not answer in time. We use `wait_for_function` rather
     than `evaluate` because only the former accepts a time limit, and a page stuck in an
@@ -596,6 +721,9 @@ def _extract_page(
                 // Hidden inputs (e.g. a CSRF token) don't count: a visitor can't use them.
                 element_count: document.querySelectorAll(
                   'a[href], form, button, input:not([type=hidden]), select, textarea').length,
+                // How tall the page is, so the screenshot can stop at 5000 px (M9 D1).
+                page_height: Math.max(document.documentElement.scrollHeight,
+                  document.body ? document.body.scrollHeight : 0),
               });
             }""",
             timeout=timeout_ms,
@@ -622,6 +750,7 @@ def _extract_page(
         extracted["header_links"],
         BannerEvidence.model_validate(extracted["banner"]),
         int(extracted["element_count"]),
+        int(extracted["page_height"]),
     )
 
 
