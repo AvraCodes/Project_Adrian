@@ -23,6 +23,11 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Brand foundation (`feat/brand-foundation`, ADR-0027 "Clarity"): light + dark tokens with
+  type roles, Inter via `next/font`, `Logo`, favicon / app icons / sharing card / manifest,
+  site header (current place marked, phone menu) and footer, `Button` (primary / secondary /
+  quiet, `ButtonLink`), `TextInput`, `Callout`, `Skeleton`, `EmptyState`; privacy page as a
+  dated document naming the operator (Avra Paul), contact "coming soon".
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
@@ -177,6 +182,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - M7: hardening and the real-world run (needs Avra's Q5 site list and the Q4 hosting choice).
 
 ## Blockers / waiting on Avra
+- **Launch blocker (Q20):** the privacy page says "Contact: coming soon". Adrian's own check
+  C08 would fail Adrian until a privacy contact address is published there.
 - **Q3 (API key):** M4 needs the Anthropic Console key in `.env` with the $5/day cap; everything
   still works without it (keyword fallbacks).
 - **Codex:** compare the Rules quotes with the official MeitY PDF (HANDOFF_PROMPTS.md, Prompt D).
