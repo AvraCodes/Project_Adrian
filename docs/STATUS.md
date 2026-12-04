@@ -159,7 +159,7 @@
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
-- **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
+- **Q4 decided 2026-12-04:** one VM in Mumbai with Docker Compose (ADR-0026). Creating the account and deploying wait for Avra (M8). Q13–Q15 answered (ADR-0023 to ADR-0025).
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
