@@ -162,6 +162,15 @@ def _discover(
         fetches_left -= 1
         try:
             document = _fetch_document(client, url, page_timeout_s, deadline, MAX_DISCOVERY_BYTES)
+        except httpx.TimeoutException:
+            # The page stopped answering part-way (e.g. headers, then nothing): slow, not
+            # missing, unless the whole scan ran out of time.
+            if _deadline_passed(deadline):
+                partial = True
+                not_pages.add(url)
+            else:
+                slow_pages.append(url)
+            continue
         except httpx.HTTPError:
             not_pages.add(url)
             continue

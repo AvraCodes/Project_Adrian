@@ -38,10 +38,15 @@ def set_aside(session: Session, key: str) -> None:
     The row is renamed rather than deleted, so its cost still counts towards today's
     spend if it was made today. The next answer for `key` is then saved as a fresh row.
     """
-    session.execute(
-        update(AiCache).where(AiCache.key == key).values(key=f"{key}:stale:{uuid.uuid4().hex}")
-    )
-    session.commit()
+    try:
+        session.execute(
+            update(AiCache).where(AiCache.key == key).values(key=f"{key}:stale:{uuid.uuid4().hex}")
+        )
+        session.commit()
+    except Exception:
+        # Same as `put`: never leave the scan's shared session mid-failure.
+        session.rollback()
+        raise
 
 
 def put(session: Session, key: str, purpose: str, result: dict[str, Any], cost_usd: float) -> None:
