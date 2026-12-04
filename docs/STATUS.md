@@ -25,7 +25,8 @@
   - an "AI draft, not reviewed by a lawyer" note sits above the notice draft;
   - Save as PDF, with an optional "Prepared by" name kept in the browser (ADR-0023);
   - step-by-step Shopify and WordPress instructions for the verification tag;
-  - the compliance-analyst softened four wordings (C02, C04, C06, C09).
+  - the compliance-analyst softened four wordings (C02, C04, C06, C09). RULESET_VERSION
+    2026.12.8: finding text is saved with each scan, so the diff flags the change.
 - Worker fixes from the M7 review:
   - the incomplete-scan note no longer blames the time limit when one page was just slow, and
     it counts only pages that loaded;
