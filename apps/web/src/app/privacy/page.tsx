@@ -9,9 +9,15 @@
  * name is printed (ADR-0027, Q5). The contact address is not set yet, so the page says
  * "coming soon" instead of showing a placeholder; this is a launch blocker in STATUS.md.
  */
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { canonical } from "@/lib/site";
 
-export const metadata = { title: "How Adrian handles data" };
+export const metadata: Metadata = {
+  ...canonical("/privacy"),
+  title: "How Adrian handles data",
+  description: "Who runs Adrian, what it keeps when you scan a website, why, and for how long.",
+};
 
 // Change this date whenever the words below change.
 const LAST_UPDATED = "4 December 2026";

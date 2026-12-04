@@ -26,8 +26,10 @@ import { ScanForm } from "@/components/ScanForm";
 import { SeverityTag } from "@/components/SeverityTag";
 import { listChecksCached } from "@/lib/api";
 import { checkAnchor, type CheckSummary, FALLBACK_CHECKS, groupChecks } from "@/lib/checks";
+import { canonical } from "@/lib/site";
 
 export const metadata: Metadata = {
+  ...canonical("/"),
   description:
     "Free during the pilot. Adrian checks your website's public pages against India's DPDP Act and shows the proof and the fix for every gap.",
 };
