@@ -24,6 +24,9 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- Frontend round 2, point 2a: `GET /api/scans/{id}` returns `recent_pages`, the last 5 pages a
+  running scan read, as short paths (no host/query/fragment; emails and token-like segments
+  masked). Empty outside a run. Reads only the URL column; one cheap query per poll.
 - M9 A (trust the evidence): pages that aren't the real site (HTTP 401/403/429/5xx, bot-check
   pages like Cloudflare's "Just a moment...", Chromium error pages, empty shells) are kept with
   a plain `capture_error` and skipped by every check (`scanner/blocking.py`). A site whose home

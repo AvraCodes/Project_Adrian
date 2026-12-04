@@ -54,6 +54,9 @@ class ScanOut(BaseModel):
     # True when POST /api/scans handed back an existing scan (recent or already running)
     # instead of starting a new one.
     reused: bool = False
+    # While the scan runs: the last pages it read, newest first, as short paths with
+    # anything personal masked (e.g. ["/privacy", "/contact"]). Empty at any other time.
+    recent_pages: list[str] = []
 
 
 class SiteOut(BaseModel):
