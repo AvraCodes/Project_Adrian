@@ -151,34 +151,34 @@
  * contrast, and the shadow becomes a faint white hairline. Screen only: a PDF printed from
  * a dark-mode browser still comes out on white paper. */
 @media screen and (prefers-color-scheme: dark) {
-  /* Apple-style dark (Avra, 2026-12-04): Apple's system greys (#1c1c1e base, #2c2c2e
-     cards, #38383a separators), #f5f5f7 text and Apple's dark-mode system colours. */
+  /* Apple-style dark (Avra, 2026-12-04): Apple-like greys, one step darker (#121214 base, #1c1c1f
+     cards, #2e2e32 separators); indigo tuned for dark (#8c88ff, less lavender), #f5f5f7 text and Apple's dark-mode system colours. */
   :root {
-    --color-bg: #1c1c1e;
-    --color-bg-alt: #161618;
-    --color-surface: #2c2c2e;
+    --color-bg: #121214;
+    --color-bg-alt: #0c0c0e;
+    --color-surface: #1c1c1f;
     --color-text: #f5f5f7;
     --color-text-2: #98989d;
-    --color-line: #38383a;
-    --color-line-control: #7c7c80;
-    --color-accent: #9a98ff;
-    --color-accent-hover: #b1afff;
-    --color-accent-tint: #2b2a4a;
-    --color-on-accent: #000000;
+    --color-line: #2e2e32;
+    --color-line-control: #6f6f75;
+    --color-accent: #8c88ff;
+    --color-accent-hover: #a3a0ff;
+    --color-accent-tint: #242341;
+    --color-on-accent: #0c0c0e;
     --color-critical: #ff6961;
-    --color-critical-tint: #402322;
+    --color-critical-tint: #361a1a;
     --color-high: #ff9f0a;
-    --color-high-tint: #40311b;
+    --color-high-tint: #362712;
     --color-medium: #ffd60a;
-    --color-medium-tint: #403a1b;
+    --color-medium-tint: #362f12;
     --color-low: #98989d;
-    --color-low-tint: #303032;
+    --color-low-tint: #262629;
     --color-pass: #30d158;
-    --color-pass-tint: #1f3927;
+    --color-pass-tint: #162f1e;
     --color-info: #5aa9ff;
-    --color-info-tint: #192d42;
+    --color-info-tint: #112337;
     --color-warning: #ffd60a;
-    --color-warning-tint: #403a1b;
+    --color-warning-tint: #362f12;
     --shadow-object: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 20px 50px -24px rgb(0 0 0 / 0.6);
   }
 }

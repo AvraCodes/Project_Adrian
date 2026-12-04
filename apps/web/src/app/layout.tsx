@@ -38,7 +38,7 @@ export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
     // Matches --color-bg in tokens.css (Apple-style dark theme).
-    { media: "(prefers-color-scheme: dark)", color: "#1c1c1e" },
+    { media: "(prefers-color-scheme: dark)", color: "#121214" },
   ],
 };
 
