@@ -366,3 +366,12 @@ def test_redirect_to_a_default_port_is_stored_without_it() -> None:
 
 def test_links_with_a_default_port_are_the_same_page() -> None:
     assert crawler._without_fragment("https://shop.test:443/a#top") == "https://shop.test/a"
+
+
+def test_the_host_name_never_makes_a_page_important() -> None:
+    """legalkart.com and supportsmall.in: every URL holds 'legal'/'support' in its host."""
+    assert crawler._page_priority("https://legalkart.com/products/pen", "", False) == 6
+    assert not crawler.is_important_page(
+        "https://supportsmall.in/shop/a", "https://supportsmall.in"
+    )
+    assert crawler._page_priority("https://legalkart.com/privacy", "", False) == 0

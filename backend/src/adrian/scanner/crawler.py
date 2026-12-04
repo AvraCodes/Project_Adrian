@@ -236,7 +236,10 @@ def _discover(
                 _wait_before_retry(document.retry_after, deadline, polite_delay_s)
                 heapq.heappush(queue, (_priority, _order, url))
                 continue
+            # Skipped for good: keep its status, so a check knows the page didn't open
+            # (e.g. C01 must not pass a notice we never saw).
             not_pages.add(url)
+            error_pages.append((url, 429))
         elif document.status in REDIRECT_STATUSES:
             # Follow on-site redirects as new candidates; `found` dedupes `/a` -> `/a/`.
             not_pages.add(url)
@@ -510,7 +513,10 @@ def is_important_page(url: str, origin: str) -> bool:
 
 def _page_priority(url: str, label: str, source_has_form: bool) -> int:
     """Rank likely legal and conversion pages before general product or content pages."""
-    text = f"{url} {label}".lower()
+    # Only the path, query and link text count: a host like legalkart.com or supportsmall.in
+    # must not make every page look like a legal or contact page.
+    parts = urlsplit(url)
+    text = f"{parts.path} {parts.query} {label}".lower()
     for priority, tokens in enumerate(
         (
             ("privacy", "data-protection", "notice"),

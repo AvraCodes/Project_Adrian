@@ -38,7 +38,7 @@ from adrian.logs import set_log_field
 from adrian.reporting.fingerprint import fingerprint
 from adrian.reporting.score import score
 from adrian.rules.links import path_of
-from adrian.scanner.blocking import BOT_WALL_REASONS, SlowDownTracker
+from adrian.scanner.blocking import BOT_WALL_REASONS, SlowDownTracker, classify_unreadable_page
 from adrian.scanner.crawler import CrawlPlan, crawl_site, is_important_page
 from adrian.scanner.egress_proxy import EgressProxy
 from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
@@ -136,6 +136,7 @@ def bot_wall(plan: CrawlPlan, captured: CaptureResult, egress_ip: str = "") -> s
     rate_limited = (
         home_status == 429
         or plan.rate_limited
+        or captured.rate_limited
         or (bool(walled) and all(page.block_reason == "rate_limited" for page in walled))
     )
     if rate_limited and (plan.shopify or _loads_from_shopify(pages)):
@@ -187,11 +188,14 @@ def scan_note(
     covered = len(readable)
     pages_word = "1 page" if covered == 1 else f"{covered} pages"
     if plan.rate_limited or captured.rate_limited:
-        return (
+        stopped = (
             f"The site asked us to visit more slowly, so after {pages_word} we stopped. This "
             f"report covers those {pages_word}. This is common on Shopify and isn't a fault "
             "on your site. A later scan may reach more."
         )
+        # Still name the pages we skipped, so the owner knows what the score leaves out.
+        skipped = _skipped_pages(plan, captured)
+        return f"{stopped} Skipped: {_named(skipped)}." if skipped else stopped
     # `partial` means the scan's hard deadline stopped us, not that one page was slow.
     if plan.partial or captured.partial:
         return (
@@ -220,28 +224,44 @@ def _nothing_readable_note(plan: CrawlPlan, captured: CaptureResult) -> str:
     )
 
 
-def _skipped_pages_note(
-    plan: CrawlPlan, captured: CaptureResult, covered: int, skipped_sections: tuple[str, ...]
-) -> str | None:
-    """Name the pages we skipped and why, so the owner can tell a wall from a broken page."""
-    skipped = [
-        (page.url, SKIP_REASONS.get(page.block_reason or "", "too slow or broken"))
-        for page in captured.evidence.pages
-        if page.capture_error is not None
-    ] + [(url, "too slow") for url in plan.slow_pages]
-    sections = [f"/{section}/…" for section in skipped_sections]
-    if not skipped and not sections and not captured.stopped_by_walls:
-        return None
+def _skipped_pages(plan: CrawlPlan, captured: CaptureResult) -> list[tuple[str, str]]:
+    """Pages left out of the report and why: captured but unreadable, refused during
+    discovery (plan.error_pages), or too slow. Each URL once."""
+    skipped: dict[str, str] = {}
+    for page in captured.evidence.pages:
+        if page.capture_error is not None:
+            skipped[page.url] = SKIP_REASONS.get(page.block_reason or "", "too slow or broken")
+    for url, status in plan.error_pages:
+        reason = classify_unreadable_page(status, url)
+        skipped.setdefault(url, SKIP_REASONS.get(reason.reason, "error") if reason else "error")
+    for url in plan.slow_pages:
+        skipped.setdefault(url, "too slow")
+    return list(skipped.items())
+
+
+def _named(skipped: list[tuple[str, str]]) -> str:
+    """'/a (page not found), /b (a bot check) and 3 more'."""
     named = [f"{path_of(url)} ({reason})" for url, reason in skipped[:SKIPPED_PAGES_NAMED]]
     more = len(skipped) - len(named)
     if more:
         named.append(f"and {more} more")
+    return ", ".join(named)
+
+
+def _skipped_pages_note(
+    plan: CrawlPlan, captured: CaptureResult, covered: int, skipped_sections: tuple[str, ...]
+) -> str | None:
+    """Name the pages we skipped and why, so the owner can tell a wall from a broken page."""
+    skipped = _skipped_pages(plan, captured)
+    sections = [f"/{section}/…" for section in skipped_sections]
+    if not skipped and not sections and not captured.stopped_by_walls:
+        return None
     parts = []
     if captured.stopped_by_walls:
         parts.append("Two pages in a row turned us away, so we stopped visiting more.")
     if skipped:
         pages = "1 page" if len(skipped) == 1 else f"{len(skipped)} pages"
-        parts.append(f"We skipped {pages}: {', '.join(named)}.")
+        parts.append(f"We skipped {pages}: {_named(skipped)}.")
     if sections:
         parts.append(
             f"We left out {', '.join(sections)} because the site asked us to slow down there."
