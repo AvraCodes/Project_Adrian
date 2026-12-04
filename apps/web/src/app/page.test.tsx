@@ -40,7 +40,7 @@ describe("HomePage", () => {
 
   it("names India's DPDP Act in the intro and the pilot terms under the field", async () => {
     render(await HomePage());
-    expect(screen.getByText(/checks them against India’s DPDP Act 2023/)).toBeInTheDocument();
+    expect(screen.getByText(/checks your public pages against India’s DPDP Act 2023/)).toBeInTheDocument();
     expect(screen.getByText("Free during the pilot. No sign-up.")).toBeInTheDocument();
   });
 

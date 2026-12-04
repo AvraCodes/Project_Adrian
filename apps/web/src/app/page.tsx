@@ -61,23 +61,23 @@ function Hero() {
   return (
     <section
       aria-labelledby="home-heading"
-      className="grid items-center gap-x-[clamp(3rem,6vw,7rem)] gap-y-12 pt-4 pb-20 sm:pt-10 sm:pb-28 lg:grid-cols-2"
+      className="grid items-center gap-x-[clamp(3rem,5vw,6rem)] gap-y-12 pt-4 pb-20 sm:pt-10 sm:pb-28 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]"
     >
       <div>
         {/* Headline and intro sit close together (one thought); the form is a step away. The
             intro and the form share one width, so the column has one clean right edge. */}
-        <h1 id="home-heading" className="max-w-[16ch] text-display text-balance">
+        <h1 id="home-heading" className="max-w-[15ch] text-display text-balance lg:text-[clamp(3.25rem,1.6rem+2.6vw,4.5rem)]">
           Find the privacy gaps on your website before May 2027.
         </h1>
         {/* VERIFY: compliance-analyst (the Act's and the Rules' years as shown to visitors). */}
-        <p className="rise mt-6 max-w-[34rem] text-title-3 font-normal text-pretty text-text-2">
-          Adrian reads your public pages, checks them against India&rsquo;s DPDP Act&nbsp;2023
-          and Rules&nbsp;2025, and shows the proof and the fix for every gap.
+        <p className="rise mt-6 max-w-[36rem] text-title-3 font-normal text-pretty text-text-2">
+          Adrian checks your public pages against India&rsquo;s DPDP Act&nbsp;2023 and
+          Rules&nbsp;2025, then shows each gap with proof and a fix.
         </p>
-        <div className="rise rise-later mt-10 max-w-[34rem]">
+        <div className="rise rise-later mt-10 max-w-[36rem]">
           <ScanForm id="site-url" />
           {/* The terms, right where a visitor decides whether to press the button. */}
-          <p className="mt-3 text-body-sm text-text-2">Free during the pilot. No sign-up.</p>
+          <p className="mt-3.5 text-body-sm text-text-2">Free during the pilot. No sign-up.</p>
           {/* Last in the column: it appears after loading only for returning visitors, and
               nothing below it moves when it does. */}
           <div className="mt-6 empty:hidden">
