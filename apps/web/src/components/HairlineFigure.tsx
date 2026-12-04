@@ -17,7 +17,10 @@ type Figure = {
   mount: (parts: { stage: HTMLElement; svg: SVGSVGElement; read: HTMLElement }, value: number) => Mounted;
 };
 type HairlineWindow = Window & {
-  HL?: { mk: (tag: string, attrs: Record<string, string>, parent: Element) => SVGSVGElement };
+  HL?: {
+    mk: (tag: string, attrs: Record<string, string>, parent: Element) => SVGSVGElement;
+    inject?: (doc: Document) => void;
+  };
   hairline?: (figure: Figure) => void;
 };
 
@@ -61,6 +64,9 @@ export function HairlineFigure({
           win.hairline = (figure) => {
             const stage = box.current;
             if (!stage || !win.HL) return;
+            // The kernel's own stylesheet (fills, strokes, the palette); without it every
+            // shape paints solid black. Safe to call more than once.
+            win.HL.inject?.(document);
             stage.replaceChildren();
             const svg = win.HL.mk("svg", { viewBox: "0 0 400 320", "aria-hidden": "true" }, stage);
             const read = document.createElement("span");
