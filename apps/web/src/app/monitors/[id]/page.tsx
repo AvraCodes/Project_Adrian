@@ -24,6 +24,7 @@ import {
   verifyMonitor,
 } from "@/lib/api";
 import { readableDate, siteName } from "@/lib/report";
+import { rememberWatched } from "@/lib/watched";
 import { useRouter } from "next/navigation";
 
 export default function MonitorPage({ params }: { params: Promise<{ id: string }> }) {
@@ -41,6 +42,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
     const result = await getMonitor(id);
     if (!result.ok) return setProblem(result.message);
     setMonitor(result.data);
+    // Every monitor this browser opens joins the "Watched sites" list (ADR-0023).
+    rememberWatched({ monitorId: result.data.id, origin: result.data.origin });
     const changes = await getDiff(id);
     setDiff(changes.ok ? changes.data : null);
     setDiffError(changes.ok || changes.status === 409 ? null : changes.message);
@@ -87,7 +90,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
           {monitor.verified
             ? `Verified on ${readableDate(monitor.verified_at)}. Adrian re-scans the site every ${days} days and shows what changed.`
             : "Not verified yet. Re-scans start once you prove you run this site."}{" "}
-          Bookmark this page: without accounts, its link is how you come back.
+          This site is now on your <Link href="/monitors">watched sites</Link> list in this
+          browser. Without accounts, this page&rsquo;s link is how you come back from elsewhere.
         </p>
       </header>
 

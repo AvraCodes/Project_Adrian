@@ -20,6 +20,10 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
+  (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
+  it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
+  completes monitoring v1; email alerts come with logins.
 - Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
   sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
   sections) and the monitor page (verification steps, comparison, retry, not found).

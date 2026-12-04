@@ -10,6 +10,7 @@ import { act, render, screen } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
+import { watchedSites } from "@/lib/watched";
 import { diff, monitor } from "@/test/fixtures";
 import MonitorPage from "./page";
 
@@ -53,6 +54,8 @@ describe("MonitorPage", () => {
     expect(screen.getByText("On WordPress")).toBeInTheDocument();
     // 409 just means "not two scans yet": no error, a friendly placeholder.
     expect(screen.getByText(/After the next scan of this site/)).toBeInTheDocument();
+    // Opening a monitor adds it to this browser's watched-sites list.
+    expect(watchedSites()).toEqual([{ monitorId: monitor.id, origin: monitor.origin }]);
   });
 
   it("lists new, fixed and not-rechecked issues for a verified site", async () => {
