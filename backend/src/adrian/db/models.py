@@ -139,6 +139,10 @@ class Monitor(Base):
     verification_token: Mapped[str] = mapped_column(Text)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rescan_every_hours: Mapped[int] = mapped_column(Integer, server_default=text("168"))
+    # Ownership is re-checked before each scheduled scan (ADR-0024). Failed checks in a row;
+    # after MAX_FAILED_CHECKS the monitor is paused: verified_at is cleared and this is set.
+    verification_failures: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    verification_lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
 
 

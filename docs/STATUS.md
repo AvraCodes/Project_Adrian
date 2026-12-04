@@ -27,6 +27,13 @@
   Caddy, JSON logs. From the Codex M7 review: production startup refuses development
   settings (`ENVIRONMENT=production`), the API trusts Caddy's forwarded client IP for rate
   limits, containers can't reach the cloud metadata service, and logs drop URL queries.
+- Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
+  checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
+  monitor, and the monitor page says "Verification lost". Verifying again resumes it.
+- Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
+  sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
+  sections) and the monitor page (verification steps, comparison, retry, not found).
+  `make test` runs them, and so does CI's web job (Avra approved the workflow edit).
 - Trust pass from the M7 review:
   - the report shows "Most of these duties apply from 14 May 2027" under the score;
   - an "AI draft, not reviewed by a lawyer" note sits above the notice draft;

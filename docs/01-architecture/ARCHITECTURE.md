@@ -143,7 +143,10 @@ sites      id (uuid) · origin (unique, canonical, e.g. https://shop.example.in)
            — the TARGET being scanned. Public, shared, owns no settings.
 
 monitors   id (uuid) · site_id → sites · verification_token · verified_at (null until verified)
-           rescan_every_hours (default 168) · created_at
+           rescan_every_hours (default 168) · verification_failures · verification_lost_at
+           · created_at
+           — ownership is re-checked before each scheduled re-scan; 2 failures in a row pause
+           the monitor (verified_at cleared, verification_lost_at set; ADR-0024).
            — an OWNER watching a site. v1 has one implicit owner; v2 adds workspace_id.
            Several monitors may watch the same site (ADR-0014).
 

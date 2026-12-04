@@ -86,7 +86,9 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
         <p className="text-muted">
           {monitor.verified
             ? `Verified on ${readableDate(monitor.verified_at)}. Adrian re-scans the site every ${days} days and shows what changed.`
-            : "Not verified yet. Re-scans start once you prove you run this site."}{" "}
+            : monitor.verification_lost_at
+              ? "Re-scans are paused until you prove again that you run this site."
+              : "Not verified yet. Re-scans start once you prove you run this site."}{" "}
           Bookmark this page: without accounts, its link is how you come back.
         </p>
       </header>
@@ -96,6 +98,14 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
           <h2 id="verify-heading" className="text-xl font-semibold">
             Prove you run this site
           </h2>
+          {/* Re-checks before scheduled scans failed twice in a row (ADR-0024). */}
+          {monitor.verification_lost_at ? (
+            <p role="alert" className="rounded-base border border-warning px-3 py-2">
+              Verification lost on {readableDate(monitor.verification_lost_at)}. We couldn&rsquo;t
+              find your tag or DNS record twice in a row, so re-scans are paused. Put one of them
+              back and check again to resume.
+            </p>
+          ) : null}
           <p>Do one of these, then check. Either is enough.</p>
           <div className="space-y-2">
             <h3 className="font-medium">Add a tag to your home page</h3>
