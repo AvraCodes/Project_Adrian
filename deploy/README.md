@@ -76,8 +76,16 @@ Check it:
 
 ```bash
 curl https://<ADRIAN_DOMAIN>/api/health                 # {"status":"ok","db":"ok"}
-docker compose -f deploy/docker-compose.prod.yml ps     # every service Up; migrate Exited (0)
-docker compose -f deploy/docker-compose.prod.yml logs -f worker   # JSON lines per scan
+docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml ps -a   # every service Up; migrate Exited (0)
+docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml logs -f worker   # JSON lines per scan
+```
+
+The first `curl` may fail with a TLS "internal error" for up to a minute while Caddy gets
+the certificate; try again. Shortcut so you don't type the long prefix every time:
+
+```bash
+echo "alias dc='docker compose --env-file ~/adrian/deploy/production.env -f ~/adrian/deploy/docker-compose.prod.yml'" >> ~/.bashrc
+source ~/.bashrc   # then: dc ps -a, dc logs -f worker, dc restart worker
 ```
 
 ## Everyday operations
@@ -86,9 +94,9 @@ docker compose -f deploy/docker-compose.prod.yml logs -f worker   # JSON lines p
   `git pull && docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml up -d --build`
   (migrations run by themselves before the API and worker start).
 - **Back up the database** (run daily; copy the file off the server now and then):
-  `docker compose -f deploy/docker-compose.prod.yml exec -T db pg_dump -U adrian adrian | gzip > ~/adrian-$(date +%F).sql.gz`
-- **Restart one part:** `docker compose -f deploy/docker-compose.prod.yml restart worker`.
-- **Stop everything:** `docker compose -f deploy/docker-compose.prod.yml down` (data stays
+  `docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml exec -T db pg_dump -U adrian adrian | gzip > ~/adrian-$(date +%F).sql.gz`
+- **Restart one part:** `dc restart worker`.
+- **Stop everything:** `dc down` (data stays
   in Docker volumes; `down -v` would delete it).
 
 ## Safety notes

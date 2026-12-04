@@ -29,6 +29,7 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
   it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
   completes monitoring v1; email alerts come with logins.
+- **Pilot live 2026-12-04** at https://adrian-pilot.indiasouthcentral.cloudapp.azure.com (Azure B2ats_v2, India South Central). First build ~5.5 min; HTTPS certificate in ~10 s; example.com scan done in ~30 s, score 80. Guide fixed: status commands need `--env-file`.
 - Deploy kit tuned for the free 1 GB Azure VM (Standard_B2ats_v2): 4 GB swap, worker shm 512 MB, SCAN_MAX_PAGES=20 in the example settings; ADR-0026 and deploy/README.md updated. Avra can't top up credit, so the pilot runs on free-tier hours.
 - M8 deploy kit (ADR-0026, `deploy/`): Docker images for the backend (with Chromium) and the
   web app, a production Compose file (Postgres, migrations, API, one worker, web, Caddy with
