@@ -151,32 +151,34 @@
  * contrast, and the shadow becomes a faint white hairline. Screen only: a PDF printed from
  * a dark-mode browser still comes out on white paper. */
 @media screen and (prefers-color-scheme: dark) {
+  /* Soft dark (Avra, 2026-12-04): charcoal, not pure black, and off-white text, so the
+     contrast stays readable (WCAG AA) without glare. */
   :root {
-    --color-bg: #000000;
-    --color-bg-alt: #0f0f11;
-    --color-surface: #161618;
-    --color-text: #f4f4f6;
-    --color-text-2: #a6a7b0;
-    --color-line: #2a2a2e;
-    --color-line-control: #6e6f78;
-    --color-accent: #a5a0ff;
-    --color-accent-hover: #bdb9ff;
-    --color-accent-tint: #1e1c3a;
-    --color-on-accent: #16161a;
-    --color-critical: #ff8a80;
-    --color-critical-tint: #3a1714;
-    --color-high: #fdb27a;
-    --color-high-tint: #3a2210;
-    --color-medium: #f5cf6b;
-    --color-medium-tint: #33290f;
-    --color-low: #aeb7c6;
-    --color-low-tint: #23262c;
-    --color-pass: #6fd8a2;
-    --color-pass-tint: #0f2a1e;
-    --color-info: #8cc0f2;
-    --color-info-tint: #172636;
-    --color-warning: #f5cf6b;
-    --color-warning-tint: #33290f;
-    --shadow-object: 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+    --color-bg: #141519;
+    --color-bg-alt: #18191e;
+    --color-surface: #1d1e24;
+    --color-text: #dfe0e6;
+    --color-text-2: #a0a2ad;
+    --color-line: #2c2d35;
+    --color-line-control: #6b6d79;
+    --color-accent: #9d98f2;
+    --color-accent-hover: #b3aff6;
+    --color-accent-tint: #25233f;
+    --color-on-accent: #141519;
+    --color-critical: #f08f86;
+    --color-critical-tint: #33191a;
+    --color-high: #eeb184;
+    --color-high-tint: #33231a;
+    --color-medium: #e6c879;
+    --color-medium-tint: #2f2918;
+    --color-low: #a9b1bf;
+    --color-low-tint: #24262c;
+    --color-pass: #78cfa2;
+    --color-pass-tint: #16291f;
+    --color-info: #92bde6;
+    --color-info-tint: #1a2633;
+    --color-warning: #e6c879;
+    --color-warning-tint: #2f2918;
+    --shadow-object: 0 0 0 1px rgb(255 255 255 / 0.05), 0 20px 50px -24px rgb(0 0 0 / 0.55);
   }
 }
