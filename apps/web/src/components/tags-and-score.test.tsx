@@ -1,11 +1,14 @@
 /**
  * Tests for the report's small signals (ADR-0025, plan §7): severity and certainty tags
- * never rely on colour alone, and the score bar has a text version listing every deduction.
+ * never rely on colour alone, the score bar has a text version listing every deduction, and
+ * the score ring fills to the score in its band's colour while the number stays real text.
  */
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CertaintyTag } from "./CertaintyTag";
+import { scoreBand } from "@/lib/report";
 import { ScoreBar, segmentWidths } from "./ScoreBar";
+import { ScoreRing } from "./ScoreRing";
 import { SeverityTag } from "./SeverityTag";
 
 const segments = [
@@ -49,5 +52,22 @@ describe("ScoreBar", () => {
     // More than 100 points lost: the losses shrink to fit the bar.
     const widths = segmentWidths(0, [segments[0]!, segments[0]!, segments[0]!, segments[0]!, segments[0]!, segments[0]!]);
     expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(100);
+  });
+});
+
+describe("ScoreRing", () => {
+  it("uses the same steps as the verdict for its colour", () => {
+    expect([95, 90, 89, 70, 69, 40, 39, 0].map(scoreBand)).toEqual([
+      "pass", "pass", "medium", "medium", "high", "high", "critical", "critical",
+    ]);
+  });
+
+  it("fills to the score and reads as a number out of 100", () => {
+    const { container } = render(<ScoreRing score={41} band="high" />);
+    const ring = container.querySelector("circle.score-ring");
+    expect(ring).toHaveAttribute("stroke-dasharray", "41 100");
+    expect(ring).toHaveClass("stroke-high");
+    expect(screen.getByText("41")).toBeInTheDocument();
+    expect(screen.getByText("out of 100")).toHaveClass("sr-only");
   });
 });

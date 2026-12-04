@@ -30,6 +30,18 @@ export function verdict(score: number | null): string {
   return "Many serious gaps";
 }
 
+/**
+ * The colour family a score is drawn in, on the same steps as its verdict: green for few
+ * gaps, then amber, orange and red. Names a token (--color-pass, --color-medium, …).
+ */
+export type ScoreBand = "pass" | "medium" | "high" | "critical";
+export function scoreBand(score: number): ScoreBand {
+  if (score >= 90) return "pass";
+  if (score >= 70) return "medium";
+  if (score >= 40) return "high";
+  return "critical";
+}
+
 /** "1 page" or "21 pages": a count with the right plural. */
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;

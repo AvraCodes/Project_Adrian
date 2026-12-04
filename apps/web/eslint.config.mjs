@@ -13,8 +13,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const compat = new FlatCompat({ baseDirectory: __dirname });
 
 const eslintConfig = [
-  // Build output and generated files are not ours to lint.
-  { ignores: ["node_modules/**", ".next/**", "out/**", "next-env.d.ts"] },
+  // Build output, generated files and vendored scripts (the hairline figures, MIT, kept
+  // as published) are not ours to lint.
+  { ignores: ["node_modules/**", ".next/**", "out/**", "next-env.d.ts", "public/hairline/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     rules: {
