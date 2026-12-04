@@ -8,6 +8,7 @@
  * `window.hairline(figure)`, which we catch here and mount into our own box. Strokes use
  * currentColor, so they follow the light or dark theme.
  */
+import type React from "react";
 import { useEffect, useRef } from "react";
 
 type Mounted = { set?: (value: number) => void; destroy?: () => void };
@@ -89,6 +90,18 @@ export function HairlineFigure({
   return (
     <div
       ref={box}
+      // The kernel styles only boxes marked data-hairline; its colours come from our tokens,
+      // so the drawing follows the light and dark themes.
+      data-hairline={name}
+      style={
+        {
+          "--hl-plate": "var(--color-bg)",
+          "--hl-hi": "var(--color-accent)",
+          "--hl-edge": "var(--color-text-2)",
+          "--hl-mid": "var(--color-line-control)",
+          "--hl-lo": "var(--color-line)",
+        } as React.CSSProperties
+      }
       role="img"
       aria-label={label}
       className={`aspect-[5/4] w-full text-text [&_svg]:h-full [&_svg]:w-full ${className}`}
