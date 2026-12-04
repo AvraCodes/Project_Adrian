@@ -37,6 +37,7 @@ export const FALLBACK_CHECKS: CheckSummary[] = [
   { id: "C13", title: "Notice offered in Indian languages", certainty: "interpretive", what_we_check: "The notice is available in at least one scheduled Indian language." },
 ];
 
+// VERIFY: compliance-analyst (the two group intros below are shown to visitors on /checks).
 export type CheckGroup<T> = { certainty: CheckMetaOut["certainty"]; title: string; intro: string; checks: T[] };
 
 /** The two groups, proven first, each in the API's order. A group with no checks is left out. */

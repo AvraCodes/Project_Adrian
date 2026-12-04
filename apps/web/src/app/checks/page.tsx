@@ -116,6 +116,7 @@ export default async function ChecksPage() {
                   {group.title}
                 </h2>
                 {/* The same tag the report puts on these findings, so the two pages match. */}
+                {/* VERIFY: compliance-analyst (the group intros, from lib/checks.ts). */}
                 <p className="max-w-[72ch] text-pretty text-text-2">
                   {group.intro}{" "}
                   <span className="sm:whitespace-nowrap">
