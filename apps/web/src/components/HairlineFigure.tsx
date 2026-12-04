@@ -13,6 +13,7 @@ import { useEffect, useRef } from "react";
 
 type Mounted = { set?: (value: number) => void; destroy?: () => void };
 type Figure = {
+  name: string;
   range: [number, number, number];
   mount: (parts: { stage: HTMLElement; svg: SVGSVGElement; read: HTMLElement }, value: number) => Mounted;
 };
@@ -29,6 +30,35 @@ const FULL_FRAME = "0 0 400 320";
 
 // The kernel loads once per page, however many figures ask for it.
 let kernelReady: Promise<void> | null = null;
+
+// Each figure file also runs only once per visit: it declares top-level constants, so
+// running it a second time (after navigating away and back) throws and nothing is drawn.
+// Instead we keep the figure it registered and mount that again.
+const figureLoads = new Map<string, Promise<Figure>>();
+const figureWaiters = new Map<string, (figure: Figure) => void>();
+
+function loadFigure(name: string): Promise<Figure> {
+  const known = figureLoads.get(name);
+  if (known) return known;
+  const win = window as HairlineWindow;
+  kernelReady ??= loadScript("/hairline/kernel.js");
+  const loading = kernelReady.then(
+    () =>
+      new Promise<Figure>((resolve, reject) => {
+        figureWaiters.set(name, resolve);
+        // Every figure file ends with hairline({ name, ... }): file it under its name.
+        win.hairline = (figure) => {
+          figureWaiters.get(figure.name)?.(figure);
+          figureWaiters.delete(figure.name);
+        };
+        loadScript(`/hairline/${name}.js`).catch(reject);
+      }),
+  );
+  // A failed load (offline, blocked) may be tried again on the next visit to the page.
+  loading.catch(() => figureLoads.delete(name));
+  figureLoads.set(name, loading);
+  return loading;
+}
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -66,24 +96,19 @@ export function HairlineFigure({
     let cancelled = false;
     // Wait until the browser is idle, so the figure never competes with the page itself.
     const start = () => {
-      kernelReady ??= loadScript("/hairline/kernel.js");
-      void kernelReady
-        .then(() => {
-          if (cancelled || !box.current) return;
-          win.hairline = (figure) => {
-            const stage = box.current;
-            if (!stage || !win.HL) return;
-            // The kernel's own stylesheet (fills, strokes, the palette); without it every
-            // shape paints solid black. Safe to call more than once.
-            win.HL.inject?.(document);
-            stage.replaceChildren();
-            const svg = win.HL.mk("svg", { viewBox: crop, "aria-hidden": "true" }, stage);
-            const read = document.createElement("span");
-            read.className = "sr-only";
-            stage.appendChild(read);
-            handle.current = figure.mount({ stage, svg, read }, value ?? figure.range[1]);
-          };
-          return loadScript(`/hairline/${name}.js`);
+      void loadFigure(name)
+        .then((figure) => {
+          const stage = box.current;
+          if (cancelled || !stage || !win.HL) return;
+          // The kernel's own stylesheet (fills, strokes, the palette); without it every
+          // shape paints solid black. Safe to call more than once.
+          win.HL.inject?.(document);
+          stage.replaceChildren();
+          const svg = win.HL.mk("svg", { viewBox: crop, "aria-hidden": "true" }, stage);
+          const read = document.createElement("span");
+          read.className = "sr-only";
+          stage.appendChild(read);
+          handle.current = figure.mount({ stage, svg, read }, value ?? figure.range[1]);
         })
         .catch(() => undefined); // decoration only: a failed load leaves the empty box
     };
