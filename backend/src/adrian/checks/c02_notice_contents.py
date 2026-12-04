@@ -1,5 +1,5 @@
 """
-C02: the privacy notice says what the law requires.
+C02: the privacy notice covers the key points s.5(1) lists for a consent notice.
 
 Big picture: a notice should list the personal data collected, the purpose for each item,
 how to withdraw consent, how to exercise rights, and how to complain to the Data
@@ -51,7 +51,7 @@ REQUIRED_ITEMS: dict[str, re.Pattern[str]] = {
 class NoticeContents:
     meta: ClassVar[CheckMeta] = CheckMeta(
         id="C02",
-        title="Privacy notice says what the law requires",
+        title="Privacy notice covers the key points",
         problem_title="Privacy notice may be missing required items",
         what_we_check="The notice lists the data, each purpose, withdrawal, rights and how to "
         "complain.",

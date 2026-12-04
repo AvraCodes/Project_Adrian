@@ -101,7 +101,7 @@ questions. Avra adopted them on 2026-12-02 and they are applied below and in cod
 | ID | Title (user-facing) | What we look for | Certainty | Default severity | Legal basis (details in "Legal basis, check by check") |
 | --- | --- | --- | --- | --- | --- |
 | C01 | Privacy notice is published | Fail (high) only when no page publishes privacy information: no notice link, no privacy contact, no wording about people's rights. A broken notice link (4xx/5xx) also fails. Privacy information without a notice page, or a page without a notice link, is a low-severity tip | Deterministic | high (site-wide) / low (per-page tip) | No provision requires a privacy-policy link on every page. Closest: Rules r.9 and r.14(1) ("prominently publish on its website") `VERIFY-SOURCE`. Narrowed per L2. |
-| C02 | Privacy notice says what the law requires | Notice text covers: itemised personal data collected; specific purpose for each; how to withdraw consent; how to exercise rights; how to complain to the Data Protection Board | Interpretive (AI-graded, keyword fallback) | high | Act s.5(1)(i)–(iii); Rules r.3(a)–(c) `VERIFY-SOURCE` |
+| C02 | Privacy notice covers the key points | Notice text covers: itemised personal data collected; specific purpose for each; how to withdraw consent; how to exercise rights; how to complain to the Data Protection Board | Interpretive (AI-graded, keyword fallback) | high | Act s.5(1)(i)–(iii); Rules r.3(a)–(c) `VERIFY-SOURCE` |
 | C03 | Notice shown where data is collected | A form that asks for consent (consent/marketing checkbox, newsletter or subscription) and collects personal data, with **no** notice in or next to it (a notice link, or wording about the privacy notice or personal data in its container): fail. Other personal-data forms without one: needs review | Deterministic (consent forms) / Interpretive (other forms) | critical (consent forms) / high (other forms) | Act s.5(1). Applies only to consent requests. Act s.7(a) may cover simple enquiry forms. Narrowed per L1. |
 | C04 | Consent boxes are not pre-ticked | No consent/marketing checkbox is checked by default | Deterministic | critical | Act s.6(1) ("clear affirmative action"). The Act does not mention pre-ticked boxes; the conclusion is an inference (L3). |
 | C05 | No trackers before consent | Known advertising/analytics trackers make requests before the visitor interacts | Interpretive | high (ads trackers) / medium (analytics) | Act s.4(1), s.6(1), s.7, s.2(t); s.9(3) for children. No cookie-specific provision. |
@@ -145,7 +145,7 @@ use their rights. The law says some of this must be "prominently" on your websit
   `fail` (high) only when no page on the site publishes a privacy contact or a way to use
   your rights. If the link is missing on some pages only, show a low-severity tip.
 
-### C02: Privacy notice says what the law requires
+### C02: Privacy notice covers the key points
 
 *Plain English:* when you ask for someone's consent, the notice must list the data you
 collect, why you collect it, and how the person can withdraw, use their rights and complain
@@ -224,9 +224,11 @@ visitors. If you rely on consent for them, they should not start before the visi
 
 ### C06: Saying no is as easy as saying yes
 
-*Plain English:* a fair consent request lets you say no without extra effort. The law
-clearly says withdrawing consent must be as easy as giving it. It does not say this about
-the first "accept / reject" screen.
+*Plain English:* putting a "Reject" button next to "Accept" is good practice. The law does
+not mention cookie banners, but it says consent must be "free" and "unambiguous", and
+regulators may read a banner with no way to refuse as falling short of that. The law
+clearly says withdrawing consent must be as easy as giving it. It says nothing specific
+about the first "accept / reject" screen.
 
 - Act s.6(4): *"Where consent given by the Data Principal is the basis of processing of
   personal data, such Data Principal shall have the right to withdraw her consent at any
@@ -316,6 +318,10 @@ verifiable consent from a parent, and you may not track children or target ads a
 - **Verdict: supported. Keep Interpretive.** A date-of-birth field does not prove the site
   processes children's data, and r.12 exemptions may apply. From outside we can see whether
   a parental step exists, but not whether it meets r.10's "due diligence".
+- **Fix wording names no verification method** (M7 review). The r.10(1) text quoted above
+  names none, so the fix says "verifiable consent" plus a check that the parent is an adult,
+  and points to a privacy lawyer for the method. Re-check the rest of r.10 against the MeitY
+  copy when clearing `VERIFY-SOURCE`.
 
 ### C10: Only asks for data it needs
 

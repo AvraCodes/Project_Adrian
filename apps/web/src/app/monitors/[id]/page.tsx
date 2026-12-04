@@ -104,6 +104,31 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
               <code>{monitor.verification.meta_tag}</code>
             </pre>
             <CopyButton text={monitor.verification.meta_tag} label="Copy the tag" />
+            {/* "Inside <head>" means nothing to most shop owners, so spell out the two most
+                common platforms. */}
+            <details>
+              <summary className="cursor-pointer">On Shopify</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-6 text-muted">
+                <li>In Shopify admin, open Online Store, then Themes.</li>
+                <li>Next to your current theme, open the &ldquo;&hellip;&rdquo; menu and choose Edit code.</li>
+                <li>Open <span className="font-mono">layout/theme.liquid</span>.</li>
+                <li>Paste the tag on a new line just after <span className="font-mono">&lt;head&gt;</span>, then Save.</li>
+              </ol>
+            </details>
+            <details>
+              <summary className="cursor-pointer">On WordPress</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-6 text-muted">
+                <li>
+                  Install a plugin that adds code to the header, such as WPCode (&ldquo;Insert
+                  Headers and Footers&rdquo;).
+                </li>
+                <li>Open its header and footer settings.</li>
+                <li>Paste the tag into the Header box, then Save.</li>
+              </ol>
+              <p className="mt-2 text-sm text-muted">
+                If your theme has its own &ldquo;header code&rdquo; setting, that works too.
+              </p>
+            </details>
           </div>
           <div className="space-y-2">
             <h3 className="font-medium">Or add a DNS record</h3>
