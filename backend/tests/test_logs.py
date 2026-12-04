@@ -70,3 +70,13 @@ def test_setting_a_field_outside_any_block_does_nothing(captured_root: None) -> 
     set_log_field(stage="capture")  # e.g. the pipeline run directly by a test
 
     assert log_and_read("pretty")[1].endswith("idle")
+
+
+def test_safe_url_drops_query_fragment_and_credentials() -> None:
+    from adrian.logs import safe_url
+
+    assert (
+        safe_url("https://user:pw@shop.in:8443/reset?token=abc#x") == "https://shop.in:8443/reset"
+    )
+    assert safe_url("shop.in/cart?session=123") == "shop.in/cart"
+    assert safe_url("http://[::1") == "<unparseable url>"

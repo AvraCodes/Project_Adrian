@@ -30,6 +30,7 @@ from adrian.api.schemas import ScanCreate, ScanOut
 from adrian.config import get_settings
 from adrian.db.models import JobKind, Scan, ScanStatus, ScanTrigger, Site
 from adrian.db.session import get_session
+from adrian.logs import safe_url
 from adrian.scanner.urls import canonical_origin, normalise_input
 from adrian.worker import queue
 
@@ -74,7 +75,7 @@ def resolve_origin(raw_url: str) -> str:
     except ValueError as err:
         # The scanner's errors carry a user-friendly message (str) and a technical one
         # (.detail) for us. Only the friendly one leaves the API.
-        logger.info("Scan request refused for %r: %s", raw_url, getattr(err, "detail", err))
+        logger.info("Scan request refused for %r: %s", safe_url(raw_url), type(err).__name__)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(err)) from err
 
 
