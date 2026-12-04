@@ -33,6 +33,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     Text,
     func,
     text,
@@ -138,6 +139,10 @@ class Monitor(Base):
     verification_token: Mapped[str] = mapped_column(Text)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rescan_every_hours: Mapped[int] = mapped_column(Integer, server_default=text("168"))
+    # Ownership is re-checked before each scheduled scan (ADR-0024). Failed checks in a row;
+    # after MAX_FAILED_CHECKS the monitor is paused: verified_at is cleared and this is set.
+    verification_failures: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    verification_lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -243,8 +248,9 @@ class Job(Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        # Workers look for "queued jobs that are due", oldest first; this index serves that.
-        Index("ix_jobs_status_run_after", "status", "run_after"),
+        # Workers look for "queued jobs that are due", most urgent then oldest first; this
+        # index serves that.
+        Index("ix_jobs_status_priority_run_after", "status", "priority", "run_after"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -255,6 +261,9 @@ class Job(Base):
     status: Mapped[JobStatus] = mapped_column(
         text_enum(JobStatus, "job_status"), server_default=JobStatus.QUEUED.value
     )
+    # 0 = a person is waiting for this; 1 = background work (scheduled re-scans, cleanup).
+    # Workers take the lowest number first (worker/queue.py claim_next).
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     # The job may not start before this time; retries push it into the future (backoff).
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))

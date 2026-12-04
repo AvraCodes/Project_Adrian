@@ -143,7 +143,10 @@ sites      id (uuid) · origin (unique, canonical, e.g. https://shop.example.in)
            — the TARGET being scanned. Public, shared, owns no settings.
 
 monitors   id (uuid) · site_id → sites · verification_token · verified_at (null until verified)
-           rescan_every_hours (default 168) · created_at
+           rescan_every_hours (default 168) · verification_failures · verification_lost_at
+           · created_at
+           — ownership is re-checked before each scheduled re-scan; 2 failures in a row pause
+           the monitor (verified_at cleared, verification_lost_at set; ADR-0024).
            — an OWNER watching a site. v1 has one implicit owner; v2 adds workspace_id.
            Several monitors may watch the same site (ADR-0014).
 
@@ -168,6 +171,7 @@ findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|need
            e.g. tracker domain or form field name — stable across scans) · created_at
 
 jobs       id · kind: scan · payload (JSONB, e.g. {"scan_id": …}) · status: queued|running|done|failed
+           priority (0 = a person is waiting, 1 = background, e.g. scheduled re-scans)
            run_after · attempts · max_attempts (3) · lease_expires_at · last_error · created_at
 
 ai_cache   key (hash of purpose + model + prompt version + input text) · purpose · result (JSONB)
@@ -194,7 +198,8 @@ real schema.
    15 minutes, return it; if it has a scan queued or running, return that one (the partial
    unique index makes this race-safe); apply the per-IP rate limit.
 3. Insert `scan` (queued, current `ruleset_version`) + `job` → return `scan`.
-4. Worker claims the oldest due job (`SKIP LOCKED`) and takes a **lease** (`lease_expires_at`
+4. Worker claims the due job with the lowest `priority`, oldest first (`SKIP LOCKED`), so a
+   person's own scan goes ahead of scheduled re-scans, and takes a **lease** (`lease_expires_at`
    = now + 10 min). It **first deletes any pages/findings left by an earlier failed attempt**
    of this scan, so retries never duplicate data. Scan → `running`.
 5. **Stage 1 — capture.** Launch a **new browser for this scan** (closed at the end, so
@@ -382,7 +387,8 @@ notice; secrets only in env vars.
 - **Cleanup:** once a day the worker (`worker/retention.py`) applies the retention rules in
   §11: finished scans older than 90 days are deleted with their files; screenshots of scans
   older than 30 days are deleted unless the site has a *verified* monitor; done or failed
-  jobs older than 7 days are deleted. Queued and running scans are never touched.
+  jobs older than 7 days are deleted; saved AI answers older than 90 days are deleted.
+  Queued and running scans are never touched. A failed run is retried after an hour.
 
 ## 13. Scaling path (when → what)
 

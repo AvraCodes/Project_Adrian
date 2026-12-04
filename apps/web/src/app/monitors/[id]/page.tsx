@@ -86,7 +86,9 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
         <p className="text-muted">
           {monitor.verified
             ? `Verified on ${readableDate(monitor.verified_at)}. Adrian re-scans the site every ${days} days and shows what changed.`
-            : "Not verified yet. Re-scans start once you prove you run this site."}{" "}
+            : monitor.verification_lost_at
+              ? "Re-scans are paused until you prove again that you run this site."
+              : "Not verified yet. Re-scans start once you prove you run this site."}{" "}
           Bookmark this page: without accounts, its link is how you come back.
         </p>
       </header>
@@ -96,6 +98,14 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
           <h2 id="verify-heading" className="text-xl font-semibold">
             Prove you run this site
           </h2>
+          {/* Re-checks before scheduled scans failed twice in a row (ADR-0024). */}
+          {monitor.verification_lost_at ? (
+            <p role="alert" className="rounded-base border border-warning px-3 py-2">
+              Verification lost on {readableDate(monitor.verification_lost_at)}. We couldn&rsquo;t
+              find your tag or DNS record twice in a row, so re-scans are paused. Put one of them
+              back and check again to resume.
+            </p>
+          ) : null}
           <p>Do one of these, then check. Either is enough.</p>
           <div className="space-y-2">
             <h3 className="font-medium">Add a tag to your home page</h3>
@@ -104,6 +114,31 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
               <code>{monitor.verification.meta_tag}</code>
             </pre>
             <CopyButton text={monitor.verification.meta_tag} label="Copy the tag" />
+            {/* "Inside <head>" means nothing to most shop owners, so spell out the two most
+                common platforms. */}
+            <details>
+              <summary className="cursor-pointer">On Shopify</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-6 text-muted">
+                <li>In Shopify admin, open Online Store, then Themes.</li>
+                <li>Next to your current theme, open the &ldquo;&hellip;&rdquo; menu and choose Edit code.</li>
+                <li>Open <span className="font-mono">layout/theme.liquid</span>.</li>
+                <li>Paste the tag on a new line just after <span className="font-mono">&lt;head&gt;</span>, then Save.</li>
+              </ol>
+            </details>
+            <details>
+              <summary className="cursor-pointer">On WordPress</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-6 text-muted">
+                <li>
+                  Install a plugin that adds code to the header, such as WPCode (&ldquo;Insert
+                  Headers and Footers&rdquo;).
+                </li>
+                <li>Open its header and footer settings.</li>
+                <li>Paste the tag into the Header box, then Save.</li>
+              </ol>
+              <p className="mt-2 text-sm text-muted">
+                If your theme has its own &ldquo;header code&rdquo; setting, that works too.
+              </p>
+            </details>
           </div>
           <div className="space-y-2">
             <h3 className="font-medium">Or add a DNS record</h3>

@@ -54,8 +54,9 @@ class NoPretickedConsent:
                             self.meta,
                             Result.FAIL,
                             summary=f"The box “{label}” is already ticked when the "
-                            "page loads, so the visitor never actively agrees. The law asks for a "
-                            "clear action to agree.",
+                            "page loads, so the visitor never actively agrees. The Act asks "
+                            "for consent by a clear action, and a box ticked in advance is "
+                            "unlikely to count.",
                             fix="Leave this box unticked by default and let visitors tick it "
                             "themselves.",
                             page_url=page.url,

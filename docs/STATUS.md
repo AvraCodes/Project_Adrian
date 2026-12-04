@@ -20,6 +20,29 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
+  checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
+  monitor, and the monitor page says "Verification lost". Verifying again resumes it.
+- Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
+  sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
+  sections) and the monitor page (verification steps, comparison, retry, not found).
+  `make test` runs them, and so does CI's web job (Avra approved the workflow edit).
+- Trust pass from the M7 review:
+  - the report shows "Most of these duties apply from 14 May 2027" under the score;
+  - an "AI draft, not reviewed by a lawyer" note sits above the notice draft;
+  - Save as PDF, with an optional "Prepared by" name kept in the browser (ADR-0023);
+  - step-by-step Shopify and WordPress instructions for the verification tag;
+  - the compliance-analyst softened four wordings (C02, C04, C06, C09). RULESET_VERSION
+    2026.12.8: finding text is saved with each scan, so the diff flags the change.
+- Worker fixes from the M7 review:
+  - the incomplete-scan note no longer blames the time limit when one page was just slow, and
+    it counts only pages that loaded;
+  - jobs carry a priority, so people's own scans go ahead of scheduled re-scans;
+  - the diff accepts its two scans in either order;
+  - an unreadable cached AI answer is asked again instead of turning the AI off for that input;
+  - a failed daily cleanup retries in an hour, not a day;
+  - saved AI answers are deleted after 90 days.
+- Avra answered Q4, Q13, Q14 and Q15 (ADR-0023 to ADR-0026).
 - M7 7.4 retention: once a day the worker deletes finished scans older than 90 days with their
   files, screenshots older than 30 days unless the site has a verified monitor, and done or
   failed jobs older than 7 days (files before rows, so a failure never strands files).
@@ -143,10 +166,13 @@
 - Q7, Q8 answered: Avra merges by hand; no API keys for now (AI budget $25 total); in-CI AI reviewers parked.
 - Q1–Q4 answered 2026-12-02 (ADR-0007, ADR-0008 accepted).
 - **End of M3: remind Avra to add the Anthropic API key** (Q3).
-- **M7: hosting comparison of options B and C** with measured scan time, memory and monthly cost; worker must be in Mumbai (Q4).
+- **Q4 decided 2026-12-04:** one VM in Mumbai with Docker Compose (ADR-0026). Creating the account and deploying wait for Avra (M8). Q13–Q15 answered (ADR-0023 to ADR-0025).
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- C09: the rule 10 (children) quote is still `VERIFY-SOURCE`. MeitY's PDF refused automated
+  reads, so someone must check r.10's text in a browser. A lawyer should also confirm the
+  C04 and C06 inferences before launch.
 - Adrian's own privacy page has a `[privacy contact email]` placeholder: needs Avra's real
   address before launch.
 - C13 accepts a language-switcher link as an Indian-language notice (the adopted rule). Better:

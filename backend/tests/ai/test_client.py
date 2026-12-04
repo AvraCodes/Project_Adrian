@@ -48,6 +48,21 @@ def test_answer_is_cached_so_asking_again_costs_nothing(session: Session) -> Non
     assert len(fake.requests) == 1  # the second answer came from the cache
 
 
+def test_an_unreadable_cached_answer_is_asked_again(session: Session) -> None:
+    # An answer saved in an older shape must not silently disable the AI for that input.
+    key = cache.cache_key(PROMPT.purpose, MODEL, PROMPT.version, "notice text")
+    cache.put(session, key, PROMPT.purpose, {"old_field": "x"}, 0.01)
+    fake = FakeMessages()
+    fake.reply({"verdict": "complete"})
+
+    answer = client(session, fake).ask(PROMPT, MODEL, "notice text", Answer, 100)
+
+    assert answer == Answer(verdict="complete") and len(fake.requests) == 1
+    assert cache.get(session, key) == {"verdict": "complete"}
+    # The old row is kept under another key, so its cost still counts today.
+    assert session.scalar(select(func.count()).select_from(AiCache)) == 2
+
+
 def test_a_changed_input_or_prompt_version_asks_again(session: Session) -> None:
     key = cache.cache_key("grade_notice", MODEL, 1, "notice text")
     assert key != cache.cache_key("grade_notice", MODEL, 2, "notice text")

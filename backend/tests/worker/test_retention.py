@@ -13,7 +13,17 @@ from pathlib import Path
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from adrian.db.models import Finding, Job, JobKind, JobStatus, Monitor, Page, Scan, ScanStatus
+from adrian.db.models import (
+    AiCache,
+    Finding,
+    Job,
+    JobKind,
+    JobStatus,
+    Monitor,
+    Page,
+    Scan,
+    ScanStatus,
+)
 from adrian.storage.media import LocalMediaStore
 from adrian.worker.retention import Cleanup, run_cleanup
 
@@ -140,6 +150,19 @@ def test_old_finished_jobs_are_deleted_queued_ones_stay(session: Session, tmp_pa
 
     assert cleanup(session, LocalMediaStore(tmp_path)).jobs_deleted == 2
     assert session.scalar(select(func.count()).select_from(Job)) == 2
+
+
+def test_saved_ai_answers_past_ninety_days_are_deleted(session: Session, tmp_path: Path) -> None:
+    session.add_all(
+        [
+            AiCache(key="old", result={}, created_at=func.now() - timedelta(days=91)),
+            AiCache(key="recent", result={}),
+        ]
+    )
+    session.commit()
+
+    assert cleanup(session, LocalMediaStore(tmp_path)).ai_answers_deleted == 1
+    assert session.scalars(select(AiCache.key)).all() == ["recent"]
 
 
 def test_one_undeletable_folder_does_not_stop_the_cleanup(

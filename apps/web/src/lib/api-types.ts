@@ -400,6 +400,8 @@ export interface components {
             verified: boolean;
             /** Verified At */
             verified_at: string | null;
+            /** Verification Lost At */
+            verification_lost_at?: string | null;
             /** Rescan Every Hours */
             rescan_every_hours: number;
             verification: components["schemas"]["VerificationSteps"];

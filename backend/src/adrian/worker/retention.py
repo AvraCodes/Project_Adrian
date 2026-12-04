@@ -9,7 +9,9 @@ people's names (testimonials, team pages), so once a day the worker:
    site has a *verified* monitor: its owner asked us to watch it, and the "what changed"
    view shows those screenshots;
 3. deletes finished queue jobs (done or failed) older than JOB_KEEP_DAYS; they only hold a
-   scan id and an error message.
+   scan id and an error message;
+4. deletes saved AI answers older than RETENTION_SCAN_DAYS. They can quote a site's privacy
+   notice, and an old answer is only useful if the exact same text comes back.
 
 Scans that are still queued or running are never touched. Files are deleted before rows:
 if the database step then fails, the next run finds the same rows and finishes the job,
@@ -27,13 +29,15 @@ from datetime import timedelta
 from sqlalchemy import ColumnElement, delete, exists, func, select, update
 from sqlalchemy.orm import Session
 
-from adrian.db.models import Job, JobStatus, Monitor, Page, Scan, ScanStatus
+from adrian.db.models import AiCache, Job, JobStatus, Monitor, Page, Scan, ScanStatus
 from adrian.storage.media import MediaStore
 
 logger = logging.getLogger("adrian.worker")
 
-# How often the worker loop runs the cleanup, and how long finished jobs are kept.
+# How often the worker loop runs the cleanup, how soon it tries again after a failed run
+# (e.g. the database restarted), and how long finished jobs are kept.
 CLEANUP_EVERY_SECONDS = 24 * 60 * 60
+CLEANUP_RETRY_SECONDS = 60 * 60
 JOB_KEEP_DAYS = 7
 
 FINISHED_SCANS = (ScanStatus.DONE, ScanStatus.FAILED)
@@ -44,6 +48,7 @@ class Cleanup:
     scans_deleted: int
     screenshot_scans_cleared: int  # scans whose screenshots were removed
     jobs_deleted: int
+    ai_answers_deleted: int
 
 
 def _older_than(days: int) -> ColumnElement[bool]:
@@ -119,6 +124,15 @@ def _delete_finished_jobs(session: Session) -> int:
     return result.rowcount
 
 
+def _delete_old_ai_answers(session: Session, days: int) -> int:
+    """Delete saved AI answers older than `days` (they would be re-asked if needed)."""
+    result = session.execute(
+        delete(AiCache).where(AiCache.created_at < func.now() - timedelta(days=days))
+    )
+    session.commit()
+    return result.rowcount
+
+
 def run_cleanup(
     session: Session, media: MediaStore, screenshot_days: int, scan_days: int
 ) -> Cleanup:
@@ -127,12 +141,14 @@ def run_cleanup(
         scans_deleted=_delete_old_scans(session, media, scan_days),
         screenshot_scans_cleared=_clear_old_screenshots(session, media, screenshot_days),
         jobs_deleted=_delete_finished_jobs(session),
+        ai_answers_deleted=_delete_old_ai_answers(session, scan_days),
     )
     logger.info(
         "Retention cleanup: %d scan(s) deleted, screenshots removed from %d scan(s), "
-        "%d job(s) deleted",
+        "%d job(s) and %d saved AI answer(s) deleted",
         cleanup.scans_deleted,
         cleanup.screenshot_scans_cleared,
         cleanup.jobs_deleted,
+        cleanup.ai_answers_deleted,
     )
     return cleanup

@@ -162,6 +162,9 @@ class MonitorOut(BaseModel):
     origin: str
     verified: bool
     verified_at: datetime | None
+    # Set when re-checks failed twice in a row and re-scans were paused (ADR-0024); cleared
+    # when the owner verifies again.
+    verification_lost_at: datetime | None = None
     rescan_every_hours: int
     verification: VerificationSteps
     # Set only on the reply to a verify request: what we found, in plain words.

@@ -30,6 +30,7 @@ import { Disclaimer } from "./Disclaimer";
 import { EmptyState } from "./EmptyState";
 import { FindingItem } from "./FindingItem";
 import { MarkdownText } from "./MarkdownText";
+import { SaveAsPdf } from "./SaveAsPdf";
 
 export function ReportView({
   report,
@@ -76,6 +77,9 @@ export function ReportView({
             {scan.error}
           </p>
         ) : null}
+        <div className="pt-2">
+          <SaveAsPdf />
+        </div>
         {onWatch ? (
           <div className="pt-2">
             <Button type="button" variant="quiet" onClick={onWatch} disabled={watching}>
@@ -101,6 +105,11 @@ export function ReportView({
           </p>
           <p className="max-w-md text-lg">{verdict(scan.score, groups.fail.length)}</p>
         </div>
+        {/* A red score without its deadline alarms people: most duties are not in force yet. */}
+        <p className="text-muted">
+          Most of these duties apply from {report.duties_apply_from}. Fixing them now gives you
+          time to do it properly.
+        </p>
         {segments.length > 0 ? <DeductionStrip segments={segments} /> : null}
         {report.checks_not_run.length > 0 ? (
           <p className="rounded-base border border-warning px-3 py-2 text-sm">
@@ -178,6 +187,13 @@ export function ReportView({
           </h2>
           {report.notice_draft ? <CopyButton text={report.notice_draft} label="Copy the draft" /> : null}
         </div>
+        {report.notice_draft ? (
+          <p role="note" className="rounded-base border border-warning px-3 py-2 text-sm">
+            Drafted by AI from what we saw on your site. It has not been reviewed by a lawyer:
+            fill in the gaps, check it matches what you really do, and have a lawyer look at it
+            before you publish it.
+          </p>
+        ) : null}
         {report.notice_draft ? (
           <div className="draft-notice max-h-[36rem] overflow-auto rounded-base border border-border bg-surface p-4 sm:p-6">
             <MarkdownText markdown={report.notice_draft} />
