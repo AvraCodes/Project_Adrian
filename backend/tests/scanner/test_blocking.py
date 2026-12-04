@@ -6,6 +6,8 @@ own error page, an empty shell) must be recognised, and a real page that merely 
 about "access denied" must not be.
 """
 
+from datetime import UTC, datetime
+
 import pytest
 
 from adrian.scanner import blocking
@@ -28,6 +30,10 @@ URL = "https://shop.example.in/"
         (429, URL, "", "Too many requests", 0, "rate_limited"),
         (502, URL, "Bad gateway", "Bad gateway", 0, "server_error"),
         (404, URL, "Not found", REAL_TEXT, 9, "not_found"),
+        (410, URL, "Gone", REAL_TEXT, 9, "not_found"),
+        # 408 and 451 don't say the page doesn't exist.
+        (408, URL, "Timeout", REAL_TEXT, 9, "client_error"),
+        (451, URL, "Unavailable", REAL_TEXT, 9, "client_error"),
         (None, "chrome-error://chromewebdata/", "", "This site can't be reached", 0, "load_failed"),
         (200, URL, "Just a moment...", "Checking your browser", 0, "challenge"),
         # Cloudflare's older check page arrives as 503: still a bot check, not "broken".
@@ -98,8 +104,15 @@ def test_an_unreadable_page_is_judged_by_status_and_address_only() -> None:
 @pytest.mark.parametrize(
     ("header", "seconds"), [("5", 5.0), (" 0 ", 0.0), (None, None), ("Wed, 21 Oct", None)]
 )
-def test_retry_after_is_read_in_seconds_only(header, seconds) -> None:
+def test_retry_after_in_seconds_and_junk(header, seconds) -> None:
     assert parse_retry_after(header) == seconds
+
+
+def test_retry_after_as_a_date_is_the_seconds_left() -> None:
+    now = datetime(2026, 10, 21, 7, 27, 42, tzinfo=UTC)
+    assert parse_retry_after("Wed, 21 Oct 2026 07:28:00 GMT", now=now) == 18.0
+    # A date already past means "now", never a negative wait.
+    assert parse_retry_after("Wed, 21 Oct 2026 07:00:00 GMT", now=now) == 0.0
 
 
 def test_a_long_article_titled_just_a_moment_is_real() -> None:
@@ -132,3 +145,15 @@ def test_retry_after_waits_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
     page_capture._wait_before_retry(None, deadline=page_capture.time.monotonic() + 2)
     assert slept[0] == blocking.RETRY_AFTER_MAX_SECONDS
     assert 0 <= slept[1] <= 2
+
+
+def test_a_retry_never_waits_less_than_our_own_pace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """robots.txt asked for 5 s between visits; "Retry-After: 0" must not undercut it."""
+    from adrian.scanner import crawler, page_capture
+
+    slept: list[float] = []
+    monkeypatch.setattr(page_capture.time, "sleep", slept.append)
+    monkeypatch.setattr(crawler.time, "sleep", slept.append)
+    page_capture._wait_before_retry(0.0, deadline=None, floor_s=5.0)
+    crawler._wait_before_retry("0", deadline=None, floor_s=5.0)
+    assert slept == [5.0, 5.0]

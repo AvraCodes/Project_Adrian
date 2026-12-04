@@ -74,6 +74,7 @@ class NoticeFindable:
             return [self._no_notice_page(pages)]
 
         findings = self._broken_notice_links(site, notice_urls)
+        findings += self._unopened_notice(site, notice_urls, pages)
         for page in pages:
             # The notice page itself doesn't need to link to itself.
             if any(same_page(page.url, notice) for notice in notice_urls):
@@ -170,4 +171,43 @@ class NoticeFindable:
                 identity=("broken-notice", path_of(url)),
             )
             for url, status in broken
+        ]
+
+    def _unopened_notice(
+        self, site: EnrichedSiteEvidence, notice_urls: list[str], pages: list[PageEvidence]
+    ) -> list[Finding]:
+        """A tip when every notice link we tried answered with a wall or an error.
+
+        A 403, 429 or 5xx doesn't prove the link is broken for people, so it is not a fail;
+        but we couldn't open the notice, so the check must not pass either.
+        """
+        if any(same_page(page.url, notice) for page in pages for notice in notice_urls):
+            return []
+        statuses = dict(site.evidence.error_pages)
+        statuses.update(
+            {page.url: page.http_status for page in site.evidence.pages if page.http_status}
+        )
+        unopened = sorted(
+            (url, status)
+            for url, status in statuses.items()
+            if status >= 400
+            and status not in NOT_FOUND_STATUSES
+            and any(same_page(url, notice) for notice in notice_urls)
+        )
+        if not unopened:
+            return []
+        url, status = unopened[0]
+        return [
+            finding_for(
+                self.meta,
+                Result.TIP,
+                severity=Severity.LOW,
+                summary=f"We found a link to your privacy notice, but the page didn't open for "
+                f"us (error {status}), so we couldn't confirm it works.",
+                fix="Open the link yourself. If visitors see the notice, nothing to fix; if "
+                "not, restore the page.",
+                page_url=url,
+                evidence={"http_status": status},
+                identity=("notice-not-opened", path_of(url)),
+            )
         ]

@@ -311,3 +311,22 @@ def test_capture_retries_a_slow_down_once_then_skips_that_section(chromium_avail
     assert captured_paths == ["/a", "/b", "/c"]
     assert result.evidence.pages[0].capture_error is None
     assert result.evidence.pages[1].block_reason == "rate_limited"
+
+
+def test_nothing_to_visit_starts_no_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a 1 GB VM, starting Chromium for zero pages is pure waste."""
+
+    def no_browser():
+        raise AssertionError("Chromium must not start when there is nothing to visit")
+
+    monkeypatch.setattr(page_capture, "sync_playwright", no_browser)
+    result = page_capture.capture_pages(
+        "https://shop.example.in",
+        (),
+        pages_found=3,
+        proxy_url="http://127.0.0.1:1",
+        user_agent="AdrianBot",
+        allow_private=True,
+        page_timeout_s=5,
+    )
+    assert result.evidence.pages == [] and result.evidence.pages_found == 3

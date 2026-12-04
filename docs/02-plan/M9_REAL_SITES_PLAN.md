@@ -45,7 +45,7 @@ than no report: the agency owner shows it to a client.
 - **Change:** a new pure module `scanner/blocking.py` with
   `classify_page(status, final_url, title, visible_text, link_count) -> BlockReason | None`:
   - HTTP 401/403/407/429, or 5xx → `refused` / `rate_limited` / `server_error`;
-  - a 4xx other than those (404, 410) → `not_found`;
+  - 404 or 410 → `not_found`; any other 4xx (408, 451…) → `client_error`;
   - the main frame ended on `chrome-error://` or `about:blank` → `load_failed`;
   - known challenge titles and text markers (a short fixed list: "Just a moment...",
     "Attention Required! | Cloudflare", "Access Denied" plus "Reference #", "Pardon Our
@@ -57,8 +57,10 @@ than no report: the agency owner shows it to a client.
 
   `page_capture` sets `capture_error` to a plain reason (for example "the site refused
   automated visits (HTTP 403)"). Every check already skips pages with `capture_error`
-  (`checks/base.checked_pages`), so no check code changes. Capture-time 4xx pages are also
-  added to `error_pages`, so C01's "notice link is broken" rule keeps working.
+  (`checks/base.checked_pages`). C01 reads the status of every captured page as well as the
+  crawler's `error_pages`, so a notice page that answered 404/410 during capture still counts
+  as a broken link. A notice that answered 403/429/5xx is never "broken", but it isn't a pass
+  either: C01 gives a tip, "we couldn't open it, check it yourself".
 - **Files:** `scanner/blocking.py` (new), `scanner/page_capture.py`, tests.
 - **Acceptance:**
   - Unit table test: each reason above, plus a normal 200 page that mentions "access denied"
@@ -274,6 +276,12 @@ than no report: the agency owner shows it to a client.
   - Fixture: the same footer form on 10 pages → 1 C03 finding listing 10 pages.
   - Two different forms → 2 findings.
   - The wholetruth re-scan has ≤ 5 C03 findings.
+- **B17 (same PR), acceptance:**
+  - `https://www.licious.in:443/` from a redirect is stored and shown as
+    `https://www.licious.in/` (default ports dropped).
+  - A form whose action is `javascript:…` or script text shows as "(handled by a script)",
+    never as code.
+  - A field with no `name` is shown by its label, then its placeholder.
 
 ### E2. Don't say "missing" when we barely saw the site
 - **Problem:** licious (1 page) got C01 "no privacy notice" and C08 "no privacy contact" as
@@ -305,7 +313,10 @@ than no report: the agency owner shows it to a client.
 - **B12:** C09 (children) fires on a "pre-teen" product page and an adult franchise form.
   Fix: only use form and notice context, not product titles.
 - **Acceptance:** a unit test per case, built from the real field and label text in
-  `.handoff/qa-findings.md`.
+  `.handoff/qa-findings.md`, plus: "SharePoint" and "shareholder" don't count as consent
+  wording, but "we share your data" does; the name "Sharma" is not consent wording; an adult
+  franchise enquiry form with "age" and "guardian" absent is not a children's form; a form
+  repeated on more than half the pages isn't judged by one product page's "pre-teen" title.
 
 ### E4. Read the whole notice and every form (QA B5, B6, B15)
 - **B5:** visible text is cut at 12 000 characters, so withdrawal and rights sections later
@@ -328,8 +339,8 @@ than no report: the agency owner shows it to a client.
   Branch, Trackier, `pixel.wp.com` and Ahrefs to the tracker list (ADR-0013 ruleset bump).
 - **B9:** a newsletter form with no notice should be `fail`, not `needs_review`. This is a
   legal reading, so the compliance-analyst checks it first.
-- **B16:** C06 and C07 say "pass" when the site has no consent mechanism. Fix: show
-  "not applicable", not a green pass.
+- **B16:** C06 and C07 say "pass" when the site has no consent mechanism. Fix: see §11
+  ("not applicable" is deferred; for now C06 and C07 give no pass row).
 - **Acceptance:** unit tests for each, plus the re-scan in §6.
 
 ---
@@ -396,13 +407,20 @@ bewakoof and sugarcosmetics. Write `docs/05-reviews/m9-real-sites-<date>.md` wit
 before/after table: pages found and readable, privacy page found (y/n), blocked detected,
 score, wall time, screenshot median KB, and errors.
 
-**M9 is done when:**
-- no blocked, rate-limited or challenge page produces any finding;
-- licious reaches ≥ 5 pages including its privacy page;
-- every unblocked site's privacy page is found (when a human can find it from the home page
-  or the sitemap);
-- mokobara and bluetokai finish on the VM with no OOM;
-- C03 findings per site are ≤ 5;
+The site list needs Avra's OK (Q5). If it hasn't come, we use QA's 11 sites from
+`.handoff/qa-findings.md` that answered normally in QA's run.
+
+**M9 is done when, on that list, scanned from the VM:**
+- **0** findings come from a page whose `block_reason` is set (counted with one SQL query
+  over `pages` joined to `findings`);
+- every site whose home page is walled gets no score and the bot-wall note (**100 %**);
+- the privacy page is found on **≥ 90 %** of the unblocked sites (a human checks each "not
+  found" against the home page and sitemap and records it in the review);
+- licious reaches **≥ 5** readable pages, including its privacy page;
+- every scan finishes with **0** OOM kills and peak worker memory **≤ 700 MB** (from
+  `docker stats`), and **≤ 4 minutes** wall time per site;
+- C03 gives **≤ 5** findings per site;
+- the screenshot median is **≤ 150 KB**;
 - `make test` and `make lint` are green.
 
 ## 7. QA findings (from `.handoff/qa-findings.md`, 2026-12-04)

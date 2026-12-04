@@ -72,6 +72,7 @@ SKIP_REASONS = {
     "rate_limited": "the site asked us to slow down",
     "challenge": "a bot check",
     "not_found": "page not found",
+    "client_error": "the site answered with an error",
     "server_error": "the site had an error",
     "load_failed": "didn't load",
     "empty": "empty page",
@@ -87,17 +88,23 @@ def bot_wall_note(what_happened: str, egress_ip: str = "") -> str:
     safe rule: our name AND our server's address, page visits only. A rule on the user agent
     alone would let any bot that copies our name through, so we never suggest it.
     """
-    from_where = (
-        f"from our server's IP address {egress_ip}"
-        if egress_ip
-        else ("from Adrian's server's IP address")
-    )
+    # Without our server's address we give no rule at all: a rule on the name alone is unsafe.
+    if egress_ip:
+        advice = (
+            "For your web developer: to let Adrian in, allow page visits (GET requests) whose "
+            f'user agent contains "AdrianBot" and that come from our server\'s IP address '
+            f"{egress_ip}."
+        )
+    else:
+        advice = (
+            "For your web developer: write to us for our server's IP address, then allow page "
+            'visits (GET requests) from that address whose user agent contains "AdrianBot".'
+        )
     return (
         f"We couldn't check this site: it turns away automated visitors ({what_happened}). "
         "That isn't a privacy problem and doesn't count against you. Adrian never gets around "
-        "this protection, so there is no score. For your web developer: to let Adrian in, "
-        f'allow page visits (GET requests) whose user agent contains "AdrianBot" and that come '
-        f"{from_where}. Don't turn off bot protection for everyone. Then scan again."
+        f"this protection, so there is no score. {advice} Don't turn off bot protection for "
+        "everyone. Then scan again."
     )
 
 
@@ -149,7 +156,11 @@ def _is_home(url: str) -> bool:
 
 def _loads_from_shopify(pages: list[PageEvidence]) -> bool:
     """True when the pages load Shopify's own files: the site runs on Shopify."""
-    return any("cdn.shopify.com" in request.url for page in pages for request in page.requests)
+    return any(
+        urlsplit(request.url).hostname == "cdn.shopify.com"
+        for page in pages
+        for request in page.requests
+    )
 
 
 def scan_note(
@@ -219,13 +230,15 @@ def _skipped_pages_note(
         if page.capture_error is not None
     ] + [(url, "too slow") for url in plan.slow_pages]
     sections = [f"/{section}/…" for section in skipped_sections]
-    if not skipped and not sections:
+    if not skipped and not sections and not captured.stopped_by_walls:
         return None
     named = [f"{path_of(url)} ({reason})" for url, reason in skipped[:SKIPPED_PAGES_NAMED]]
     more = len(skipped) - len(named)
     if more:
         named.append(f"and {more} more")
     parts = []
+    if captured.stopped_by_walls:
+        parts.append("Two pages in a row turned us away, so we stopped visiting more.")
     if skipped:
         pages = "1 page" if len(skipped) == 1 else f"{len(skipped)} pages"
         parts.append(f"We skipped {pages}: {', '.join(named)}.")
@@ -288,9 +301,11 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
         slow_down = SlowDownTracker()
         slow_down.waited = plan.slowed_down
         slow_down.skipped_sections = set(plan.skipped_sections)
+        # When discovery was already told to stop (a second "slow down"), we visit nothing
+        # more: the site wants us gone (rule 9). The note then explains the empty report.
         captured = capture_pages(
             origin,
-            plan.urls,
+            () if plan.rate_limited else plan.urls,
             pages_found=plan.pages_found,
             proxy_url=proxy.url,
             user_agent=settings.scan_user_agent,

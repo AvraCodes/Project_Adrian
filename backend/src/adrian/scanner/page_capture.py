@@ -86,6 +86,8 @@ class CaptureResult:
     partial: bool
     # True when the site asked us to slow down twice, so we stopped visiting more pages.
     rate_limited: bool = False
+    # True when two walls in a row (403s, bot checks) made capture stop early.
+    stopped_by_walls: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +119,14 @@ def capture_pages(
     pages: list[PageEvidence] = []
     partial = initially_partial
     rate_limited = False
+    stopped_by_walls = False
     walls_in_a_row = 0
+    # Nothing to visit (e.g. discovery was told to stop): don't start a browser at all.
+    if not urls:
+        return CaptureResult(
+            evidence=SiteEvidence(origin=origin, pages_found=pages_found, partial=partial),
+            partial=partial,
+        )
     # Shared with discovery (worker/pipeline.py): a site that already said "slow down" is
     # visited at the slower pace, and sections it refused stay skipped.
     slow_down = slow_down or SlowDownTracker()
@@ -165,7 +174,7 @@ def capture_pages(
                     action = slow_down.on_rate_limited(url, is_important(url))
                     if action == "retry":
                         polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
-                        _wait_before_retry(captured.retry_after_s, deadline)
+                        _wait_before_retry(captured.retry_after_s, deadline, polite_delay_s)
                         captured = capture(url)
                         action = None
                         if _is_rate_limited(captured):
@@ -187,6 +196,7 @@ def capture_pages(
                 walled = captured.evidence.block_reason in BOT_WALL_REASONS
                 walls_in_a_row = walls_in_a_row + 1 if walled else 0
                 if walls_in_a_row >= WALLS_IN_A_ROW_TO_STOP:
+                    stopped_by_walls = True
                     break
             if watchdog.fired.is_set():
                 partial = True
@@ -204,6 +214,7 @@ def capture_pages(
         ),
         partial=partial,
         rate_limited=rate_limited,
+        stopped_by_walls=stopped_by_walls,
     )
 
 
@@ -216,9 +227,14 @@ def _is_rate_limited(captured: object) -> TypeGuard[_CapturedPage]:
     return isinstance(captured, _CapturedPage) and captured.evidence.http_status == 429
 
 
-def _wait_before_retry(retry_after_s: float | None, deadline: float | None) -> None:
-    """Sleep as long as the site asked (or a default), capped, and never past the deadline."""
-    wanted_s = RETRY_AFTER_DEFAULT_SECONDS if retry_after_s is None else retry_after_s
+def _wait_before_retry(
+    retry_after_s: float | None, deadline: float | None, floor_s: float = 0.0
+) -> None:
+    """Sleep as long as the site asked (or a default), capped, and never past the deadline.
+
+    Never shorter than our own pace (`floor_s`, which includes robots.txt's Crawl-delay).
+    """
+    wanted_s = RETRY_AFTER_DEFAULT_SECONDS if retry_after_s is None else max(retry_after_s, floor_s)
     time.sleep(max(0.0, min(wanted_s, RETRY_AFTER_MAX_SECONDS, _remaining_seconds(deadline))))
 
 
@@ -571,8 +587,9 @@ def _extract_page(
                 header_links,
                 banner,
                 // Things a visitor could use; an empty shell has none (scanner/blocking.py).
+                // Hidden inputs (e.g. a CSRF token) don't count: a visitor can't use them.
                 element_count: document.querySelectorAll(
-                  'a[href], form, button, input, select, textarea').length,
+                  'a[href], form, button, input:not([type=hidden]), select, textarea').length,
               });
             }""",
             timeout=timeout_ms,
