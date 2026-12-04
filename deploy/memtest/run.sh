@@ -40,7 +40,7 @@ echo "== scan =="
 curl -fsS "$api/api/scans/$scan_id" | python3 -c '
 import json, sys
 scan = json.load(sys.stdin)
-print(f"status {scan[\"status\"]}, pages {scan[\"pages_scanned\"]}/{scan[\"pages_found\"]}, score {scan[\"score\"]}")
+print("status", scan["status"], "| pages", scan["pages_scanned"], "of", scan["pages_found"], "| score", scan["score"])
 if scan["error"]:
     print("note:", scan["error"])'
 echo "stage timings:"
