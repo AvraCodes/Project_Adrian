@@ -12,8 +12,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
+import { RecentScanChips } from "@/components/RecentScanChips";
 import { TextInput } from "@/components/TextInput";
 import { type CheckMetaOut, createScan, listChecks } from "@/lib/api";
+import { recordScan } from "@/lib/recent";
 
 export default function HomePage() {
   const router = useRouter();
@@ -42,6 +44,8 @@ export default function HomePage() {
     setError(null);
     const result = await createScan(url.trim());
     if (result.ok) {
+      // Remember it in this browser's Recent scans, so the report is easy to find again.
+      recordScan(result.data);
       router.push(`/scan/${result.data.id}`);
     } else {
       setError(result.message);
@@ -76,6 +80,7 @@ export default function HomePage() {
             {busy ? "Starting the scan" : "Check this website"}
           </Button>
         </form>
+        <RecentScanChips />
         <p className="text-body-sm text-text-2">
           We only read public pages and never fill in your forms. See{" "}
           <Link href="/privacy">how Adrian handles data</Link>.

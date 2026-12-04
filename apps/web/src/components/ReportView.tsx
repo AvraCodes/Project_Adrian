@@ -14,6 +14,7 @@
  */
 "use client";
 
+import Link from "next/link";
 import type { ReportOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
 import {
@@ -74,6 +75,17 @@ export function ReportView(props: ReportViewProps) {
   return (
     <div className="mx-auto max-w-content min-[1100px]:max-w-[63rem]">
       <PrintCover site={site} scannedOn={scannedOn} pages={pages} preparedBy={preparedBy} />
+
+      {/* Where this report sits: under Recent scans, where people find it again. */}
+      <nav aria-label="Breadcrumb" className="mb-4 text-body-sm print:hidden">
+        <ol className="flex flex-wrap items-center gap-2 text-text-2">
+          <li>
+            <Link href="/recent">Recent scans</Link>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" className="break-all">{site}</li>
+        </ol>
+      </nav>
 
       <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between print:hidden">
         <div className="min-w-0 space-y-2">
