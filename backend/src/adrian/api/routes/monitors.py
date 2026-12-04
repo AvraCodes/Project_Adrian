@@ -175,6 +175,9 @@ def monitor_diff(
         newer = by_id.get(to_scan) if to_scan else None
         if older is None or newer is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Scan not found for this site.")
+        # Accept the two scans in either order: "from" is always the earlier one.
+        if (older.finished_at or older.created_at) > (newer.finished_at or newer.created_at):
+            older, newer = newer, older
 
     def findings_of(scan: Scan) -> list[Finding]:
         return list(session.scalars(select(Finding).where(Finding.scan_id == scan.id)))

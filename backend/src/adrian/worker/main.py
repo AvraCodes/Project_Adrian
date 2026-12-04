@@ -138,8 +138,11 @@ def run_forever(session_factory: sessionmaker[Session], stop: threading.Event) -
                 next_schedule = time.monotonic() + scheduler.SCHEDULE_EVERY_SECONDS
                 run_scheduler(session_factory)
             if time.monotonic() >= next_cleanup:
-                next_cleanup = time.monotonic() + retention.CLEANUP_EVERY_SECONDS
+                # If this run fails, try again in an hour rather than a day; once it
+                # succeeds, the next run is a day away.
+                next_cleanup = time.monotonic() + retention.CLEANUP_RETRY_SECONDS
                 run_cleanup(session_factory)
+                next_cleanup = time.monotonic() + retention.CLEANUP_EVERY_SECONDS
             processed = run_once(session_factory)
         except Exception:
             # E.g. the database restarted. Log it and try again after the usual pause.

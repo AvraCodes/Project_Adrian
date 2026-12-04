@@ -335,30 +335,55 @@ def _captured(pages, partial: bool = False) -> CaptureResult:
 
 def test_note_when_the_home_page_refuses_automated_visitors() -> None:
     plan = _plan(error_pages=(("https://shop.example.in/", 403),))
-    note = pipeline.scan_note(plan, _captured([]), scanned=0)
+    note = pipeline.scan_note(plan, _captured([]))
     assert note is not None and "HTTP 403" in note and "allow Adrian" in note
 
 
 def test_note_when_nothing_loaded() -> None:
-    note = pipeline.scan_note(_plan(), _captured([]), scanned=0)
+    note = pipeline.scan_note(_plan(), _captured([]))
     assert note is not None and note.startswith("We couldn't load any page")
 
 
 def test_note_when_every_page_broke() -> None:
     broken = PageEvidence(url="https://shop.example.in/", capture_error="froze")
-    note = pipeline.scan_note(_plan(found=1), _captured([broken]), scanned=1)
+    note = pipeline.scan_note(_plan(found=1), _captured([broken]))
     assert note is not None and note.startswith("Every page we opened froze")
 
 
 def test_note_when_the_time_limit_cut_the_scan_short() -> None:
     ok = PageEvidence(url="https://shop.example.in/")
-    note = pipeline.scan_note(_plan(found=12), _captured([ok], partial=True), scanned=1)
+    note = pipeline.scan_note(_plan(found=12), _captured([ok], partial=True))
     assert note == (
         "We hit the time limit before checking every page: this report covers 1 of the 12 "
         "pages we found."
     )
 
 
+def test_time_limit_note_counts_only_pages_that_loaded() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    broken = PageEvidence(url="https://shop.example.in/faq", capture_error="froze")
+    note = pipeline.scan_note(_plan(found=12), _captured([ok, broken], partial=True))
+    assert note is not None and "covers 1 of the 12" in note
+
+
+def test_note_when_one_page_was_slow_but_time_was_left() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    plan = _plan(found=3, slow_pages=("https://shop.example.in/blog",))
+    note = pipeline.scan_note(plan, _captured([ok]))
+    assert note == (
+        "1 page was too slow or failed to load, so this report covers the other 1. "
+        "Scanning again later may reach them."
+    )
+
+
+def test_note_counts_slow_and_broken_pages_together() -> None:
+    ok = PageEvidence(url="https://shop.example.in/")
+    broken = PageEvidence(url="https://shop.example.in/faq", capture_error="froze")
+    plan = _plan(found=4, slow_pages=("https://shop.example.in/blog",))
+    note = pipeline.scan_note(plan, _captured([ok, broken]))
+    assert note is not None and note.startswith("2 pages were too slow")
+
+
 def test_no_note_for_a_complete_scan() -> None:
     ok = PageEvidence(url="https://shop.example.in/")
-    assert pipeline.scan_note(_plan(found=1), _captured([ok]), scanned=1) is None
+    assert pipeline.scan_note(_plan(found=1), _captured([ok])) is None

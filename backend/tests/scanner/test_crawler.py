@@ -104,7 +104,10 @@ def test_slow_drip_page_is_cut_off_by_the_page_clock(serve_routes) -> None:
         elapsed = time.monotonic() - started
 
     assert elapsed < 6
-    assert plan.partial is True
+    # Only one page was slow and the scan had time left, so the plan is not "partial".
+    assert plan.partial is False
+    assert plan.slow_pages == (f"{origin}/trickle",)
+    assert plan.pages_found == 3
     assert set(plan.urls) == {f"{origin}/", f"{origin}/privacy"}
 
 

@@ -110,7 +110,15 @@ class AiClient:
         key = cache.cache_key(prompt.purpose, model, prompt.version, input_text)
         cached = cache.get(self._session, key)
         if cached is not None:
-            return answer_type.model_validate(cached)
+            try:
+                return answer_type.model_validate(cached)
+            except ValidationError:
+                # Saved in a shape this code no longer reads (e.g. the answer model changed
+                # without a prompt version bump). Treat it as a miss and ask again.
+                logger.warning(
+                    "Cached AI answer for %s is unreadable; asking again", prompt.purpose
+                )
+                cache.set_aside(self._session, key)
         if self._messages is None:
             return None
         spent = cache.spent_today(self._session)

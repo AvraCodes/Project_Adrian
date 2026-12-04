@@ -154,3 +154,38 @@ def test_scan_of_a_killed_worker_is_finished_by_another_after_the_lease_expires(
     assert session.get_one(Scan, scan.id).status == ScanStatus.DONE
     # B started fresh: A's half-finished page is gone.
     assert session.scalar(select(func.count()).select_from(Page)) == 0
+
+
+def _run_loop_briefly(monkeypatch: pytest.MonkeyPatch, cleanup: Callable[..., None]) -> None:
+    """Run the worker loop for a moment with the scheduler and queue stubbed out."""
+    import threading
+
+    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(main, "run_scheduler", lambda _factory: None)
+    monkeypatch.setattr(main, "run_once", lambda _factory: False)
+    monkeypatch.setattr(main, "run_cleanup", cleanup)
+    stop = threading.Event()
+    threading.Timer(0.3, stop.set).start()
+    main.run_forever(None, stop)  # type: ignore[arg-type]
+
+
+def test_a_failed_cleanup_is_retried_sooner_than_a_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One database blip must not put off the next cleanup for 24 hours.
+    monkeypatch.setattr(main.retention, "CLEANUP_RETRY_SECONDS", 0)
+    calls: list[int] = []
+
+    def flaky_cleanup(_factory) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("database restarted")
+
+    _run_loop_briefly(monkeypatch, flaky_cleanup)
+
+    assert len(calls) == 2  # retried once, then a day away after the success
+
+
+def test_a_successful_cleanup_waits_a_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main.retention, "CLEANUP_RETRY_SECONDS", 0)
+    calls: list[int] = []
+    _run_loop_briefly(monkeypatch, lambda _factory: calls.append(1))
+    assert len(calls) == 1

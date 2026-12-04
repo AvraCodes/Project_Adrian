@@ -38,6 +38,11 @@ DEFAULT_LEASE_SECONDS = 600
 # Wait before retry number N (after failed attempt N). Later attempts reuse the last value.
 RETRY_BACKOFF_SECONDS = {1: 30, 2: 120}
 
+# Job priorities: lower numbers are claimed first. A person who pressed "Scan" is waiting;
+# scheduled re-scans are not.
+PRIORITY_PERSON_WAITING = 0
+PRIORITY_BACKGROUND = 1
+
 # Recorded on jobs taken back from a worker that stopped renewing its lease.
 LEASE_EXPIRED_ERROR = "worker stopped responding"
 
@@ -56,9 +61,10 @@ def enqueue(
     kind: JobKind,
     payload: dict[str, Any],
     run_after: timedelta | None = None,
+    priority: int = PRIORITY_PERSON_WAITING,
 ) -> Job:
     """Add a job to the queue and commit. `run_after` delays it by that much from now."""
-    job = Job(kind=kind, payload=payload)
+    job = Job(kind=kind, payload=payload, priority=priority)
     # No delay means "due right away": the column's default is the database's now().
     if run_after is not None:
         job.run_after = func.now() + run_after
@@ -68,13 +74,14 @@ def enqueue(
 
 
 def claim_next(session: Session, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Job | None:
-    """Take the oldest due job, mark it running under a lease, commit. None if nothing is due."""
+    """Take the most urgent due job, mark it running under a lease, commit; None if none."""
     # Pick one due job and lock it; SKIP LOCKED makes other workers pass over it instead of
-    # waiting, so each job goes to exactly one worker.
+    # waiting, so each job goes to exactly one worker. A job a person is waiting for goes
+    # ahead of background work; within the same priority, the oldest goes first.
     next_due_job = (
         select(Job.id)
         .where(Job.status == JobStatus.QUEUED, Job.run_after <= func.now())
-        .order_by(Job.run_after, Job.id)
+        .order_by(Job.priority, Job.run_after, Job.id)
         .limit(1)
         .with_for_update(skip_locked=True)
         .scalar_subquery()
