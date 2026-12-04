@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 # The fields every log line should carry, e.g. {"job_id": "12", "scan_id": "...", "stage": ...}.
 # None outside any `log_fields` block. Each block gets its own dict, so changes made inside
@@ -88,6 +89,23 @@ class PrettyFormatter(logging.Formatter):
         first_line, newline, rest = text.partition("\n")
         extra = " ".join(f"{key}={value}" for key, value in fields.items())
         return f"{first_line} [{extra}]{newline}{rest}"
+
+
+def safe_url(url: str) -> str:
+    """A URL fit for long-lived logs: scheme, host and path only.
+
+    Query strings, fragments and user:password parts can carry tokens (password-reset
+    links, tracking ids), so they never reach the logs (Codex M7 review).
+    """
+    # What people type often has no scheme ("shop.in/cart?x=1"); read it as host + path.
+    has_scheme = "://" in url
+    try:
+        parts = urlsplit(url if has_scheme else f"//{url}")
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        return "<unparseable url>"
+    prefix = f"{parts.scheme}://" if has_scheme else ""
+    return f"{prefix}{parts.hostname or ''}{port}{parts.path}"
 
 
 def setup_logging(log_format: Literal["pretty", "json"], level: int = logging.INFO) -> None:

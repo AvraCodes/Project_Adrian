@@ -23,6 +23,13 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- M8 deploy kit (ADR-0026, `deploy/`): Docker images for the backend (with Chromium) and the
+  web app, a production Compose file (Postgres, migrations, API, one worker, web, Caddy with
+  automatic HTTPS), a server setup script and a step-by-step Azure guide. Tested locally
+  end to end: health OK, a real scan of example.com done with a screenshot served through
+  Caddy, JSON logs. From the Codex M7 review: production startup refuses development
+  settings (`ENVIRONMENT=production`), the API trusts Caddy's forwarded client IP for rate
+  limits, containers can't reach the cloud metadata service, and logs drop URL queries.
 - Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
   checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
   monitor, and the monitor page says "Verification lost". Verifying again resumes it.
@@ -173,6 +180,11 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- Before a public launch (Codex M7 review): logins and per-owner access to reports
+  (ADR-0008); an atomic AI budget before running two workers; a shared media store before the
+  API and worker run on separate machines; network-level egress isolation for the worker
+  (today: net_guard in code + the metadata block on the host). Nit: a real process-kill test
+  for worker crashes.
 - C09: the rule 10 (children) quote is still `VERIFY-SOURCE`. MeitY's PDF refused automated
   reads, so someone must check r.10's text in a browser. A lawyer should also confirm the
   C04 and C06 inferences before launch.

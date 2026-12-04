@@ -1,0 +1,21 @@
+# Caddy: the only thing reachable from the internet (ports 80 and 443).
+#
+# Big picture: Caddy gets and renews a free HTTPS certificate (Let's Encrypt) for
+# ADRIAN_DOMAIN by itself. API calls and screenshots go to the API; everything else goes
+# to the web app. Both sit on the same address, so the browser needs no cross-site calls.
+
+{$ADRIAN_DOMAIN} {
+	encode zstd gzip
+
+	@api path /api/* /media/*
+	reverse_proxy @api api:8000
+
+	reverse_proxy web:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
