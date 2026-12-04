@@ -149,6 +149,21 @@ def checked_pages(site: EnrichedSiteEvidence) -> list[PageEvidence]:
     return [page for page in site.evidence.pages if page.capture_error is None]
 
 
+# A finding about one form repeated on many pages lists this many pages, then a count.
+MAX_LISTED_PAGES = 10
+
+
+def pages_evidence(page_urls: list[str]) -> dict[str, Any]:
+    """`pages` (up to 10, in crawl order, no repeats) and `more_pages` (how many we left out).
+
+    Used by checks that report one finding for a form repeated across the site (C03, C09),
+    so the report shows one row listing where the form sits instead of one row per page.
+    `reporting/` reads these two keys for the score and the fingerprint.
+    """
+    unique = list(dict.fromkeys(page_urls))
+    return {"pages": unique[:MAX_LISTED_PAGES], "more_pages": len(unique[MAX_LISTED_PAGES:])}
+
+
 def finding_for(meta: CheckMeta, result: Result, **fields: Any) -> Finding:
     """A Finding pre-filled from a check's meta (id, title, default severity).
 

@@ -29,7 +29,7 @@ from adrian.db.models import (
     Severity,
 )
 from adrian.scanner.crawler import CrawlPlan
-from adrian.scanner.evidence import PageEvidence, SiteEvidence
+from adrian.scanner.evidence import PageEvidence, RequestRecord, SiteEvidence
 from adrian.scanner.page_capture import CaptureResult
 from adrian.storage.media import LocalMediaStore
 from adrian.worker import pipeline
@@ -238,6 +238,43 @@ def test_scan_with_no_readable_page_gets_no_findings_and_no_score(
     assert session.get_one(Scan, scan.id).score is None
 
 
+def test_a_site_behind_a_bot_wall_gets_no_findings_no_score_and_no_ai(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def walled_capture(origin, urls, *, pages_found, on_page, **_kwargs):
+        pages = [
+            PageEvidence(
+                url=url,
+                http_status=403,
+                capture_error="The site refused automated visits (HTTP 403).",
+                block_reason="refused",
+            )
+            for url in urls
+        ]
+        for page in pages:
+            on_page(page, b"")
+        return CaptureResult(
+            SiteEvidence(origin=origin, pages_found=pages_found, pages=pages), False
+        )
+
+    def no_ai(*_args, **_kwargs):
+        raise AssertionError("a walled-off site must not reach the AI stage")
+
+    monkeypatch.setattr(pipeline, "capture_pages", walled_capture)
+    monkeypatch.setattr(pipeline, "enrich", no_ai)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.status == ScanStatus.DONE
+    assert finished.score is None
+    assert _count(session, Finding, scan) == 0
+    assert finished.error is not None and "AdrianBot" in finished.error
+    assert finished.checks_not_run == sorted(REGISTRY)
+
+
 def test_a_retry_forgets_the_previous_attempts_score_and_timings(
     session: Session, make_scan: Callable[..., Scan]
 ) -> None:
@@ -336,7 +373,87 @@ def _captured(pages, partial: bool = False) -> CaptureResult:
 def test_note_when_the_home_page_refuses_automated_visitors() -> None:
     plan = _plan(error_pages=(("https://shop.example.in/", 403),))
     note = pipeline.scan_note(plan, _captured([]))
-    assert note is not None and "HTTP 403" in note and "allow Adrian" in note
+    assert note is not None and "HTTP 403" in note and "AdrianBot" in note
+
+
+def _walled(path: str, reason: str = "refused", status: int | None = 403) -> PageEvidence:
+    return PageEvidence(
+        url=f"https://shop.example.in{path}",
+        http_status=status,
+        capture_error="The site refused automated visits.",
+        block_reason=reason,
+    )
+
+
+def _ok(path: str) -> PageEvidence:
+    return PageEvidence(url=f"https://shop.example.in{path}", http_status=200)
+
+
+def test_a_walled_home_page_means_no_score() -> None:
+    captured = _captured([_walled("/"), _ok("/privacy"), _ok("/contact")])
+    note = pipeline.bot_wall(_plan(found=3), captured)
+    assert note is not None and "HTTP 403" in note and "AdrianBot" in note
+
+
+def test_a_bot_check_page_is_named_in_the_note() -> None:
+    captured = _captured([_walled("/", "challenge", 200)])
+    note = pipeline.bot_wall(_plan(found=1), captured)
+    assert note is not None and "checking your browser" in note
+
+
+def test_walled_pages_beyond_a_readable_home_are_skipped_and_named() -> None:
+    """bluetokai: the home page loaded, so we score what we read and name what we skipped."""
+    pages = [_ok("/"), _walled("/a"), _walled("/b", "not_found", 404), _ok("/c"), _walled("/d")]
+    plan, captured = _plan(found=5), _captured(pages)
+    assert pipeline.bot_wall(plan, captured) is None
+    note = pipeline.scan_note(plan, captured)
+    assert note is not None
+    assert "We skipped 3 pages: /a (the site turned us away), /b (page not found)" in note
+    assert "covers the other 2" in note
+
+
+def test_a_walled_legal_page_is_not_mistaken_for_the_home_page() -> None:
+    """If the home page redirected off-site it isn't captured; the first page is then a
+    legal page, and one challenged legal page must not wall off the whole site."""
+    pages = [_walled("/privacy", "challenge", 200), _ok("/contact"), _ok("/about")]
+    assert pipeline.bot_wall(_plan(found=3), _captured(pages)) is None
+
+
+def test_the_note_names_our_ip_so_sites_never_allow_by_name_alone() -> None:
+    note = pipeline.bot_wall(_plan(found=1), _captured([_walled("/")]), egress_ip="203.0.113.7")
+    assert note is not None and "203.0.113.7" in note and "AdrianBot" in note
+    assert "doesn't count against you" in note
+
+
+def test_shopify_slowing_us_down_gets_its_own_note() -> None:
+    plan = _plan(error_pages=(("https://shop.example.in/", 429),), shopify=True)
+    note = pipeline.bot_wall(plan, _captured([]))
+    assert note == pipeline.SHOPIFY_SLOW_DOWN_NOTE
+
+
+def test_left_out_sections_are_named() -> None:
+    note = pipeline.scan_note(_plan(found=3), _captured([_ok("/")]), "", ("collections",))
+    assert note is not None and "/collections/…" in note
+
+
+def test_one_walled_page_among_many_is_only_skipped() -> None:
+    pages = [_ok("/"), _ok("/a"), _ok("/b"), _ok("/c"), _walled("/d")]
+    assert pipeline.bot_wall(_plan(found=5), _captured(pages)) is None
+
+
+def test_broken_pages_are_not_a_bot_wall() -> None:
+    pages = [_walled("/", "server_error", 502), _walled("/a", "not_found", 404)]
+    assert pipeline.bot_wall(_plan(found=2), _captured(pages)) is None
+
+
+def test_note_when_the_site_asked_us_to_slow_down() -> None:
+    captured = CaptureResult(
+        SiteEvidence(origin="https://shop.example.in", pages=[_ok("/"), _ok("/a")]),
+        False,
+        rate_limited=True,
+    )
+    note = pipeline.scan_note(_plan(found=9), captured)
+    assert note is not None and "after 2 pages we stopped" in note
 
 
 def test_note_when_nothing_loaded() -> None:
@@ -371,8 +488,8 @@ def test_note_when_one_page_was_slow_but_time_was_left() -> None:
     plan = _plan(found=3, slow_pages=("https://shop.example.in/blog",))
     note = pipeline.scan_note(plan, _captured([ok]))
     assert note == (
-        "1 page was too slow or failed to load, so this report covers the other 1. "
-        "Scanning again later may reach them."
+        "We skipped 1 page: /blog (too slow). This report covers the other 1. "
+        "A later scan may reach them."
     )
 
 
@@ -381,9 +498,126 @@ def test_note_counts_slow_and_broken_pages_together() -> None:
     broken = PageEvidence(url="https://shop.example.in/faq", capture_error="froze")
     plan = _plan(found=4, slow_pages=("https://shop.example.in/blog",))
     note = pipeline.scan_note(plan, _captured([ok, broken]))
-    assert note is not None and note.startswith("2 pages were too slow")
+    assert note is not None
+    assert note.startswith("We skipped 2 pages: /faq (too slow or broken), /blog (too slow).")
 
 
 def test_no_note_for_a_complete_scan() -> None:
     ok = PageEvidence(url="https://shop.example.in/")
     assert pipeline.scan_note(_plan(found=1), _captured([ok])) is None
+
+
+def test_no_check_ever_cites_a_walled_page() -> None:
+    """The original bug: 16 bot-check pages on bluetokai each got a C01 tip. Run every check
+    on a site with walled pages and make sure no finding points at one of them."""
+    from adrian.checks import run_all
+    from adrian.scanner.evidence import EnrichedSiteEvidence
+
+    walled = [_walled("/a"), _walled("/b", "challenge", 200), _walled("/c", "rate_limited", 429)]
+    home = PageEvidence(
+        url="https://shop.example.in/",
+        http_status=200,
+        visible_text="Welcome to the shop.",
+        footer_links=["https://shop.example.in/privacy"],
+    )
+    site = EnrichedSiteEvidence(
+        evidence=SiteEvidence(origin="https://shop.example.in", pages=[home, *walled])
+    )
+    cited = {finding.page_url for finding in run_all(site).findings}
+    assert cited.isdisjoint({page.url for page in walled})
+
+
+def test_without_our_ip_the_note_gives_no_rule_on_the_name_alone() -> None:
+    note = pipeline.bot_wall(_plan(found=1), _captured([_walled("/")]))
+    assert note is not None and "write to us for our server's IP address" in note
+
+
+def test_stopping_after_two_walls_is_said_in_the_note() -> None:
+    captured = CaptureResult(
+        SiteEvidence(origin="https://shop.example.in", pages=[_ok("/"), _walled("/a")]),
+        False,
+        stopped_by_walls=True,
+    )
+    note = pipeline.scan_note(_plan(found=9), captured)
+    assert note is not None and "Two pages in a row turned us away" in note
+
+
+def test_shopify_is_judged_by_the_request_host_not_a_substring() -> None:
+    fake = _ok("/").model_copy(
+        update={
+            "requests": [
+                RequestRecord(
+                    url="https://evil.example/cdn.shopify.com.js",
+                    method="GET",
+                    resource_type="script",
+                )
+            ]
+        }
+    )
+    assert not pipeline._loads_from_shopify([fake])
+    real = _ok("/").model_copy(
+        update={
+            "requests": [
+                RequestRecord(
+                    url="https://cdn.shopify.com/s/files/app.js",
+                    method="GET",
+                    resource_type="script",
+                )
+            ]
+        }
+    )
+    assert pipeline._loads_from_shopify([real])
+
+
+def test_after_discovery_is_told_to_stop_no_page_is_visited(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second "slow down" during discovery means the site wants us gone (rule 9)."""
+    visited: list[tuple[str, ...]] = []
+
+    def stopped_crawl(origin, **_kwargs):
+        return CrawlPlan(urls=(origin,), pages_found=1, rate_limited=True, slowed_down=True)
+
+    def recording_capture(origin, urls, *, pages_found, **_kwargs):
+        visited.append(tuple(urls))
+        return CaptureResult(SiteEvidence(origin=origin, pages_found=pages_found), False)
+
+    monkeypatch.setattr(pipeline, "crawl_site", stopped_crawl)
+    monkeypatch.setattr(pipeline, "capture_pages", recording_capture)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    assert visited == [()]
+    session.expire_all()
+    assert session.get_one(Scan, scan.id).score is None
+
+
+def test_a_rate_limited_report_still_names_the_skipped_pages() -> None:
+    captured = CaptureResult(
+        SiteEvidence(
+            origin="https://shop.example.in",
+            pages=[_ok("/"), _walled("/contact", "rate_limited", 429)],
+        ),
+        False,
+        rate_limited=True,
+    )
+    note = pipeline.scan_note(_plan(found=5), captured)
+    assert note is not None and "we stopped" in note and "/contact (the site asked us" in note
+
+
+def test_pages_refused_during_discovery_are_named() -> None:
+    plan = _plan(found=3, error_pages=(("https://shop.example.in/privacy", 403),))
+    note = pipeline.scan_note(plan, _captured([_ok("/")]))
+    assert note is not None and "/privacy (the site turned us away)" in note
+
+
+def test_shopify_challenge_that_stopped_capture_gets_the_shopify_note() -> None:
+    captured = CaptureResult(
+        SiteEvidence(origin="https://shop.example.in", pages=[_walled("/", "challenge", 429)]),
+        False,
+        rate_limited=True,
+    )
+    assert pipeline.bot_wall(_plan(found=1, shopify=True), captured) == (
+        pipeline.SHOPIFY_SLOW_DOWN_NOTE
+    )

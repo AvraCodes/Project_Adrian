@@ -109,6 +109,10 @@ class PageEvidence(EvidenceModel):
     # Set when the page could not be read (it hung, crashed or returned odd data). Checks
     # must treat such a page as "not checked", not as "no forms, no trackers".
     capture_error: str | None = None
+    # Set with `capture_error` when the page was not the real site (scanner/blocking.py):
+    # "refused", "rate_limited", "challenge", "not_found", "server_error", "load_failed" or
+    # "empty". The pipeline uses it to tell "this site blocks automated checks" apart.
+    block_reason: str | None = None
 
 
 class SiteEvidence(EvidenceModel):
