@@ -18,25 +18,17 @@ import Link from "next/link";
 import type { ReportOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
 import {
-  byPriority,
-  deductionSeverity,
-  findingFor,
-  fixFirst,
-  formatPoints,
   groupFindings,
   isBlocked,
   pagePath,
   pagesChecked,
   readableDate,
-  type Severity,
   siteName,
-  verdict,
 } from "@/lib/report";
 import { AboutThisReport } from "./AboutThisReport";
 import { BlockedReport } from "./BlockedReport";
 import { buttonClasses } from "./Button";
 import { Callout } from "./Callout";
-import { CertaintyTag } from "./CertaintyTag";
 import { CopyButton } from "./CopyButton";
 import { Disclosure } from "./Disclosure";
 import { EmptyState } from "./EmptyState";
@@ -45,8 +37,7 @@ import { MarkdownText } from "./MarkdownText";
 import { ModuleTabs } from "./ModuleTabs";
 import { PrintCover } from "./PrintCover";
 import { ReportToolbar, usePreparedBy } from "./ReportToolbar";
-import { ScoreObject } from "./ScoreObject";
-import { SeverityTag } from "./SeverityTag";
+import { ReportScore } from "./ReportScore";
 
 type ReportViewProps = {
   report: ReportOut;
@@ -57,11 +48,6 @@ type ReportViewProps = {
   scanningAgain?: boolean;
   scanAgainMessage?: string | null;
 };
-
-// A red score without its deadline alarms people: most duties are not in force yet.
-function deadline(appliesFrom: string): string {
-  return `Most of these duties apply from ${appliesFrom}. Fixing them now gives you time to do it properly.`;
-}
 
 export function ReportView(props: ReportViewProps) {
   const { report } = props;
@@ -151,7 +137,7 @@ function ReportBody({ report }: { report: ReportOut }) {
               {scan.error}
             </Callout>
           ) : null}
-          <ScoreBlock report={report} />
+          <ReportScore report={report} />
           {report.checks_not_run.length > 0 ? (
             <Callout tone="warning">
               These checks didn&rsquo;t run on this scan: {report.checks_not_run.join(", ")}. Run
@@ -195,87 +181,6 @@ function SectionIndex({ sections }: { sections: { id: string; label: string }[] 
         ))}
       </ul>
     </nav>
-  );
-}
-
-/** The score object, or a plain note when there is no score to show. */
-function ScoreBlock({ report }: { report: ReportOut }) {
-  const { scan } = report;
-  if (scan.score === null) {
-    return (
-      <Callout tone="warning" title={verdict(null)}>
-        Some checks couldn&rsquo;t run, so a number would mislead. {deadline(report.duties_apply_from)}
-      </Callout>
-    );
-  }
-  // Same order as "Fix these first", so the bar and the list read the same way.
-  const segments = byPriority(report).map((deduction) => ({
-    deduction,
-    severity: deductionSeverity(deduction, report.findings),
-  }));
-  return (
-    <ScoreObject
-      score={scan.score}
-      verdict={verdict(scan.score)}
-      context={deadline(report.duties_apply_from)}
-      segments={segments}
-      headingId="score-heading"
-    >
-      <FixFirst report={report} />
-    </ScoreObject>
-  );
-}
-
-// Points lost are written in their severity's colour (audit M4). Listed in full so the
-// styling tool sees every class name.
-const POINTS_COLOUR: Record<Severity, string> = {
-  critical: "text-critical",
-  high: "text-high",
-  medium: "text-medium",
-  low: "text-low",
-};
-
-/** The deductions that cost the most, each linked to its card, points in severity colour. */
-function FixFirst({ report }: { report: ReportOut }) {
-  const first = fixFirst(report);
-  if (first.length === 0) return null;
-  return (
-    <div className="pt-6">
-      <h3 className="text-label text-text-2">Fix these first</h3>
-      <ol className="divide-y divide-line">
-        {first.map((deduction) => {
-          const card = findingFor(deduction, report.findings);
-          const severity = deductionSeverity(deduction, report.findings);
-          const where = card ? (pagePath(card.page_url) ?? "Whole site") : null;
-          return (
-            <li key={`${deduction.check_id}-${deduction.result}`} className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 py-4">
-              <span className="font-semibold">
-                {card ? (
-                  <a href={`#finding-${card.id}`} className="text-text decoration-line-control hover:text-accent hover:decoration-current">
-                    {deduction.title}
-                  </a>
-                ) : (
-                  deduction.title
-                )}
-              </span>
-              <span className={`text-right font-semibold tabular-nums ${POINTS_COLOUR[severity]}`}>
-                {formatPoints(deduction.points)} points
-              </span>
-              <span className="col-span-2 flex flex-wrap items-center gap-2 text-body-sm text-text-2">
-                <SeverityTag severity={severity} />
-                <CertaintyTag result={deduction.result} />
-                {where ? (
-                  <span>
-                    <span className="font-mono">{where}</span>
-                    {deduction.pages > 1 ? ` and ${deduction.pages - 1} more` : ""}
-                  </span>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
   );
 }
 

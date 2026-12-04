@@ -17,9 +17,11 @@ type ScoreObjectProps = {
   segments: ScoreSegment[];
   children?: ReactNode;
   headingId?: string;
+  // The verdict is the report's score heading; on the home page's sample it is plain text.
+  verdictAs?: "h2" | "p";
 };
 
-export function ScoreObject({ score, verdict, context, segments, children, headingId }: ScoreObjectProps) {
+export function ScoreObject({ score, verdict, context, segments, children, headingId, verdictAs: Verdict = "h2" }: ScoreObjectProps) {
   return (
     <div className="rounded-object bg-surface px-6 pt-8 pb-6 shadow-object sm:px-8 print:border print:border-line print:shadow-none">
       <div className="grid items-end gap-x-8 gap-y-4 sm:grid-cols-[auto_1fr]">
@@ -29,9 +31,9 @@ export function ScoreObject({ score, verdict, context, segments, children, headi
           <span className="sr-only">out of 100</span>
         </p>
         <div className="space-y-1 pb-1">
-          <h2 id={headingId} className="text-title-3">
+          <Verdict id={headingId} className="text-title-3">
             {verdict}
-          </h2>
+          </Verdict>
           <p className="text-body-sm text-text-2">{context}</p>
         </div>
       </div>
