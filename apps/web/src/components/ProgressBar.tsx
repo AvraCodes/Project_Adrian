@@ -16,7 +16,7 @@ export function ProgressBar({ done, total, label }: ProgressBarProps) {
       aria-valuemin={0}
       aria-valuemax={known ? total : undefined}
       aria-valuenow={known ? done : undefined}
-      className="h-2 w-full overflow-hidden rounded-full border border-border bg-surface"
+      className="h-2 w-full overflow-hidden rounded-full border border-line bg-surface"
     >
       <div
         className={`h-full bg-accent ${known ? "transition-[width] duration-500" : "progress-unknown w-1/4"}`}

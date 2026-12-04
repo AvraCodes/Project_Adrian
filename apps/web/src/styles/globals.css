@@ -1,40 +1,56 @@
 /*
  * Global stylesheet, loaded once by src/app/layout.tsx.
  *
- * Big picture: pull in Tailwind, then our design tokens, then a handful of base
- * element styles (page colours, links, keyboard focus). Anything that looks like a
- * component belongs in a component's classes, not here.
+ * Big picture: pull in Tailwind, then our design tokens, then a handful of base element
+ * styles (page colours, type, links, keyboard focus), the few animations, and the print
+ * layout that turns a report into a clean PDF. Anything that looks like a component belongs
+ * in that component's classes, not here.
  *
- * The base styles sit in Tailwind's "base" layer so that utility classes on an
- * element (e.g. `no-underline` on the wordmark link) can still override them.
+ * The base styles sit in Tailwind's "base" layer so that utility classes on an element
+ * (e.g. `no-underline` on the logo link) can still override them.
  */
 @import "tailwindcss";
 @import "./tokens.css";
 
 @layer base {
-  /* Page defaults: token colours and the system font on every page. */
+  /* Page defaults: token colours, the system font and the body text style everywhere.
+     color-scheme lets the browser draw scrollbars and form parts to match dark mode. */
   html {
-    background-color: var(--color-background);
+    color-scheme: light dark;
+    background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
+    font-size: 100%;
     -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    letter-spacing: var(--text-body--letter-spacing);
   }
 
   /* Links use the accent and stay underlined, so they never rely on colour alone. */
   a {
     color: var(--color-accent);
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   a:hover {
     color: var(--color-accent-hover);
   }
 
-  /* A clear focus ring for keyboard users on every interactive element. */
+  /* A clear focus ring for keyboard users on every interactive element, in both themes.
+     The soft halo comes from the same accent, so it never looks like a second colour. */
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
-    border-radius: 2px;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  summary:focus-visible {
+    box-shadow: 0 0 0 6px var(--color-accent-tint);
   }
 
   /* URLs and code read in monospace. */
@@ -43,6 +59,12 @@
   samp,
   pre {
     font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  /* Selected text gets the accent tint, not the browser's default blue. */
+  ::selection {
+    background: var(--color-accent-tint);
   }
 }
 
@@ -59,10 +81,19 @@
   .progress-unknown { animation: none; }
 }
 
-/* Print: "Print → Save as PDF" gives a clean report. No header chrome or buttons, black
-   text, links show where they point, and findings never split across pages. */
+/* Skeleton blocks breathe gently while content loads; still for reduced motion. */
+@keyframes skeleton-pulse {
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton-pulse 1.6s ease-in-out infinite; }
+}
+
+/* Print: "Download PDF" gives a clean report. No site header or buttons, black on white,
+   and findings never split across pages. The report adds its own print-only cover. */
 @media print {
-  body > header, body > footer, button, a[href="#main"] { display: none !important; }
+  @page { margin: 16mm 14mm; }
+  body > header, body > footer, button, a[href="#main"], .no-print { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   main { max-width: none !important; padding: 0 !important; }
   article { break-inside: avoid; }

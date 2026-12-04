@@ -26,7 +26,7 @@ export function DeductionStrip({ segments }: { segments: Segment[] }) {
     <figure className="space-y-3">
       <div
         aria-hidden="true"
-        className="flex h-6 w-full overflow-hidden rounded-base border border-border bg-surface"
+        className="flex h-6 w-full overflow-hidden rounded-control border border-line bg-surface"
       >
         {segments.map(({ deduction, severity }) => (
           <span
@@ -39,7 +39,7 @@ export function DeductionStrip({ segments }: { segments: Segment[] }) {
           />
         ))}
       </div>
-      <figcaption className="text-sm text-muted">
+      <figcaption className="text-body-sm text-text-2">
         Each coloured block is points lost to one check; the unfilled part is what is left.
         Paler blocks are items that need your review, counted at half weight.
       </figcaption>

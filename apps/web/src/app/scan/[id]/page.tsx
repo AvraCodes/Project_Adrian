@@ -99,8 +99,8 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
   }
   if (view.kind === "failed") {
     return (
-      <section className="space-y-4" aria-live="polite">
-        <h1 className="text-2xl font-semibold">We couldn&rsquo;t finish this scan</h1>
+      <section className="mx-auto max-w-content space-y-4" aria-live="polite">
+        <h1 className="text-title-1">We couldn&rsquo;t finish this scan</h1>
         <p>{view.message}</p>
         <Link href="/">Start a new scan</Link>
       </section>
@@ -114,10 +114,10 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       ? `Checked ${scan.pages_scanned} of ${scan.pages_found} pages.`
       : "Finding the site's pages.";
   return (
-    <section className="space-y-6" aria-live="polite">
+    <section className="mx-auto max-w-content space-y-6" aria-live="polite">
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold break-words">Scanning {site}</h1>
-        <p className="text-muted">
+        <h1 className="text-title-1 break-words">Scanning {site}</h1>
+        <p className="text-text-2">
           {scan?.status === "queued" ? "Waiting for a free scanner." : progress} This usually
           takes two to three minutes. You can leave this page open.
         </p>
