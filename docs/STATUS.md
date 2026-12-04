@@ -24,6 +24,15 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- Report redesign (`feat/report-redesign`): score object with a drawn score bar (hatched
+  review items, hidden table for screen readers) and "Fix these first" inside it;
+  `SeverityTag` (shape + word) and `CertaintyTag` (solid "Problem" / dashed "Needs review")
+  as separate signals; finding cards with an "Evidence" disclosure; actions in one toolbar
+  ("Download PDF", "Watch this site", "Prepared by" panel); section index on wide screens;
+  "We couldn't check this site" state with the scanner's user agent and "Scan again";
+  partial-scan note as a callout above the score; quiet "Security: coming later" tag;
+  print cover with a title block, running footer and page numbers (Chrome), evidence URLs
+  printed, folds forced open.
 - Brand foundation (`feat/brand-foundation`, ADR-0027 "Clarity"): light + dark tokens with
   type roles, Inter via `next/font`, `Logo`, favicon / app icons / sharing card / manifest,
   site header (current place marked, phone menu) and footer, `Button` (primary / secondary /

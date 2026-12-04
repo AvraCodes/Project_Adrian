@@ -21,16 +21,32 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
 // Severity order for sorting: most serious first.
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
-/** One plain sentence about the score, so a number never stands alone. */
-export function verdict(score: number | null, problems: number): string {
-  if (score === null) {
-    return "No score for this scan: some checks couldn't run, so a number would mislead.";
-  }
-  const next = problems > 0 ? " Start with the problems below." : "";
-  if (score >= 90) return `Few gaps found.${next}`;
-  if (score >= 70) return `Some gaps to fix.${next}`;
-  if (score >= 40) return `Serious gaps.${next}`;
-  return `Many serious gaps.${next}`;
+/** A short headline for the score, so a number never stands alone ("Some gaps to fix"). */
+export function verdict(score: number | null): string {
+  if (score === null) return "No score for this scan";
+  if (score >= 90) return "Few gaps found";
+  if (score >= 70) return "Some gaps to fix";
+  if (score >= 40) return "Serious gaps";
+  return "Many serious gaps";
+}
+
+/** "1 page" or "21 pages": a count with the right plural. */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** "21 of 24 pages checked." for the report's meta line and print cover. */
+export function pagesChecked(scanned: number, found: number): string {
+  return `${scanned} of ${plural(found, "page")} checked`;
+}
+
+/**
+ * A scan that finished without reading any page (the site was down, too slow, or blocked
+ * our scanner): there is no score, and the worker's note says why. The report shows a calm
+ * "we couldn't check this site" state instead of an empty report.
+ */
+export function isBlocked(scan: ReportOut["scan"]): boolean {
+  return scan.status === "done" && scan.score === null && Boolean(scan.error);
 }
 
 /** Findings in reading order within a group: most severe first, then by check id. */

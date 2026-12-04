@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ReportView } from "@/components/ReportView";
-import { createMonitor, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
+import { createMonitor, createScan, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
 import { siteName } from "@/lib/report";
 
 const POLL_MS = 2000;
@@ -86,14 +86,36 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
     setWatchError(result.message);
   }
 
+  // When a site couldn't be read, the report offers "Scan again". The API hands back the
+  // same scan if it finished in the last few minutes, so then we say when to try instead
+  // of reloading the same page.
+  const [scanningAgain, setScanningAgain] = useState(false);
+  const [scanAgainMessage, setScanAgainMessage] = useState<string | null>(null);
+  async function scanAgain(origin: string) {
+    setScanningAgain(true);
+    setScanAgainMessage(null);
+    const result = await createScan(origin);
+    setScanningAgain(false);
+    if (!result.ok) return setScanAgainMessage(result.message);
+    if (result.data.id === id) {
+      return setScanAgainMessage(
+        "We checked this site a few minutes ago. Try again in about 15 minutes for a fresh scan.",
+      );
+    }
+    router.push(`/scan/${result.data.id}`);
+  }
+
   if (view.kind === "report") {
-    const siteId = view.report.scan.site_id;
+    const { site_id: siteId, origin } = view.report.scan;
     return (
       <ReportView
         report={view.report}
         onWatch={() => watch(siteId)}
         watching={watching}
         watchError={watchError}
+        onScanAgain={() => scanAgain(origin)}
+        scanningAgain={scanningAgain}
+        scanAgainMessage={scanAgainMessage}
       />
     );
   }

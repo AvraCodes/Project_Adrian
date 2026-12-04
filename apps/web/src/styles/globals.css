@@ -89,6 +89,24 @@
   .skeleton { animation: skeleton-pulse 1.6s ease-in-out infinite; }
 }
 
+/* The score bar draws once, left to right, when the report appears. With reduced motion
+   it is simply there. */
+@keyframes bar-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .score-bar { animation: bar-draw var(--dur-slow) var(--ease-out) both; }
+}
+
+/* A disclosure's panel slides open gently when someone opens it. */
+@keyframes panel-open {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure-panel:not([hidden]) { animation: panel-open var(--dur-mid) var(--ease-out); }
+}
+
 /* Print: "Download PDF" gives a clean report. No site header or buttons, black on white,
    and findings never split across pages. The report adds its own print-only cover. */
 @media print {
@@ -97,5 +115,16 @@
   html, body { background: #fff !important; color: #000 !important; }
   main { max-width: none !important; padding: 0 !important; }
   article { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
   pre, .draft-notice { max-height: none !important; overflow: visible !important; }
+  /* Folded evidence and passed checks always print open, whatever the screen showed. */
+  .disclosure-panel[hidden] { display: block !important; }
+  /* Evidence and page links print where they point, since paper can't be clicked. */
+  .print-urls a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    word-break: break-all;
+  }
+  /* Severity colours, tints and the score bar keep their colour on paper. */
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

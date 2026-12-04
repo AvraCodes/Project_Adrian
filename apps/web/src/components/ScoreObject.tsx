@@ -1,0 +1,44 @@
+/**
+ * ScoreObject: the score, presented as one finished object (the heart of "Clarity").
+ *
+ * Big picture: the report opens with a single raised card: the number, what it means in
+ * words, when the duties apply, the bar that shows how the number adds up, and (as
+ * children) the few things to fix first. It is the only element in the app with the soft
+ * shadow, so the eye lands here first. The home page shows the same object with sample
+ * data, so visitors see the outcome before they type anything.
+ */
+import type { ReactNode } from "react";
+import { ScoreBar, type ScoreSegment } from "./ScoreBar";
+
+type ScoreObjectProps = {
+  score: number;
+  verdict: string;
+  context: string;
+  segments: ScoreSegment[];
+  children?: ReactNode;
+  headingId?: string;
+};
+
+export function ScoreObject({ score, verdict, context, segments, children, headingId }: ScoreObjectProps) {
+  return (
+    <div className="rounded-object bg-surface px-6 pt-8 pb-6 shadow-object sm:px-8 print:border print:border-line print:shadow-none">
+      <div className="grid items-end gap-x-8 gap-y-4 sm:grid-cols-[auto_1fr]">
+        <p className="flex items-baseline gap-2 tabular-nums">
+          <span className="text-score">{score}</span>
+          <span aria-hidden="true" className="text-body font-medium text-text-2">/ 100</span>
+          <span className="sr-only">out of 100</span>
+        </p>
+        <div className="space-y-1 pb-1">
+          <h2 id={headingId} className="text-title-3">
+            {verdict}
+          </h2>
+          <p className="text-body-sm text-text-2">{context}</p>
+        </div>
+      </div>
+      <div className="mt-8">
+        <ScoreBar score={score} segments={segments} />
+      </div>
+      {children ? <div className="mt-6 border-t border-line">{children}</div> : null}
+    </div>
+  );
+}
