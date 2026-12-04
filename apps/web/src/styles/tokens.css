@@ -154,14 +154,15 @@
 }
 
 /* ---- Dark mode: designed, not inverted ---------------------------------------------------
- * Follows the visitor's system setting (no toggle). True black page, raised surfaces in
- * near-black, the accent and severities switch to lighter versions so they keep their
- * contrast, and the shadow becomes a faint white hairline. Screen only: a PDF printed from
- * a dark-mode browser still comes out on white paper. */
-@media screen and (prefers-color-scheme: dark) {
+ * Follows the visitor's system setting until they press the header toggle; either way the
+ * <head> script writes the theme on <html data-theme> before the page paints (lib/theme.ts).
+ * Near-black page, raised surfaces a step lighter, the accent and severities switch to
+ * lighter versions so they keep their contrast, and the shadow becomes a faint white
+ * hairline. Screen only: a PDF printed from dark mode still comes out on white paper. */
+@media screen {
   /* Apple-style dark (Avra, 2026-12-04): Apple-like greys, one step darker (#121214 base, #1c1c1f
      cards, #2e2e32 separators); indigo tuned for dark (#8c88ff, less lavender), #f5f5f7 text and Apple's dark-mode system colours. */
-  :root {
+  :root[data-theme="dark"] {
     --color-bg: #121214;
     --color-bg-alt: #0c0c0e;
     --color-surface: #1c1c1f;

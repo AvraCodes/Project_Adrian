@@ -14,9 +14,9 @@
 
 @layer base {
   /* Page defaults: token colours, the system font and the body text style everywhere.
-     color-scheme lets the browser draw scrollbars and form parts to match dark mode. */
+     color-scheme lets the browser draw scrollbars and form parts to match the theme. */
   html {
-    color-scheme: light dark;
+    color-scheme: light;
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
@@ -26,6 +26,11 @@
     /* Jumping to an anchor (#c04, #finding-3) stops below the sticky header, not under it. */
     scroll-padding-top: 4.5rem;
     -webkit-tap-highlight-color: transparent;
+  }
+  @media screen {
+    html[data-theme="dark"] {
+      color-scheme: dark;
+    }
   }
   body {
     font-size: var(--text-body);
@@ -279,4 +284,18 @@
   }
   /* Severity colours, tints and the score bar keep their colour on paper. */
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* The header's theme toggle (components/ThemeToggle.tsx) shows a moon in light mode and a
+   sun in dark mode, picked here from <html data-theme> so the first paint is already right. */
+.theme-icon-sun {
+  display: none;
+}
+@media screen {
+  [data-theme="dark"] .theme-icon-sun {
+    display: block;
+  }
+  [data-theme="dark"] .theme-icon-moon {
+    display: none;
+  }
 }

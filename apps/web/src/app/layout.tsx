@@ -15,6 +15,7 @@ import { Inter } from "next/font/google";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SITE_ROBOTS, SITE_URL, websiteJsonLd } from "@/lib/site";
+import { THEME_BAR_COLOURS, THEME_SCRIPT } from "@/lib/theme";
 import "@/styles/globals.css";
 
 // Inter for visitors without Apple's system font. next/font downloads it once at build
@@ -40,10 +41,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Matches --color-bg in tokens.css. The <head> script replaces both with the colour of
+  // the theme actually shown, once the visitor has picked one with the toggle.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
-    // Matches --color-bg in tokens.css (Apple-style dark theme).
-    { media: "(prefers-color-scheme: dark)", color: "#121214" },
+    { media: "(prefers-color-scheme: light)", color: THEME_BAR_COLOURS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_BAR_COLOURS.dark },
   ],
 };
 
@@ -52,7 +54,13 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const jsonLd = websiteJsonLd();
   return (
-    <html lang="en" className={inter.variable}>
+    // suppressHydrationWarning: the <head> script sets data-theme before React loads, so
+    // <html> differs from the server's copy on purpose.
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        {/* Picks light or dark before the first paint (lib/theme.ts), so there is no flash. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-screen flex-col bg-bg text-text antialiased">
         {/* Lets keyboard and screen-reader users jump past the header. Hidden until focused. */}
         <a
