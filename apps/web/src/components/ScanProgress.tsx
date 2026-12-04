@@ -40,7 +40,7 @@ export function ScanProgress({ scan, pageUrl }: { scan: ScanOut | null; pageUrl:
   return (
     <section
       aria-labelledby="scan-heading"
-      className="mx-auto grid max-w-[60rem] gap-x-16 gap-y-10 md:grid-cols-[minmax(0,1fr)_13rem] md:items-start"
+      className="mx-auto grid max-w-[64rem] gap-x-16 gap-y-10 md:grid-cols-[minmax(0,1fr)_17rem] md:items-start"
     >
       <div className="min-w-0 space-y-10">
         <header className="space-y-4">
@@ -81,7 +81,7 @@ export function ScanProgress({ scan, pageUrl }: { scan: ScanOut | null; pageUrl:
         name="reader"
         label="A line drawing of pages being read one by one."
         value={scan ? Math.min(10, Math.round((10 * scan.pages_scanned) / Math.max(1, scan.pages_found))) : 0}
-        className="order-first w-40 md:order-none md:w-full"
+        className="order-first w-52 md:order-none md:w-full"
       />
     </section>
   );
