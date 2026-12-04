@@ -82,5 +82,6 @@ function status(row: Row): string {
   const latest = row.monitor.recent_scans.find((scan) => scan.status === "done");
   const score = latest?.score != null ? `Latest score ${latest.score} / 100` : "No score yet";
   if (row.monitor.verified) return `${score}. Verified, re-scanned automatically.`;
+  if (row.monitor.verification_lost_at) return `${score}. Verification lost: re-scans paused.`;
   return `${score}. Not verified yet.`;
 }

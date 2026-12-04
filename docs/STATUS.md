@@ -24,6 +24,9 @@
   (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
   it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
   completes monitoring v1; email alerts come with logins.
+- Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
+  checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
+  monitor, and the monitor page says "Verification lost". Verifying again resumes it.
 - Frontend component tests (Q15, ADR-0025): Vitest + React Testing Library (dev-only) with
   sample API answers; 12 tests on the report (deadline, AI-draft warning, Save as PDF,
   sections) and the monitor page (verification steps, comparison, retry, not found).

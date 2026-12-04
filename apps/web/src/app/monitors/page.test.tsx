@@ -50,6 +50,17 @@ describe("WatchedSitesPage", () => {
     expect(screen.getByText("Monitor not found.")).toBeInTheDocument();
   });
 
+  it("flags a site whose verification was lost", async () => {
+    rememberWatched({ monitorId: monitor.id, origin: monitor.origin });
+    getMonitor.mockResolvedValue({
+      ok: true,
+      data: { ...monitor, verification_lost_at: "2026-12-01T10:00:00Z" },
+      status: 200,
+    });
+    await renderPage();
+    expect(screen.getByText(/Verification lost: re-scans paused\./)).toBeInTheDocument();
+  });
+
   it("removes a site from this browser's list", async () => {
     rememberWatched({ monitorId: monitor.id, origin: monitor.origin });
     getMonitor.mockResolvedValue({ ok: true, data: monitor, status: 200 });

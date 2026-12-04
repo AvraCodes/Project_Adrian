@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from adrian.config import get_settings
@@ -79,6 +80,30 @@ def test_verify_fails_with_a_plain_reason_when_the_tag_is_missing(
 
     assert body["verified"] is False
     assert body["verification_message"] == "Your home page doesn't have the tag yet."
+
+
+def test_verifying_again_resumes_a_paused_monitor(
+    client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrian.scanner.verify import Verification
+
+    site = new_site(session)
+    created = client.post(f"/api/sites/{site.id}/monitors").json()
+    monitor = session.get_one(Monitor, created["id"])
+    monitor.verification_failures = 2
+    monitor.verification_lost_at = func.now()
+    session.commit()
+    assert client.get(f"/api/monitors/{monitor.id}").json()["verification_lost_at"] is not None
+
+    monkeypatch.setattr(
+        "adrian.api.routes.monitors.verify_site",
+        lambda *a, **k: Verification("meta_tag", "Found the verification tag on your home page."),
+    )
+    body = client.post(f"/api/monitors/{monitor.id}/verify").json()
+
+    assert body["verified"] is True and body["verification_lost_at"] is None
+    session.refresh(monitor)
+    assert monitor.verification_failures == 0
 
 
 def test_diff_needs_two_finished_scans(client: TestClient, session: Session) -> None:
