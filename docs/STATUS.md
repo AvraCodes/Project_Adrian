@@ -37,6 +37,9 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   inputs don't make an empty page look real; only 404/410 read as "not found"; a notice we
   couldn't open is a C01 tip, not a pass; the bot-wall note gives no allow rule until
   `SCAN_EGRESS_IP` is set; the note says when two walls in a row stopped the scan.
+- M9 E3 (check-wording false positives, stacked on A): "SharePoint" is no longer consent
+  wording, pincode-only delivery boxes aren't personal data, and C09 skips adult forms
+  (franchise, careers) and product titles like "pre-teen". RULESET 2026.12.10.
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list

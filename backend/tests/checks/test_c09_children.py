@@ -78,3 +78,30 @@ def test_a_required_parent_mobile_number_is_a_consent_step() -> None:
         field("dob", "date"), field("pm", "tel", label="Parent's mobile number", required=True)
     )
     assert results(check.run(site(page("/kids-club", forms=[kids])))) == [("pass", None)]
+
+
+def test_site_wide_form_on_a_pre_teen_product_page_is_not_a_childrens_form() -> None:
+    """QA B12: the footer newsletter on /products/food-drink-pre-teen is for everyone."""
+    newsletter = form(field("email", "email"), action="https://shop.example.in/newsletter")
+    pages = [
+        page("/", forms=[newsletter]),
+        page("/about", forms=[newsletter]),
+        page("/products/food-drink-pre-teen", forms=[newsletter], title="Food drink pre-teen"),
+    ]
+    assert results(check.run(site(*pages))) == [("pass", None)]
+
+
+def test_a_form_only_on_a_kids_page_is_still_checked() -> None:
+    signup = form(field("email", "email"), action="https://shop.example.in/kids-signup")
+    pages = [page("/"), page("/about"), page("/kids-club", forms=[signup])]
+    assert results(check.run(site(*pages))) == [("needs_review", "/kids-club")]
+
+
+def test_age_on_a_franchise_form_is_an_adult() -> None:
+    """QA B12: wowmomo's franchise form asks for age next to the investment range."""
+    franchise = form(
+        field("age", "number", label="Age"),
+        field("investment", label="Investment Range"),
+        field("email", "email"),
+    )
+    assert results(check.run(site(page("/franchise-form/", forms=[franchise])))) == [("pass", None)]

@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     retention_scan_days: int = 90
 
     # Bumped whenever checks, severities or the tracker list change (ADR-0013).
-    ruleset_version: str = "2026.12.9"
+    ruleset_version: str = "2026.12.10"
 
     # Misc: log style, and the web app's address allowed by CORS.
     log_format: Literal["pretty", "json"] = "pretty"
