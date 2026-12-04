@@ -118,3 +118,42 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
 - 3) M4 acceptance: atomic AI spend ledger with a concurrency test, and a measured 20-page time/memory baseline.
 **Recommendation:** all three.
 **Answer (2026-12-03):** 1 approved, built as task 3.8 on its own PR stacked on #11 (ADR-0021 there). 2 and 3 not approved: retention stays M7 task 7.4; M4 acceptance unchanged. The QA real-site probes go to Codex (HANDOFF Prompt F).
+
+## Q13 — What monitoring v1 must include *(M7 review, 2026-12-04)*
+
+**Context:** The user review found that agencies (the first buyers) would pay only with alerts, one list of all their sites, and a PDF they can brand. Today monitoring means keeping one bookmarked link per site, with no notification.
+**Options:**
+- A) Before launch, add three things:
+  - a "your watched sites" list saved in the browser (no accounts);
+  - a "Save as PDF" button with an optional "Prepared by" agency name;
+  - email alerts when the score drops or a new issue appears.
+
+  Email needs a provider account (e.g. Resend or Amazon SES; free tiers exist) and an address field on the monitor.
+- B) Build only the browser-saved list and the PDF button now (no new accounts), and add email alerts after launch together with logins.
+
+**Recommendation:** B now, and email alerts in the same milestone as logins (ADR-0008 says auth comes before public launch anyway).
+**Default if no answer:** build B (UI only, easy to extend).
+**Answer:** _pending_
+
+## Q14 — Re-check ownership of monitored sites? *(M7 review, 2026-12-04)*
+
+**Context:** Ownership is verified once. If the owner removes the tag, or the domain changes hands, scheduled scans and the screenshot exemption continue (CLAUDE.md rule 9 implies ownership should still hold).
+**Options:**
+- A) Re-check ownership before each scheduled scan (one extra request). After 2 failed checks in a row, pause the monitor and show "verification lost".
+- B) Re-check once every 30 days.
+- C) Keep it as it is.
+
+**Recommendation:** A. It is cheap, and it matches rule 9.
+**Default if no answer:** none. This is a policy call, so I'll wait.
+**Answer:** _pending_
+
+## Q15 — Frontend component tests *(M7 review, 2026-12-04)*
+
+**Context:** The report and monitor pages have no automated tests. CI only type-checks and builds them.
+**Options:**
+- A) Add Vitest with React Testing Library (dev-only dependencies) and test ReportView and the monitor page against recorded API answers.
+- B) Add Playwright end-to-end tests of the web app in CI. This is heavier and changes a workflow file, so it needs your OK.
+
+**Recommendation:** A now; B later if needed.
+**Default if no answer:** none (it adds dependencies).
+**Answer:** _pending_

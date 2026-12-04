@@ -3,7 +3,7 @@
 *Update in every PR. Newest information at the top of each section.*
 
 **Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
-**Last review:** [M3 review, 2026-12-02](05-reviews/review-m3-2026-12-02.md)
+**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) (CTO/backend from Codex pending)
 
 ## Milestones
 
