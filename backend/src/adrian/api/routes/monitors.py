@@ -67,6 +67,7 @@ def _monitor_out(
         origin=site.origin,
         verified=monitor.verified_at is not None,
         verified_at=monitor.verified_at,
+        verification_lost_at=monitor.verification_lost_at,
         rescan_every_hours=monitor.rescan_every_hours,
         verification=VerificationSteps(
             meta_tag=f'<meta name="{META_NAME}" content="{monitor.verification_token}">',
@@ -134,7 +135,10 @@ def verify_monitor(monitor_id: uuid.UUID, request: Request, session: DbSession) 
         user_agent=settings.scan_user_agent,
     )
     if result.method is not None:
+        # Verifying again also resumes a monitor paused after failed re-checks (ADR-0024).
         monitor.verified_at = func.now()
+        monitor.verification_failures = 0
+        monitor.verification_lost_at = None
         session.commit()
         session.refresh(monitor)
     return _monitor_out(session, monitor, site, result.detail)

@@ -20,6 +20,9 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q14 ownership re-check (ADR-0024): before queuing each scheduled re-scan, the scheduler
+  checks the meta tag or DNS record again. One failure is tolerated; two in a row pause the
+  monitor, and the monitor page says "Verification lost". Verifying again resumes it.
 - Worker fixes from the M7 review:
   - the incomplete-scan note no longer blames the time limit when one page was just slow, and
     it counts only pages that loaded;

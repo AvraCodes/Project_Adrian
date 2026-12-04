@@ -30,6 +30,7 @@ from adrian.config import get_settings
 from adrian.db.models import Job
 from adrian.db.session import get_session_factory
 from adrian.logs import log_fields, setup_logging
+from adrian.scanner.verify import verify_site
 from adrian.storage.media import LocalMediaStore
 from adrian.worker import pipeline, queue, retention, scheduler
 
@@ -112,7 +113,21 @@ def run_scheduler(session_factory: sessionmaker[Session]) -> None:
     """Queue re-scans of verified monitors that are due (see worker/scheduler.py)."""
     settings = get_settings()
     with session_factory() as session:
-        scheduler.enqueue_due_rescans(session, settings.ruleset_version, settings.scan_region)
+        scheduler.enqueue_due_rescans(
+            session, settings.ruleset_version, settings.scan_region, still_owned=_still_owned
+        )
+
+
+def _still_owned(origin: str, token: str) -> bool:
+    """The owner's meta tag or DNS record is still in place (scanner/verify.py)."""
+    settings = get_settings()
+    result = verify_site(
+        origin,
+        token,
+        allow_private=settings.allow_private_targets,
+        user_agent=settings.scan_user_agent,
+    )
+    return result.method is not None
 
 
 def run_cleanup(session_factory: sessionmaker[Session]) -> None:

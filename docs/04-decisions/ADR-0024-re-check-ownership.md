@@ -11,14 +11,14 @@ screenshots past 30 days. CLAUDE.md rule 9 allows scheduled scans only of sites 
 has verified ownership, which should mean *still* verified.
 
 ## Decision
-- When the worker picks up a **scheduled** scan, it first re-runs the same ownership check
-  the owner ran (meta tag or DNS TXT, `scanner/verify.py`).
+- Before the scheduler queues a **scheduled** re-scan, it re-runs the same ownership check
+  the owner ran (meta tag or DNS TXT, `scanner/verify.py`). Doing it in the scheduler, not
+  when the worker runs the job, means a job retry never counts the same failure twice.
 - If the check passes, the monitor's failure count resets to 0 and the scan goes ahead.
 - If it fails once, we count the failure and still scan. A single failure is often a slow
   or briefly broken site, and the owner verified recently.
 - If it fails **twice in a row**, the monitor is paused: `verified_at` is cleared and
-  `verification_lost_at` is set. That scan ends as failed with a plain message, and no
-  more scans are scheduled. Because `verified_at` is cleared, the screenshot exemption in
+  `verification_lost_at` is set. No scan is queued, now or later. Because `verified_at` is cleared, the screenshot exemption in
   retention ends too.
 - The monitor page shows "Verification lost" with the usual steps. Verifying again
   resumes the monitor.
