@@ -89,6 +89,14 @@ def test_claim_takes_oldest_due_job_first(session: Session) -> None:
     assert claimed is not None and claimed.id == first.id
 
 
+def test_a_person_waiting_goes_ahead_of_older_background_jobs(session: Session) -> None:
+    queue.enqueue(session, JobKind.SCAN, {"n": 1}, priority=queue.PRIORITY_BACKGROUND)
+    person = queue.enqueue(session, JobKind.SCAN, {"n": 2})
+
+    claimed = queue.claim_next(session)
+    assert claimed is not None and claimed.id == person.id
+
+
 def test_expired_lease_is_requeued(session: Session) -> None:
     queue.enqueue(session, JobKind.SCAN, {"n": 1})
     job = queue.claim_next(session)

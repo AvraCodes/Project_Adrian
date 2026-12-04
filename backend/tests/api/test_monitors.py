@@ -123,12 +123,14 @@ def test_acceptance_added_tracker_shows_as_new_after_a_rescan(
         url="https://connect.facebook.net/en_US/fbevents.js", method="GET", resource_type="script"
     )
     monkeypatch.setattr(pipeline, "crawl_site", lambda origin, **_: CrawlPlan((home,), 1))
+    scan_ids = []
     for pages in ([PageEvidence(url=home)], [PageEvidence(url=home, requests=[pixel])]):
         scan = Scan(site_id=site.id, status=ScanStatus.QUEUED, ruleset_version="v", region="test")
         session.add(scan)
         session.commit()
         monkeypatch.setattr(pipeline, "capture_pages", fake_capture(pages))
         pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+        scan_ids.append(str(scan.id))
 
     diff = client.get(f"/api/monitors/{monitor['id']}/diff").json()
 
@@ -140,3 +142,11 @@ def test_acceptance_added_tracker_shows_as_new_after_a_rescan(
     assert diff["fixed"] == []
     assert diff["not_rechecked"] == []
     assert diff["ruleset_changed"] is False
+
+    # Asking with the two scans swapped gives the same answer: "from" is the earlier scan.
+    first, second = scan_ids
+    swapped = client.get(
+        f"/api/monitors/{monitor['id']}/diff", params={"from": second, "to": first}
+    ).json()
+    assert swapped["from_scan"]["id"] == first and swapped["to_scan"]["id"] == second
+    assert sorted(f["check_id"] for f in swapped["new"]) == ["C05", "C12"]

@@ -60,12 +60,13 @@ ROBOTS_NOTES = {
 }
 
 
-def scan_note(plan: CrawlPlan, captured: CaptureResult, scanned: int) -> str | None:
+def scan_note(plan: CrawlPlan, captured: CaptureResult) -> str | None:
     """A plain note when the report is incomplete, shown above it (M7 task 7.3).
 
     Each case says what happened and what the owner can do, so a short or empty report is
     never a mystery: robots.txt kept us out, the site refused automated visitors, nothing
-    loaded, every page broke, or we ran out of time part-way.
+    loaded, every page broke, we ran out of time part-way, or some pages were too slow or
+    broke. Only pages that loaded count as covered.
     """
     if plan.robots_block:
         return ROBOTS_NOTES[plan.robots_block]
@@ -94,10 +95,20 @@ def scan_note(plan: CrawlPlan, captured: CaptureResult, scanned: int) -> str | N
             "We couldn't load any page of this site. It may be down, very slow, or blocking "
             "automated visitors. Please try again later."
         )
+    # `partial` means the scan's hard deadline stopped us, not that one page was slow.
+    covered = len(readable)
     if plan.partial or captured.partial:
         return (
-            f"We hit the time limit before checking every page: this report covers {scanned} "
+            f"We hit the time limit before checking every page: this report covers {covered} "
             f"of the {plan.pages_found} pages we found."
+        )
+    # Some pages were too slow during discovery, or loaded but broke in the browser.
+    unreadable = len(captured.evidence.pages) - covered + len(plan.slow_pages)
+    if unreadable:
+        pages = "1 page was" if unreadable == 1 else f"{unreadable} pages were"
+        return (
+            f"{pages} too slow or failed to load, so this report covers the other {covered}. "
+            "Scanning again later may reach them."
         )
     return None
 
@@ -211,7 +222,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             notice_draft=enrichment.notice_draft,
             pages_found=plan.pages_found,
             pages_scanned=scanned,
-            error=scan_note(plan, captured, scanned),
+            error=scan_note(plan, captured),
         )
     )
     session.commit()

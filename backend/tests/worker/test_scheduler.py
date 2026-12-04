@@ -12,6 +12,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from adrian.db.models import Job, Monitor, Scan, ScanStatus, ScanTrigger
+from adrian.worker import queue
 from adrian.worker.scheduler import enqueue_due_rescans
 
 
@@ -52,7 +53,8 @@ def test_due_verified_monitor_gets_one_scheduled_scan(
 
     [scan] = scheduled(session)
     assert scan.monitor_id == monitor.id and scan.status == ScanStatus.QUEUED
-    assert session.scalar(select(func.count()).select_from(Job)) == 1
+    [job] = session.scalars(select(Job))
+    assert job.priority == queue.PRIORITY_BACKGROUND  # people's own scans go first
 
 
 def test_unverified_monitor_is_never_scheduled(

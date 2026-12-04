@@ -48,6 +48,9 @@ class CrawlPlan:
     # Links we followed that answered with an error (4xx/5xx), as (url, status). They are
     # never captured, but a check needs to know, e.g. that the privacy notice link is broken.
     error_pages: tuple[tuple[str, int], ...] = ()
+    # Pages that were too slow to answer within their own time limit while the scan still had
+    # time left. They count as found but can't be checked; the report's note says so.
+    slow_pages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +142,7 @@ def _discover(
     found: set[str] = set()
     not_pages: set[str] = set()
     error_pages: list[tuple[str, int]] = []
+    slow_pages: list[str] = []
     # Where each redirect came from, so an error at the end of a chain (/privacy -> /gone ->
     # 404) is also recorded against the links that pointed into it.
     redirected_from: dict[str, list[str]] = {}
@@ -158,14 +162,27 @@ def _discover(
         fetches_left -= 1
         try:
             document = _fetch_document(client, url, page_timeout_s, deadline, MAX_DISCOVERY_BYTES)
+        except httpx.TimeoutException:
+            # The page stopped answering part-way (e.g. headers, then nothing): slow, not
+            # missing, unless the whole scan ran out of time.
+            if _deadline_passed(deadline):
+                partial = True
+                not_pages.add(url)
+            else:
+                slow_pages.append(url)
+            continue
         except httpx.HTTPError:
             not_pages.add(url)
             continue
 
-        # A slow page is cut off: it is not used, and the plan is marked incomplete.
+        # A slow page is cut off and not used. If the whole scan ran out of time, the plan is
+        # incomplete; if only this page was slow, we note it and carry on with the others.
         if document.timed_out:
-            partial = True
-            not_pages.add(url)
+            if _deadline_passed(deadline):
+                partial = True
+                not_pages.add(url)
+            else:
+                slow_pages.append(url)
         elif document.status in REDIRECT_STATUSES:
             # Follow on-site redirects as new candidates; `found` dedupes `/a` -> `/a/`.
             not_pages.add(url)
@@ -211,7 +228,11 @@ def _discover(
         html_pages.insert(0, origin_root)
     crawlable_found = sum(_robots_allows(robots, url) for url in found - not_pages)
     return CrawlPlan(
-        tuple(html_pages), crawlable_found, partial=partial, error_pages=tuple(error_pages)
+        tuple(html_pages),
+        crawlable_found,
+        partial=partial,
+        error_pages=tuple(error_pages),
+        slow_pages=tuple(slow_pages),
     )
 
 

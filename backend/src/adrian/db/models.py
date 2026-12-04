@@ -33,6 +33,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     Text,
     func,
     text,
@@ -243,8 +244,9 @@ class Job(Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        # Workers look for "queued jobs that are due", oldest first; this index serves that.
-        Index("ix_jobs_status_run_after", "status", "run_after"),
+        # Workers look for "queued jobs that are due", most urgent then oldest first; this
+        # index serves that.
+        Index("ix_jobs_status_priority_run_after", "status", "priority", "run_after"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -255,6 +257,9 @@ class Job(Base):
     status: Mapped[JobStatus] = mapped_column(
         text_enum(JobStatus, "job_status"), server_default=JobStatus.QUEUED.value
     )
+    # 0 = a person is waiting for this; 1 = background work (scheduled re-scans, cleanup).
+    # Workers take the lowest number first (worker/queue.py claim_next).
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     # The job may not start before this time; retries push it into the future (backoff).
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))

@@ -67,7 +67,13 @@ def enqueue_due_rescans(session: Session, ruleset_version: str, region: str) -> 
         try:
             # Flush checks the one-active-scan-per-site index now; enqueue commits both.
             session.flush()
-            queue.enqueue(session, JobKind.SCAN, {"scan_id": str(scan.id)})
+            # Re-scans are background work: a person's own scan goes ahead of them.
+            queue.enqueue(
+                session,
+                JobKind.SCAN,
+                {"scan_id": str(scan.id)},
+                priority=queue.PRIORITY_BACKGROUND,
+            )
             queued += 1
         except IntegrityError:
             # A scan of this site is already queued or running: nothing to do this round.

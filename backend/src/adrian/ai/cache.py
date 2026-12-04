@@ -9,9 +9,10 @@ version or a changed notice asks again. Each paid call writes one row with its c
 """
 
 import hashlib
+import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from adrian.db.models import AiCache
@@ -29,6 +30,23 @@ def get(session: Session, key: str) -> dict[str, Any] | None:
     """The cached answer for `key`, or None."""
     row = session.get(AiCache, key)
     return row.result if row is not None else None
+
+
+def set_aside(session: Session, key: str) -> None:
+    """Move a saved answer we can no longer read out of the way, and commit.
+
+    The row is renamed rather than deleted, so its cost still counts towards today's
+    spend if it was made today. The next answer for `key` is then saved as a fresh row.
+    """
+    try:
+        session.execute(
+            update(AiCache).where(AiCache.key == key).values(key=f"{key}:stale:{uuid.uuid4().hex}")
+        )
+        session.commit()
+    except Exception:
+        # Same as `put`: never leave the scan's shared session mid-failure.
+        session.rollback()
+        raise
 
 
 def put(session: Session, key: str, purpose: str, result: dict[str, Any], cost_usd: float) -> None:

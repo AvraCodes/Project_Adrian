@@ -20,6 +20,15 @@
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Worker fixes from the M7 review:
+  - the incomplete-scan note no longer blames the time limit when one page was just slow, and
+    it counts only pages that loaded;
+  - jobs carry a priority, so people's own scans go ahead of scheduled re-scans;
+  - the diff accepts its two scans in either order;
+  - an unreadable cached AI answer is asked again instead of turning the AI off for that input;
+  - a failed daily cleanup retries in an hour, not a day;
+  - saved AI answers are deleted after 90 days.
+- Avra answered Q4, Q13, Q14 and Q15 (ADR-0023 to ADR-0026).
 - M7 7.4 retention: once a day the worker deletes finished scans older than 90 days with their
   files, screenshots older than 30 days unless the site has a verified monitor, and done or
   failed jobs older than 7 days (files before rows, so a failure never strands files).
