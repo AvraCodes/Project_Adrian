@@ -22,6 +22,10 @@ has verified ownership, which should mean *still* verified.
   retention ends too.
 - The monitor page shows "Verification lost" with the usual steps. Verifying again
   resumes the monitor.
+- Each result is saved with one conditional database update, so a check can't undo a pause
+  by another worker, or a re-verification by the owner, that happened while it ran.
+- A site that already has a scan queued or running is skipped before checking, so a failure
+  is only counted when a re-scan follows. Each scheduler round checks at most 20 monitors.
 - Scans that people start themselves are not affected. Anyone may run a one-off scan of
   any public site.
 

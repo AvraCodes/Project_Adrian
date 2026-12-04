@@ -130,3 +130,61 @@ def test_a_passing_check_resets_the_failure_count(
 
     session.refresh(monitor)
     assert monitor.verification_failures == 0
+
+
+def test_a_monitor_paused_during_the_check_gets_no_scan(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    # Another scheduler paused it while our check was in flight; our passing check must
+    # not bring it back (CLAUDE.md rule 9).
+    monitor = due_verified_monitor(session, make_scan)
+
+    def paused_meanwhile(_origin: str, _token: str) -> bool:
+        session.execute(update(Monitor).where(Monitor.id == monitor.id).values(verified_at=None))
+        session.commit()
+        return True
+
+    assert enqueue_due_rescans(session, "v", "test", paused_meanwhile) == 0
+    assert scheduled(session) == []
+
+
+def test_a_reverification_during_the_check_is_not_undone(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    monitor = due_verified_monitor(session, make_scan)
+    monitor.verification_failures = 1
+    session.commit()
+
+    def reverified_meanwhile(_origin: str, _token: str) -> bool:
+        # The owner fixed the tag and pressed "Check now" (count reset) as we looked.
+        session.execute(
+            update(Monitor).where(Monitor.id == monitor.id).values(verification_failures=0)
+        )
+        session.commit()
+        return False
+
+    assert enqueue_due_rescans(session, "v", "test", reverified_meanwhile) == 1
+    session.refresh(monitor)
+    assert monitor.verified_at is not None and monitor.verification_failures == 1
+
+
+def test_a_site_already_being_scanned_is_not_checked(
+    session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    # Otherwise a failed check would be counted with no re-scan to show for it.
+    monitor = due_verified_monitor(session, make_scan)
+    # Someone pressed "Scan" on the same site: it has a queued scan.
+    session.add(
+        Scan(site_id=monitor.site_id, status=ScanStatus.QUEUED, ruleset_version="v", region="t")
+    )
+    session.commit()
+    checks: list[str] = []
+
+    def record(origin: str, _token: str) -> bool:
+        checks.append(origin)
+        return False
+
+    assert enqueue_due_rescans(session, "v", "test", record) == 0
+    assert checks == []
+    session.refresh(monitor)
+    assert monitor.verification_failures == 0
