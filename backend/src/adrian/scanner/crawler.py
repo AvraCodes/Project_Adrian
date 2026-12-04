@@ -16,12 +16,19 @@ from __future__ import annotations
 import heapq
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from typing import Literal
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
+
+from adrian.scanner.blocking import (
+    RETRY_AFTER_DEFAULT_SECONDS,
+    RETRY_AFTER_MAX_SECONDS,
+    SLOWED_DOWN_DELAY_SECONDS,
+    parse_retry_after,
+)
 
 MAX_DISCOVERY_BYTES = 2 * 1024 * 1024
 DEFAULT_POLITE_DELAY_SECONDS = 0.5
@@ -33,6 +40,9 @@ ROBOTS_MAX_BYTES = 500 * 1024
 # requests separately to stay polite on sites full of redirects.
 FETCHES_PER_PAGE_SLOT = 2
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+# robots.txt may ask for a pause between requests ("Crawl-delay"). We honour it, but never
+# more than this, so one site can't make a scan take ten minutes.
+MAX_CRAWL_DELAY_SECONDS = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +61,11 @@ class CrawlPlan:
     # Pages that were too slow to answer within their own time limit while the scan still had
     # time left. They count as found but can't be checked; the report's note says so.
     slow_pages: tuple[str, ...] = ()
+    # The pause robots.txt asked for between requests (0 when it asked for none). Page
+    # capture uses it too, so the whole scan keeps the site's pace.
+    crawl_delay_s: float = 0.0
+    # True when the site answered "slow down" (429) twice, so discovery stopped early.
+    rate_limited: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +89,8 @@ class _Document:
     content_type: str
     text: str
     location: str | None
+    # The site's Retry-After header, read when it answers 429 ("slow down").
+    retry_after: str | None = None
     # True when the body was cut off by the deadline or page clock, not by its natural end.
     timed_out: bool = False
 
@@ -115,16 +132,23 @@ def crawl_site(
         timeout=httpx.Timeout(page_timeout_s),
     )
     with client:
-        robots, robots_readable = _fetch_robots(
+        robots, robots_readable, crawl_delay_s = _fetch_robots(
             client, origin_root, user_agent, page_timeout_s, deadline
         )
         if not _robots_allows(robots, origin_root):
             reason = "disallowed" if robots_readable else "unreachable"
             timed_out = _deadline_passed(deadline)
             return CrawlPlan(urls=(), pages_found=0, partial=timed_out, robots_block=reason)
-        return _discover(
-            client, origin_root, robots, max_pages, page_timeout_s, polite_delay_s, deadline
+        plan = _discover(
+            client,
+            origin_root,
+            robots,
+            max_pages,
+            page_timeout_s,
+            max(polite_delay_s, crawl_delay_s),
+            deadline,
         )
+        return replace(plan, crawl_delay_s=crawl_delay_s)
 
 
 def _discover(
@@ -152,6 +176,8 @@ def _discover(
     capture_priorities: dict[str, int] = {origin_root: 0}
     fetches_left = max_pages * FETCHES_PER_PAGE_SLOT
     partial = False
+    rate_limited = False
+    already_waited_for_429 = False
     while queue and len(html_pages) < max_pages and fetches_left > 0:
         if _deadline_passed(deadline):
             partial = True
@@ -183,6 +209,17 @@ def _discover(
                 not_pages.add(url)
             else:
                 slow_pages.append(url)
+        elif document.status == 429:
+            # The site said "slow down". The first time, wait as long as it asks (capped),
+            # put the page back and keep a slower pace; a second time, stop (rule 9).
+            if already_waited_for_429:
+                rate_limited = True
+                break
+            already_waited_for_429 = True
+            polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
+            _wait_before_retry(document.retry_after, deadline)
+            heapq.heappush(queue, (_priority, _order, url))
+            continue
         elif document.status in REDIRECT_STATUSES:
             # Follow on-site redirects as new candidates; `found` dedupes `/a` -> `/a/`.
             not_pages.add(url)
@@ -238,6 +275,7 @@ def _discover(
         partial=partial,
         error_pages=tuple(error_pages),
         slow_pages=tuple(slow_pages),
+        rate_limited=rate_limited,
     )
 
 
@@ -247,8 +285,8 @@ def _fetch_robots(
     user_agent: str,
     timeout_s: float,
     deadline: float | None,
-) -> tuple[tuple[RobotsRule, ...], bool]:
-    """Read robots.txt before pages and return (rules, whether the file could be read).
+) -> tuple[tuple[RobotsRule, ...], bool, float]:
+    """Read robots.txt before pages: (rules, whether it could be read, crawl delay in s).
 
     Follows RFC 9309: up to five same-site redirects; a missing file, a 4xx, or too many
     redirects allow crawling; a server error or network failure disallows everything.
@@ -258,23 +296,24 @@ def _fetch_robots(
         try:
             document = _fetch_document(client, robots_url, timeout_s, deadline, ROBOTS_MAX_BYTES)
         except httpx.HTTPError:
-            return DISALLOW_ALL, False
+            return DISALLOW_ALL, False, 0.0
         if document.timed_out:
-            return DISALLOW_ALL, False
+            return DISALLOW_ALL, False, 0.0
         if document.status in REDIRECT_STATUSES:
             destination = _redirect_target(robots_url, document.location)
             # A redirect to another site is treated like a missing robots.txt.
             if not destination or not _same_site(destination, origin_root):
-                return ALLOW_ALL, True
+                return ALLOW_ALL, True, 0.0
             robots_url = destination
             continue
         if 400 <= document.status < 500:
-            return ALLOW_ALL, True
+            return ALLOW_ALL, True, 0.0
         if not 200 <= document.status < 300:
-            return DISALLOW_ALL, False
-        return _parse_robots(document.text, user_agent), True
+            return DISALLOW_ALL, False, 0.0
+        rules = _parse_robots(document.text, user_agent)
+        return rules, True, _parse_crawl_delay(document.text, user_agent)
     # Too many redirects: RFC 9309 says to treat the file as unavailable, which allows all.
-    return ALLOW_ALL, True
+    return ALLOW_ALL, True, 0.0
 
 
 def _parse_robots(text: str, user_agent: str) -> tuple[RobotsRule, ...]:
@@ -303,6 +342,39 @@ def _parse_robots(text: str, user_agent: str) -> tuple[RobotsRule, ...]:
     wildcard = [group_rules for group_agents, group_rules in groups if "*" in group_agents]
     selected = specific or wildcard
     return tuple(rule for group_rules in selected for rule in group_rules)
+
+
+def _parse_crawl_delay(text: str, user_agent: str) -> float:
+    """The Crawl-delay for our user agent's group (else `*`), capped; 0 when none is set.
+
+    Crawl-delay is not part of RFC 9309, but many sites use it to ask for a slower pace,
+    and honouring it is part of being polite (CLAUDE.md rule 9).
+    """
+    agent_name = user_agent.split("/", maxsplit=1)[0].lower()
+    delays: dict[str, float] = {}
+    group_agents: list[str] = []
+    last_was_agent = False
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", maxsplit=1)[0].strip()
+        if ":" not in line:
+            continue
+        name, value = (part.strip() for part in line.split(":", maxsplit=1))
+        name = name.lower()
+        # Consecutive User-agent lines share one group; any other line ends the list.
+        if name == "user-agent":
+            group_agents = [*group_agents, value.lower()] if last_was_agent else [value.lower()]
+            last_was_agent = True
+            continue
+        last_was_agent = False
+        if name == "crawl-delay":
+            try:
+                seconds = float(value)
+            except ValueError:
+                continue
+            for agent in group_agents:
+                delays[agent] = seconds
+    chosen = delays.get(agent_name, delays.get("*", 0.0))
+    return min(max(chosen, 0.0), MAX_CRAWL_DELAY_SECONDS)
 
 
 def _robots_allows(rules: tuple[RobotsRule, ...], url: str) -> bool:
@@ -357,6 +429,7 @@ def _fetch_document(
             content_type=response.headers.get("content-type", ""),
             text=body.decode(encoding, errors="replace"),
             location=response.headers.get("location"),
+            retry_after=response.headers.get("retry-after"),
             timed_out=timed_out,
         )
 
@@ -454,6 +527,13 @@ def _without_fragment(url: str) -> str:
     """Fragments never reach the web server, so remove them for deduplication."""
     parts = urlsplit(url)
     return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
+
+
+def _wait_before_retry(retry_after: str | None, deadline: float | None) -> None:
+    """Sleep for the site's Retry-After (or a default), capped, never past the deadline."""
+    wanted_s = parse_retry_after(retry_after)
+    wanted_s = RETRY_AFTER_DEFAULT_SECONDS if wanted_s is None else wanted_s
+    time.sleep(max(0.0, _remaining_timeout(min(wanted_s, RETRY_AFTER_MAX_SECONDS), deadline)))
 
 
 def _remaining_timeout(maximum_s: float, deadline: float | None) -> float:

@@ -36,10 +36,11 @@ from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanS
 from adrian.logs import set_log_field
 from adrian.reporting.fingerprint import fingerprint
 from adrian.reporting.score import score
+from adrian.scanner.blocking import BOT_WALL_REASONS
 from adrian.scanner.crawler import CrawlPlan, crawl_site
 from adrian.scanner.egress_proxy import EgressProxy
 from adrian.scanner.evidence import EnrichedSiteEvidence
-from adrian.scanner.page_capture import CaptureResult, capture_pages
+from adrian.scanner.page_capture import POLITE_DELAY_SECONDS, CaptureResult, capture_pages
 from adrian.storage.media import LocalMediaStore, MediaStore
 
 logger = logging.getLogger("adrian.worker")
@@ -60,6 +61,49 @@ ROBOTS_NOTES = {
 }
 
 
+# Statuses that mean "the site keeps automated visitors out" when the home page answers them.
+BOT_WALL_STATUSES = frozenset({401, 403, 407, 429})
+
+
+def bot_wall_note(what_happened: str) -> str:
+    """The note for a site that keeps automated visitors out, and how its owner can fix it."""
+    return (
+        f"This site blocks automated checks ({what_happened}). Adrian never tries to get "
+        "around bot protection, so we can't give a score. To scan it, allow the user agent "
+        '"AdrianBot" in your firewall or CDN (on Cloudflare: Security → WAF → a custom rule '
+        'where "User Agent contains AdrianBot", action Skip), then scan again.'
+    )
+
+
+def bot_wall(plan: CrawlPlan, captured: CaptureResult) -> str | None:
+    """Return the bot-wall note when the site kept us out, else None (M9 plan, A3).
+
+    The site counts as walled off when its home page, or more than half the pages we
+    opened, answered with a refusal, a "slow down" or a bot check. Then the few pages that
+    did load are not a fair picture of the site, so the scan gets no score and no findings.
+    """
+    origin = captured.evidence.origin.rstrip("/")
+    home_status = next(
+        (status for url, status in plan.error_pages if url.rstrip("/") == origin), None
+    )
+    pages = captured.evidence.pages
+    if not pages and home_status in BOT_WALL_STATUSES:
+        return bot_wall_note(f"its home page answered HTTP {home_status}")
+    if not pages and plan.rate_limited:
+        return bot_wall_note("it asked us to slow down before we could open any page")
+    walled = [page for page in pages if page.block_reason in BOT_WALL_REASONS]
+    if not walled:
+        return None
+    # The crawler always puts the home page first (crawler._discover).
+    home_walled = pages[0].block_reason in BOT_WALL_REASONS
+    if not home_walled and len(walled) * 2 <= len(pages):
+        return None
+    if any(page.block_reason == "challenge" for page in walled):
+        return bot_wall_note("it showed a 'checking your browser' page instead of its pages")
+    status = next((page.http_status for page in walled if page.http_status), None)
+    return bot_wall_note(f"it answered HTTP {status}" if status else "it refused our visit")
+
+
 def scan_note(plan: CrawlPlan, captured: CaptureResult) -> str | None:
     """A plain note when the report is incomplete, shown above it (M7 task 7.3).
 
@@ -70,6 +114,9 @@ def scan_note(plan: CrawlPlan, captured: CaptureResult) -> str | None:
     """
     if plan.robots_block:
         return ROBOTS_NOTES[plan.robots_block]
+    walled_off = bot_wall(plan, captured)
+    if walled_off:
+        return walled_off
     readable = [page for page in captured.evidence.pages if page.capture_error is None]
     if not readable:
         home_status = next(
@@ -80,11 +127,10 @@ def scan_note(plan: CrawlPlan, captured: CaptureResult) -> str | None:
             ),
             None,
         )
-        if home_status in (401, 403, 429):
+        if home_status is not None and home_status >= 500:
             return (
-                f"Your home page answered with an error (HTTP {home_status}). Many sites send "
-                "this to automated visitors, so we couldn't scan any page. If you use a bot "
-                "shield or firewall, allow Adrian's user agent and scan again."
+                f"Your home page answered with an error (HTTP {home_status}), so we couldn't "
+                "scan any page. Please try again later."
             )
         if captured.evidence.pages:
             return (
@@ -95,8 +141,15 @@ def scan_note(plan: CrawlPlan, captured: CaptureResult) -> str | None:
             "We couldn't load any page of this site. It may be down, very slow, or blocking "
             "automated visitors. Please try again later."
         )
-    # `partial` means the scan's hard deadline stopped us, not that one page was slow.
     covered = len(readable)
+    # The site asked us to slow down twice, so we stopped visiting (scanner/blocking.py).
+    if plan.rate_limited or captured.rate_limited:
+        pages = "1 page" if covered == 1 else f"{covered} pages"
+        return (
+            f"The site asked us to slow down after {pages}, so this report covers only "
+            "those. Scanning again later may reach more."
+        )
+    # `partial` means the scan's hard deadline stopped us, not that one page was slow.
     if plan.partial or captured.partial:
         return (
             f"We hit the time limit before checking every page: this report covers {covered} "
@@ -169,12 +222,21 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             page_timeout_s=settings.scan_page_timeout_seconds,
             deadline=deadline,
             initially_partial=plan.partial,
+            # Keep the pace robots.txt asked for (Crawl-delay), never faster than our own.
+            polite_delay_s=max(POLITE_DELAY_SECONDS, plan.crawl_delay_s),
             on_page=save_page,
         )
         # Keep page discovery progress even if the deadline expires before Chromium starts.
         session.execute(update(Scan).where(Scan.id == scan_id).values(pages_found=plan.pages_found))
         session.commit()
     capture_seconds = round(time.monotonic() - started, 3)
+
+    # A site that keeps automated visitors out gets no findings and no score: the pages we
+    # did see are not a fair picture of it, and AI money is not spent on it (M9 plan, A3).
+    if bot_wall(plan, captured):
+        renew_lease()  # lease fencing, as below: never overwrite a new owner's result
+        _finish(session, scan_id, plan, captured, scanned, capture_seconds)
+        return
 
     # Stage 2 (ADR-0011): enrich. With an API key and budget left, the AI adds notes the
     # interpretive checks prefer; without, checks use their keyword rules. Never fails a scan.
@@ -220,6 +282,32 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             },
             ai_used=enrichment.ai_used,
             notice_draft=enrichment.notice_draft,
+            pages_found=plan.pages_found,
+            pages_scanned=scanned,
+            error=scan_note(plan, captured),
+        )
+    )
+    session.commit()
+
+
+def _finish(
+    session: Session,
+    scan_id: uuid.UUID,
+    plan: CrawlPlan,
+    captured: CaptureResult,
+    scanned: int,
+    capture_seconds: float,
+) -> None:
+    """Close a scan that has nothing to check: done, no findings, no score, a plain note."""
+    session.execute(
+        update(Scan)
+        .where(Scan.id == scan_id)
+        .values(
+            status=ScanStatus.DONE,
+            finished_at=func.now(),
+            score=None,
+            checks_not_run=sorted(REGISTRY),
+            stage_timings={"capture": capture_seconds},
             pages_found=plan.pages_found,
             pages_scanned=scanned,
             error=scan_note(plan, captured),

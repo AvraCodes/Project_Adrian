@@ -22,6 +22,7 @@ import time
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from typing import Literal, TypeGuard
 from urllib.parse import urlsplit
 
 from playwright.sync_api import (
@@ -40,6 +41,14 @@ from playwright.sync_api import (
 
 from adrian.logs import safe_url
 from adrian.scanner import net_guard
+from adrian.scanner.blocking import (
+    RETRY_AFTER_DEFAULT_SECONDS,
+    RETRY_AFTER_MAX_SECONDS,
+    SLOWED_DOWN_DELAY_SECONDS,
+    classify_page,
+    classify_unreadable_page,
+    parse_retry_after,
+)
 from adrian.scanner.evidence import (
     BannerEvidence,
     CookieRecord,
@@ -69,6 +78,17 @@ class CaptureResult:
 
     evidence: SiteEvidence
     partial: bool
+    # True when the site asked us to slow down twice, so we stopped visiting more pages.
+    rate_limited: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _CapturedPage:
+    """One page's evidence and screenshot, plus the site's Retry-After answer if it sent one."""
+
+    evidence: PageEvidence
+    screenshot: bytes
+    retry_after_s: float | None = None
 
 
 def capture_pages(
@@ -88,6 +108,8 @@ def capture_pages(
     """Capture selected pages in one browser process, with a new context for each page."""
     pages: list[PageEvidence] = []
     partial = initially_partial
+    rate_limited = False
+    already_waited_for_429 = False
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             headless=True,
@@ -97,34 +119,49 @@ def capture_pages(
         # The watchdog kills Chromium at the hard deadline, even if a page's script has
         # frozen the browser in a way no per-call time limit catches.
         watchdog = _BrowserWatchdog(browser, deadline)
+
+        def capture(url: str) -> _CapturedPage | None | Literal["stop"]:
+            """One page within its time budget; "stop" when the scan's time is up."""
+            remaining_s = _remaining_seconds(deadline)
+            if remaining_s <= 0 or watchdog.fired.is_set():
+                return "stop"
+            page_deadline = time.monotonic() + min(page_timeout_s, remaining_s)
+            try:
+                return _capture_one_page(
+                    browser, origin, url, user_agent, allow_private, page_deadline
+                )
+            except Exception as error:  # noqa: BLE001 - one bad page must not end the scan
+                if watchdog.fired.is_set():
+                    return "stop"
+                # The error's text often repeats the full URL, so log only its type.
+                logger.warning("capture of %s failed: %s", safe_url(url), type(error).__name__)
+                return _CapturedPage(PageEvidence(url=url, capture_error=PAGE_CAPTURE_FAILED), b"")
+
         try:
             for index, url in enumerate(urls):
                 # Wait politely between page loads, but never past the scan's deadline.
                 if index > 0 and polite_delay_s > 0:
                     time.sleep(max(0.0, min(polite_delay_s, _remaining_seconds(deadline))))
-                remaining_s = _remaining_seconds(deadline)
-                if remaining_s <= 0 or watchdog.fired.is_set():
+                captured = capture(url)
+                # The site said "slow down" (429). The first time, we wait as long as it
+                # asks (capped), try the page again and keep a slower pace; a second time, we stop.
+                if _is_rate_limited(captured) and not already_waited_for_429:
+                    already_waited_for_429 = True
+                    polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
+                    _wait_before_retry(captured.retry_after_s, deadline)
+                    captured = capture(url)
+                if captured == "stop":
                     partial = True
                     break
-                page_deadline = time.monotonic() + min(page_timeout_s, remaining_s)
-                try:
-                    captured = _capture_one_page(
-                        browser, origin, url, user_agent, allow_private, page_deadline
-                    )
-                except Exception as error:  # noqa: BLE001 - one bad page must not end the scan
-                    if watchdog.fired.is_set():
-                        partial = True
-                        break
-                    # The error's text often repeats the full URL, so log only its type.
-                    logger.warning("capture of %s failed: %s", safe_url(url), type(error).__name__)
-                    captured = (PageEvidence(url=url, capture_error=PAGE_CAPTURE_FAILED), b"")
                 # A page that redirected to another site is skipped, not stored.
                 if captured is None:
                     continue
-                page_evidence, screenshot = captured
-                pages.append(page_evidence)
+                pages.append(captured.evidence)
                 if on_page is not None:
-                    on_page(page_evidence, screenshot)
+                    on_page(captured.evidence, captured.screenshot)
+                if _is_rate_limited(captured):
+                    rate_limited = True
+                    break
             if watchdog.fired.is_set():
                 partial = True
         finally:
@@ -140,7 +177,19 @@ def capture_pages(
             partial=partial,
         ),
         partial=partial,
+        rate_limited=rate_limited,
     )
+
+
+def _is_rate_limited(captured: object) -> TypeGuard[_CapturedPage]:
+    """True when a captured page is the site's "slow down" (HTTP 429) answer."""
+    return isinstance(captured, _CapturedPage) and captured.evidence.block_reason == "rate_limited"
+
+
+def _wait_before_retry(retry_after_s: float | None, deadline: float | None) -> None:
+    """Sleep as long as the site asked (or a default), capped, and never past the deadline."""
+    wanted_s = RETRY_AFTER_DEFAULT_SECONDS if retry_after_s is None else retry_after_s
+    time.sleep(max(0.0, min(wanted_s, RETRY_AFTER_MAX_SECONDS, _remaining_seconds(deadline))))
 
 
 class _BrowserWatchdog:
@@ -197,7 +246,7 @@ def _capture_one_page(
     user_agent: str,
     allow_private: bool,
     page_deadline: float,
-) -> tuple[PageEvidence, bytes] | None:
+) -> _CapturedPage | None:
     """Open one no-cookie context, collect events, then extract facts without clicking.
 
     Returns None when the page redirected off the site, so nothing about it is stored.
@@ -220,6 +269,10 @@ def _capture_one_page(
             return None
         _wait_for_network_idle(page, _ms_left(page_deadline))
         status_code = response.status if response is not None else None
+        retry_after_s = (
+            parse_retry_after(response.headers.get("retry-after")) if response is not None else None
+        )
+        final_url = page.url
         extracted = _extract_page(page, _ms_left(page_deadline))
         cookies = [_cookie_record(cookie) for cookie in context.cookies()]
         try:
@@ -233,19 +286,42 @@ def _capture_one_page(
             context.close()
 
     if extracted is None:
-        # The page froze or crashed before we could read it; keep its request evidence.
-        return (
+        # The page froze or crashed before we could read it; keep its request evidence. An
+        # error status still says why (e.g. 403), so the report can tell a wall from a hang.
+        block = classify_unreadable_page(status_code, final_url)
+        return _CapturedPage(
             PageEvidence(
                 url=url,
                 http_status=status_code,
                 requests=request_records,
                 cookies=cookies,
-                capture_error=PAGE_UNRESPONSIVE,
+                capture_error=block.message if block else PAGE_UNRESPONSIVE,
+                block_reason=block.reason if block else None,
             ),
             screenshot,
+            retry_after_s,
         )
-    title, visible_text, forms, footer_links, header_links, banner = extracted
-    return (
+    title, visible_text, forms, footer_links, header_links, banner, element_count = extracted
+
+    # Not the real site (an error status, a bot check, Chromium's error page, an empty
+    # shell): keep what it loaded and its screenshot, but none of its content, so no check
+    # can read it as the owner's page (scanner/blocking.py).
+    block = classify_page(status_code, final_url, title, visible_text, element_count)
+    if block is not None:
+        return _CapturedPage(
+            PageEvidence(
+                url=url,
+                http_status=status_code,
+                title=title,
+                requests=request_records,
+                cookies=cookies,
+                capture_error=block.message,
+                block_reason=block.reason,
+            ),
+            screenshot,
+            retry_after_s,
+        )
+    return _CapturedPage(
         PageEvidence(
             url=url,
             http_status=status_code,
@@ -332,7 +408,7 @@ def _wait_for_network_idle(page: Page, timeout_ms: int) -> None:
 
 def _extract_page(
     page: Page, timeout_ms: int
-) -> tuple[str | None, str, list[FormEvidence], list[str], list[str], BannerEvidence] | None:
+) -> tuple[str | None, str, list[FormEvidence], list[str], list[str], BannerEvidence, int] | None:
     """Read only public labels and default states; never inspect typed field values.
 
     Returns None if the page does not answer in time. We use `wait_for_function` rather
@@ -456,6 +532,9 @@ def _extract_page(
                 footer_links,
                 header_links,
                 banner,
+                // Things a visitor could use; an empty shell has none (scanner/blocking.py).
+                element_count: document.querySelectorAll(
+                  'a[href], form, button, input, select, textarea').length,
               });
             }""",
             timeout=timeout_ms,
@@ -481,6 +560,7 @@ def _extract_page(
         extracted["footer_links"],
         extracted["header_links"],
         BannerEvidence.model_validate(extracted["banner"]),
+        int(extracted["element_count"]),
     )
 
 

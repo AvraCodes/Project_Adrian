@@ -21,8 +21,17 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- M9 A (trust the evidence): pages that aren't the real site (HTTP 401/403/429/5xx, bot-check
+  pages like Cloudflare's "Just a moment...", Chromium error pages, empty shells) are kept with
+  a plain `capture_error` and skipped by every check (`scanner/blocking.py`). A site whose home
+  page or most pages are walled off finishes with no score, no findings, no AI spend and a note
+  on how to allow AdrianBot. A 429 is retried once after Retry-After (≤ 20 s), the pace drops
+  to 3 s, and a second 429 stops the scan with a note. robots.txt Crawl-delay is honoured (≤ 5
+  s). C01's broken-link rule counts only 404/410. Sites that never answer get "didn't answer
+  within 5 seconds… may not accept visitors from India". RULESET 2026.12.9.
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
@@ -189,6 +198,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- The scanner's user agent still points at a placeholder page (`+https://adrian.example/bot`).
+  Once a domain exists, publish a short "About AdrianBot" page there and use its address.
 - **First real scans from the pilot (2026-12-04):**
   - Sites that build their links only in JavaScript (licious.in: 0 `<a>` links in the HTML) give a one-page scan: discovery reads raw HTML. v2: discover links from the rendered page, or read sitemap.xml.
   - Cloudflare refuses some sites to any non-browser visitor (wakefit.co answers 403 even to curl with a browser user agent). The report's note covers it; nothing to fix on our side.

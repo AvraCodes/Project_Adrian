@@ -40,6 +40,21 @@ def test_notice_link_the_crawler_saw_fail_is_broken() -> None:
     assert ("fail", "/privacy") in results(check.run(broken))
 
 
+def test_a_bot_wall_on_the_notice_page_is_not_a_broken_link() -> None:
+    # 403 and 429 are how bot shields and rate limits answer us; people may see the page
+    # fine, so calling the link broken would be a false finding (M9 plan, A1).
+    for status in (403, 429, 503):
+        walled = site(page("/"))
+        walled.evidence.error_pages[PRIVACY] = status
+        assert ("fail", "/privacy") not in results(check.run(walled)), status
+
+
+def test_a_gone_notice_page_is_broken() -> None:
+    gone = site(page("/"))
+    gone.evidence.error_pages[PRIVACY] = 410
+    assert ("fail", "/privacy") in results(check.run(gone))
+
+
 def test_privacy_contact_without_a_notice_page_is_only_a_low_tip() -> None:
     contact = page("/contact", footer=[], text="Privacy questions: privacy@shop.example.in")
     findings = check.run(site(page("/", footer=[]), contact))

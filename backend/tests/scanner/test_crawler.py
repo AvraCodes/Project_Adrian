@@ -275,3 +275,55 @@ def test_bare_domain_that_redirects_to_www_is_crawled(
 
     assert plan.urls == ("http://www.shop.test/", "http://www.shop.test/privacy")
     assert plan.pages_found == 2
+
+
+def test_crawl_delay_is_read_for_our_group_and_capped() -> None:
+    robots = "User-agent: *\nCrawl-delay: 3\n\nUser-agent: AdrianBot-Test\nCrawl-delay: 60\n"
+    # Our own group wins over `*`, and no site may slow us beyond the cap.
+    assert crawler._parse_crawl_delay(robots, USER_AGENT) == crawler.MAX_CRAWL_DELAY_SECONDS
+    assert crawler._parse_crawl_delay("User-agent: *\nCrawl-delay: 2\n", USER_AGENT) == 2.0
+    assert crawler._parse_crawl_delay("User-agent: *\nDisallow: /x\n", USER_AGENT) == 0.0
+    assert crawler._parse_crawl_delay("User-agent: *\nCrawl-delay: soon\n", USER_AGENT) == 0.0
+
+
+def test_crawl_delay_reaches_the_plan(serve_routes) -> None:
+    robots = (200, {"Content-Type": "text/plain"}, b"User-agent: *\nCrawl-delay: 0.2\n")
+    with serve_routes({"/robots.txt": robots, "/": "<a href='/about'>About</a>"}) as origin:
+        plan = _crawl(origin)
+    assert plan.crawl_delay_s == 0.2
+
+
+def test_a_slow_down_answer_is_retried_once_then_discovery_stops(serve_routes) -> None:
+    """429 once: wait and retry the page. 429 again: stop asking for pages (rule 9)."""
+    answers = iter([429, 200])
+    hits: list[str] = []
+
+    def home(handler) -> None:
+        status = next(answers, 200)
+        hits.append(f"home {status}")
+        body = b"<a href='/a'>a</a><a href='/b'>b</a>" if status == 200 else b""
+        handler.send_response(status)
+        handler.send_header("Content-Type", "text/html")
+        handler.send_header("Retry-After", "0")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    asked_at: dict[str, float] = {}
+
+    def limited(handler) -> None:
+        asked_at["/a"] = time.monotonic()
+        handler.send_response(429)
+        handler.send_header("Retry-After", "0")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    with serve_routes({"/": home, "/a": limited, "/b": "<p>b</p>"}) as origin:
+        started = time.monotonic()
+        plan = _crawl(origin)
+
+    assert hits == ["home 429", "home 200"]
+    # After the first "slow down", the next request waited for the slower pace.
+    assert asked_at["/a"] - started >= crawler.SLOWED_DOWN_DELAY_SECONDS
+    assert plan.rate_limited is True
+    assert plan.urls == (f"{origin}/",)

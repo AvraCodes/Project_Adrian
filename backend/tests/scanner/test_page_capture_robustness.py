@@ -218,3 +218,59 @@ def test_common_refusal_labels_are_recorded(chromium_available, serve_routes, re
         result = _capture(origin, (f"{origin}/",))
 
     assert result.evidence.pages[0].banner.reject_buttons == [refusal]
+
+
+def test_walled_and_broken_pages_are_kept_out_of_the_checks(chromium_available, serve_routes):
+    """A 403, a bot-check page and an empty shell are recorded, but with no content to judge."""
+    real = "<title>Shop</title><p>" + "Fresh fish delivered daily. " * 10 + "</p><a href='/a'>a</a>"
+    check_page = "<title>Just a moment...</title><p>Checking your browser before accessing.</p>"
+    forbidden = (
+        403,
+        {"Content-Type": "text/html"},
+        b"<title>Forbidden</title><form><input name=email></form>",
+    )
+    empty = (202, {"Content-Type": "text/html"}, b"")
+    routes = {"/": real, "/check": check_page, "/forbidden": forbidden, "/empty": empty}
+    with serve_routes(routes) as origin:
+        urls = tuple(f"{origin}{path}" for path in routes)
+        result = _capture(origin, urls)
+
+    by_path = {page.url.removeprefix(origin): page for page in result.evidence.pages}
+    assert by_path["/"].capture_error is None and by_path["/"].block_reason is None
+    assert by_path["/check"].block_reason == "challenge"
+    assert by_path["/forbidden"].block_reason == "refused"
+    assert by_path["/empty"].block_reason == "empty"
+    for path in ("/check", "/forbidden", "/empty"):
+        page = by_path[path]
+        # No text or forms: no check can mistake the wall for the owner's page.
+        assert page.capture_error and page.forms == [] and page.visible_text == ""
+
+
+def test_capture_retries_a_slow_down_once_then_stops(chromium_available, serve_routes):
+    """429 then 200 on /a: retried and kept. 429 twice on /b: capture stops before /c."""
+    answers = {"/a": iter([429, 200]), "/b": iter([429, 429])}
+    visits: list[str] = []
+
+    def limited(path: str):
+        def answer(handler) -> None:
+            status = next(answers[path])
+            visits.append(f"{path} {status}")
+            body = b"<title>ok</title><p>" + b"Real page text. " * 10 + b"</p><a href='/'>home</a>"
+            handler.send_response(status)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Retry-After", "0")
+            handler.send_header("Content-Length", str(len(body)))
+            handler.end_headers()
+            handler.wfile.write(body)
+
+        return answer
+
+    routes = {"/a": limited("/a"), "/b": limited("/b"), "/c": "<p>never visited</p>"}
+    with serve_routes(routes) as origin:
+        result = _capture(origin, tuple(f"{origin}{path}" for path in routes))
+
+    assert visits == ["/a 429", "/a 200", "/b 429"]
+    assert result.rate_limited is True
+    assert [page.url.removeprefix(origin) for page in result.evidence.pages] == ["/a", "/b"]
+    assert result.evidence.pages[0].capture_error is None
+    assert result.evidence.pages[1].block_reason == "rate_limited"

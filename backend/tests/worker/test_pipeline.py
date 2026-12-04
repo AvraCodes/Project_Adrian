@@ -238,6 +238,43 @@ def test_scan_with_no_readable_page_gets_no_findings_and_no_score(
     assert session.get_one(Scan, scan.id).score is None
 
 
+def test_a_site_behind_a_bot_wall_gets_no_findings_no_score_and_no_ai(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def walled_capture(origin, urls, *, pages_found, on_page, **_kwargs):
+        pages = [
+            PageEvidence(
+                url=url,
+                http_status=403,
+                capture_error="The site refused automated visits (HTTP 403).",
+                block_reason="refused",
+            )
+            for url in urls
+        ]
+        for page in pages:
+            on_page(page, b"")
+        return CaptureResult(
+            SiteEvidence(origin=origin, pages_found=pages_found, pages=pages), False
+        )
+
+    def no_ai(*_args, **_kwargs):
+        raise AssertionError("a walled-off site must not reach the AI stage")
+
+    monkeypatch.setattr(pipeline, "capture_pages", walled_capture)
+    monkeypatch.setattr(pipeline, "enrich", no_ai)
+    scan = make_scan(status=ScanStatus.RUNNING)
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    session.expire_all()
+    finished = session.get_one(Scan, scan.id)
+    assert finished.status == ScanStatus.DONE
+    assert finished.score is None
+    assert _count(session, Finding, scan) == 0
+    assert finished.error is not None and "AdrianBot" in finished.error
+    assert finished.checks_not_run == sorted(REGISTRY)
+
+
 def test_a_retry_forgets_the_previous_attempts_score_and_timings(
     session: Session, make_scan: Callable[..., Scan]
 ) -> None:
@@ -336,7 +373,57 @@ def _captured(pages, partial: bool = False) -> CaptureResult:
 def test_note_when_the_home_page_refuses_automated_visitors() -> None:
     plan = _plan(error_pages=(("https://shop.example.in/", 403),))
     note = pipeline.scan_note(plan, _captured([]))
-    assert note is not None and "HTTP 403" in note and "allow Adrian" in note
+    assert note is not None and "HTTP 403" in note and "AdrianBot" in note
+
+
+def _walled(path: str, reason: str = "refused", status: int | None = 403) -> PageEvidence:
+    return PageEvidence(
+        url=f"https://shop.example.in{path}",
+        http_status=status,
+        capture_error="The site refused automated visits.",
+        block_reason=reason,
+    )
+
+
+def _ok(path: str) -> PageEvidence:
+    return PageEvidence(url=f"https://shop.example.in{path}", http_status=200)
+
+
+def test_a_walled_home_page_means_no_score() -> None:
+    captured = _captured([_walled("/"), _ok("/privacy"), _ok("/contact")])
+    note = pipeline.bot_wall(_plan(found=3), captured)
+    assert note is not None and "HTTP 403" in note and "AdrianBot" in note
+
+
+def test_a_bot_check_page_is_named_in_the_note() -> None:
+    captured = _captured([_walled("/", "challenge", 200)])
+    note = pipeline.bot_wall(_plan(found=1), captured)
+    assert note is not None and "checking your browser" in note
+
+
+def test_most_pages_walled_means_no_score() -> None:
+    pages = [_ok("/"), _walled("/a"), _walled("/b", "rate_limited", 429), _ok("/c"), _walled("/d")]
+    assert pipeline.bot_wall(_plan(found=5), _captured(pages)) is not None
+
+
+def test_one_walled_page_among_many_is_only_skipped() -> None:
+    pages = [_ok("/"), _ok("/a"), _ok("/b"), _ok("/c"), _walled("/d")]
+    assert pipeline.bot_wall(_plan(found=5), _captured(pages)) is None
+
+
+def test_broken_pages_are_not_a_bot_wall() -> None:
+    pages = [_walled("/", "server_error", 502), _walled("/a", "not_found", 404)]
+    assert pipeline.bot_wall(_plan(found=2), _captured(pages)) is None
+
+
+def test_note_when_the_site_asked_us_to_slow_down() -> None:
+    captured = CaptureResult(
+        SiteEvidence(origin="https://shop.example.in", pages=[_ok("/"), _ok("/a")]),
+        False,
+        rate_limited=True,
+    )
+    note = pipeline.scan_note(_plan(found=9), captured)
+    assert note is not None and "slow down after 2 pages" in note
 
 
 def test_note_when_nothing_loaded() -> None:
