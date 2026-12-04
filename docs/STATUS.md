@@ -23,6 +23,9 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Frontend round 2, point 2a: `GET /api/scans/{id}` returns `recent_pages`, the last 5 pages a
+  running scan read, as short paths (no host/query/fragment; emails and token-like segments
+  masked). Empty outside a run. Reads only the URL column; one cheap query per poll.
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
