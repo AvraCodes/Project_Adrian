@@ -31,6 +31,11 @@ PERSONAL_WORDS = re.compile(
     re.IGNORECASE,
 )
 
+# A pincode on its own is a delivery check ("Is my area served?"), not a person's data. It
+# counts only next to other personal data, where it completes an address (QA B11).
+PINCODE = re.compile(r"pin\s?code|post\s?code|zip", re.IGNORECASE)
+OTHER_PERSONAL_WORDS = re.compile(r"name|mobile|phone|e-?mail|address", re.IGNORECASE)
+
 # "Product name", "company_name", "file name"...: a name, but not a person's.
 NOT_A_PERSONS_NAME = re.compile(
     r"(product|company|business|brand|store|shop|file|item|organi[sz]ation|org|domain|site"
@@ -70,8 +75,21 @@ def is_sensitive_id(field: FieldEvidence) -> bool:
 
 
 def personal_fields(form: FormEvidence) -> list[FieldEvidence]:
-    """The fields of `form` that collect personal data."""
-    return [field for field in form.fields if is_personal(field)]
+    """The fields of `form` that collect personal data.
+
+    A form whose only personal-looking field is a pincode (a delivery checker) collects
+    none: the pincode alone doesn't identify anyone.
+    """
+    fields = [field for field in form.fields if is_personal(field)]
+    if fields and all(_is_pincode_only(field) for field in fields):
+        return []
+    return fields
+
+
+def _is_pincode_only(field: FieldEvidence) -> bool:
+    """True for a pincode / postcode field that asks for nothing else."""
+    text = describe(field)
+    return bool(PINCODE.search(text)) and not OTHER_PERSONAL_WORDS.search(text)
 
 
 def field_key(field: FieldEvidence) -> str:

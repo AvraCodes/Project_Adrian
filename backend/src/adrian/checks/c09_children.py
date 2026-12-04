@@ -14,6 +14,7 @@ Output: one Finding per such form (needs review), or one site-wide pass
 """
 
 import re
+from collections import Counter
 from typing import ClassVar
 
 from adrian.checks.base import (
@@ -32,16 +33,48 @@ from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence, PageEvid
 
 AGE_FIELD = re.compile(r"(?<![a-z])age(?![a-z])|date of birth|birth|(?<![a-z])dob(?![a-z])", re.I)
 CHILD_PAGE = re.compile(r"kid|child|junior|school|student|teen|minor", re.I)
+# Fields or pages that show a form is for adults: business, investment, jobs. An "Age" field
+# on a franchise form is not a child's age (QA B12).
+ADULT_CONTEXT = re.compile(
+    r"franchise|invest|business|company|gst|salary|experience|resume|(?<![a-z])cv(?![a-z])"
+    r"|career|job|vendor|dealer|distributor",
+    re.IGNORECASE,
+)
 # A form field about a parent or guardian (in a children's form, any such field is one).
 PARENT_FIELD = re.compile(r"(?<![a-z])(parent|guardian)", re.IGNORECASE)
 
 
-def _is_child_form(page: PageEvidence, form: FormEvidence) -> bool:
-    """A form asking for age, or a personal-data form on a page aimed at children."""
-    if any(AGE_FIELD.search(describe(field)) for field in form.fields):
+def _is_child_form(page: PageEvidence, form: FormEvidence, site_wide: bool) -> bool:
+    """A form asking for age, or a personal-data form on a page aimed at children.
+
+    `site_wide` marks a form repeated on most pages (a newsletter in the footer). Such a form
+    isn't aimed at the page it happens to sit on, so a "pre-teen" product title doesn't make
+    it a children's form (QA B12).
+    """
+    form_text = " ".join(describe(field) for field in form.fields)
+    if ADULT_CONTEXT.search(f"{form_text} {path_of(page.url)} {path_of(form.action)}"):
+        return False
+    if AGE_FIELD.search(form_text):
         return True
+    if site_wide:
+        return False
     child_page = CHILD_PAGE.search(f"{path_of(page.url)} {page.title or ''}")
     return bool(child_page and personal_fields(form))
+
+
+def _form_signature(form: FormEvidence) -> tuple[str, ...]:
+    """Where a form sends data and what it asks for: the same form on many pages matches."""
+    return (path_of(form.action), *sorted(field_key(field) for field in form.fields))
+
+
+def _site_wide_forms(pages: list[PageEvidence]) -> set[tuple[str, ...]]:
+    """Signatures of forms that appear on more than half of the pages (with 3+ pages)."""
+    if len(pages) < 3:
+        return set()
+    counts: Counter[tuple[str, ...]] = Counter()
+    for page in pages:
+        counts.update({_form_signature(form) for form in page.forms})
+    return {signature for signature, seen_on in counts.items() if seen_on * 2 > len(pages)}
 
 
 def _has_parent_step(form: FormEvidence) -> bool:
@@ -74,9 +107,12 @@ class ChildrensData:
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
         findings = []
-        for page in checked_pages(site):
+        pages = checked_pages(site)
+        site_wide = _site_wide_forms(pages)
+        for page in pages:
             for form in page.forms:
-                if not _is_child_form(page, form) or _has_parent_step(form):
+                is_site_wide = _form_signature(form) in site_wide
+                if not _is_child_form(page, form, is_site_wide) or _has_parent_step(form):
                     continue
                 names = sorted(field_key(field) for field in form.fields)
                 findings.append(
