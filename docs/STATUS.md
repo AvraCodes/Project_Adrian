@@ -23,6 +23,15 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Wide layout and two-column report (`feat/wide-report`, round-2 plan PR 2): frame up to
+  100rem with clamp gutters; at ≥1100px the report has a rail (score object, "Fix these
+  first", a sticky section index that marks where you are) and findings on the right, with
+  the proof beside the claim on wide cards; text ≤ 72ch; print one column. Open round-2
+  notes applied (M9 plan §11 F): blocked report hides PDF/Watch, keeps pages, focuses its
+  heading and copies only `AdrianBot`; no duplicate print header or running footer; "Score
+  based on N of M pages" with every score; `evidence.pages` listed; only the scan page
+  writes Recent scans; no `.ico`. Report regression snapshot; `make web-check` (Python
+  Playwright) asserts the §7 layout rules. First Load JS: `/` 109 kB, `/scan/[id]` 121 kB.
 - Recent scans (`feat/recent-scans`, plan §6): every scan this browser starts or opens is
   remembered in localStorage (one entry per site, newest first, at most 20, dropped after
   90 days like the API's data); "Recent" chips under the home page's field, a `/recent`
