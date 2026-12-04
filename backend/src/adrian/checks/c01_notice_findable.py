@@ -187,23 +187,30 @@ class NoticeFindable:
         statuses.update(
             {page.url: page.http_status for page in site.evidence.pages if page.http_status}
         )
+        # A notice page we captured but couldn't read (a bot check answers 200) counts too.
+        unreadable = {
+            page.url: page.http_status or 0
+            for page in site.evidence.pages
+            if page.capture_error is not None
+        }
         unopened = sorted(
             (url, status)
-            for url, status in statuses.items()
-            if status >= 400
+            for url, status in {**statuses, **unreadable}.items()
+            if (url in unreadable or status >= 400)
             and status not in NOT_FOUND_STATUSES
             and any(same_page(url, notice) for notice in notice_urls)
         )
         if not unopened:
             return []
         url, status = unopened[0]
+        why = f"error {status}" if status >= 400 else "it showed a bot check or didn't load"
         return [
             finding_for(
                 self.meta,
                 Result.TIP,
                 severity=Severity.LOW,
                 summary=f"We found a link to your privacy notice, but the page didn't open for "
-                f"us (error {status}), so we couldn't confirm it works.",
+                f"us ({why}), so we couldn't confirm it works.",
                 fix="Open the link yourself. If visitors see the notice, nothing to fix; if "
                 "not, restore the page.",
                 page_url=url,

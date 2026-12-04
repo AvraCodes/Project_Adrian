@@ -346,3 +346,12 @@ def test_shopify_headers_are_noticed(serve_routes) -> None:
     home = (200, {"Content-Type": "text/html", "x-shopid": "123"}, b"<p>shop</p>")
     with serve_routes({"/": home}) as origin:
         assert _crawl(origin).shopify is True
+
+
+def test_the_host_name_never_makes_a_page_important() -> None:
+    """legalkart.com and supportsmall.in: every URL holds 'legal'/'support' in its host."""
+    assert crawler._page_priority("https://legalkart.com/products/pen", "", False) == 6
+    assert not crawler.is_important_page(
+        "https://supportsmall.in/shop/a", "https://supportsmall.in"
+    )
+    assert crawler._page_priority("https://legalkart.com/privacy", "", False) == 0
