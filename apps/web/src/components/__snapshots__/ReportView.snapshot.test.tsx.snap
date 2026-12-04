@@ -1,0 +1,35 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`report regression snapshot > keeps the report's headings, finding cards and evidence rows 1`] = `
+{
+  "evidenceRows": [
+    "finding-11: Form sends to = https://bad-shop.example.in/subscribe",
+    "finding-11: Fields = name; email",
+    "finding-11: Found on = /newsletter | / | /blog?ref=nav | and 2 more pages",
+    "finding-12: Field = marketing_opt_in",
+    "finding-12: Field label = Send me offers",
+    "finding-13: Request = https://connect.facebook.net/en_US/fbevents.js",
+    "finding-13: Trackers = Meta Pixel",
+    "finding-15: HTTP status = 200",
+  ],
+  "findingCount": 5,
+  "headings": [
+    "h1 bad-shop.example.in",
+    "h2 Serious gaps",
+    "h3 Fix these first",
+    "h2 Problems (2)",
+    "h3 Sign-up form collects data without a notice",
+    "h3 A consent box is ticked before the visitor chooses",
+    "h2 Needs your review (2)",
+    "h3 An advertising tracker loads before the visitor chooses",
+    "h3 Privacy notice is in English only",
+    "h2 Tips (1)",
+    "h3 Turn on HSTS",
+    "h2 Passed (2)",
+    "h2 Draft privacy notice",
+    "h3 Privacy notice",
+    "h2 Pages we checked (2)",
+    "h2 About this report",
+  ],
+}
+`;
