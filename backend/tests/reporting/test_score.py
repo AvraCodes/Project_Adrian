@@ -62,3 +62,20 @@ def test_two_problems_on_the_same_page_count_one_page() -> None:
 
 def test_tips_cost_nothing() -> None:
     assert score([finding("C01", Severity.LOW, Result.TIP)]).value == 100
+
+
+def test_one_grouped_form_finding_costs_the_same_as_one_finding_per_page() -> None:
+    """Plan E1: C03 now reports a repeated form once, listing its pages in evidence.
+
+    The score must not change: the pages listed (and the `more_pages` count) still count
+    as extra distinct pages.
+    """
+    urls = [f"https://shop.example.in/{n}" for n in range(12)]
+    per_page = [finding("C03", Severity.HIGH, Result.NEEDS_REVIEW, page=f"/{n}") for n in range(5)]
+    grouped = finding("C03", Severity.HIGH, Result.NEEDS_REVIEW).model_copy(
+        update={"evidence": {"pages": urls[:5], "more_pages": 0}}
+    )
+    assert score([grouped]).value == score(per_page).value == 100 - (4 + 2)
+
+    many = grouped.model_copy(update={"evidence": {"pages": urls[:10], "more_pages": 2}})
+    assert score([many]).deductions[0].pages == 12

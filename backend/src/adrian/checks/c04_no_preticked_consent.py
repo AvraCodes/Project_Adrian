@@ -24,7 +24,7 @@ from adrian.checks.base import (
     register,
 )
 from adrian.checks.consent_request import is_consent_box
-from adrian.rules.personal_data import field_key
+from adrian.rules.personal_data import field_key, field_label
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 
@@ -48,7 +48,7 @@ class NoPretickedConsent:
                 for field in form.fields:
                     if not (field.default_checked and is_consent_box(field)):
                         continue
-                    label = field.label or field_key(field)
+                    label = field_label(field)  # label, then placeholder, then name (QA B17)
                     findings.append(
                         finding_for(
                             self.meta,

@@ -10,11 +10,13 @@ Aadhaar, PAN, GST or bank details. From M4, fields no rule recognises can be cla
 the AI; until then they simply don't count.
 
 Input:  FormEvidence / FieldEvidence from scanner/evidence.py
-Output: the personal-data fields of a form, and whether a field is a government or bank ID
+Output: the personal-data fields of a form, whether a field is a government or bank ID, how
+        to name a field in a summary, and a form's signature (to spot one form on many pages)
 """
 
 import re
 
+from adrian.rules.links import form_action_key
 from adrian.scanner.evidence import FieldEvidence, FormEvidence
 
 # Inputs that never carry data typed by the visitor.
@@ -30,6 +32,11 @@ PERSONAL_WORDS = re.compile(
     r"|(?<![a-z])(dob|pan|gst|gstin)(?![a-z])",
     re.IGNORECASE,
 )
+
+# A pincode on its own is a delivery check ("Is my area served?"), not a person's data. It
+# counts only next to other personal data, where it completes an address (QA B11).
+PINCODE = re.compile(r"pin\s?code|post\s?code|zip", re.IGNORECASE)
+OTHER_PERSONAL_WORDS = re.compile(r"name|mobile|phone|e-?mail|address", re.IGNORECASE)
 
 # "Product name", "company_name", "file name"...: a name, but not a person's.
 NOT_A_PERSONS_NAME = re.compile(
@@ -70,10 +77,45 @@ def is_sensitive_id(field: FieldEvidence) -> bool:
 
 
 def personal_fields(form: FormEvidence) -> list[FieldEvidence]:
-    """The fields of `form` that collect personal data."""
-    return [field for field in form.fields if is_personal(field)]
+    """The fields of `form` that collect personal data.
+
+    A form whose only personal-looking field is a pincode (a delivery checker) collects
+    none: the pincode alone doesn't identify anyone.
+    """
+    fields = [field for field in form.fields if is_personal(field)]
+    if fields and all(_is_pincode_only(field) for field in fields):
+        return []
+    return fields
+
+
+def _is_pincode_only(field: FieldEvidence) -> bool:
+    """True for a pincode / postcode field that asks for nothing else."""
+    text = describe(field)
+    return bool(PINCODE.search(text)) and not OTHER_PERSONAL_WORDS.search(text)
 
 
 def field_key(field: FieldEvidence) -> str:
-    """A stable short name for a field, used in fingerprints and reports."""
+    """A stable short name for a field, used in fingerprints and evidence."""
     return field.name or field.element_id or field.label or field.placeholder or field.tag
+
+
+def field_label(field: FieldEvidence) -> str:
+    """What a visitor would call the field, for finding summaries.
+
+    The label first, then the placeholder, then the code name. Form builders name fields
+    `input_9.3` (Gravity Forms) or reuse `fname` for a phone number (QA B17), so the code
+    name can mislead; it stays in evidence through `field_key`.
+    """
+    return field.label or field.placeholder or field_key(field)
+
+
+def form_signature(
+    form: FormEvidence, fields: list[FieldEvidence], page_url: str
+) -> tuple[str, ...]:
+    """Which form this is, the same on every page it sits on: its action path + field keys.
+
+    An action that is just the page itself (or empty, or a script) is left out, so a footer
+    form with no action of its own matches across pages (QA B8). C03 passes the personal
+    fields, C09 all fields; the result is also the finding's identity (its fingerprint).
+    """
+    return (form_action_key(form.action, page_url), *sorted(field_key(field) for field in fields))

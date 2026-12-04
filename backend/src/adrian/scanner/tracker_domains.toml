@@ -100,3 +100,69 @@ category = "analytics"
 domain = "webengage.com"
 company = "WebEngage"
 category = "analytics"
+
+# Added in ruleset 2026.12.11 (QA B14: pixels seen before consent on Indian D2C sites).
+# Only the tracking hosts themselves: twitter.com, reddit.com, pinterest.com, bing.com and
+# wp.com also serve ordinary pages and images, so they are never listed whole.
+
+[[tracker]]
+domain = "a.quora.com"
+company = "Quora Pixel"
+category = "advertising"
+
+[[tracker]]
+domain = "static.ads-twitter.com"
+company = "X (Twitter) Ads"
+category = "advertising"
+
+[[tracker]]
+domain = "analytics.twitter.com"
+company = "X (Twitter) Ads"
+category = "advertising"
+
+[[tracker]]
+domain = "bat.bing.com"
+company = "Microsoft Advertising (Bing UET)"
+category = "advertising"
+
+[[tracker]]
+domain = "ct.pinterest.com"
+company = "Pinterest Tag"
+category = "advertising"
+
+[[tracker]]
+domain = "alb.reddit.com"
+company = "Reddit Pixel"
+category = "advertising"
+
+# CleverTap's data centres are regional subdomains (eu1., in1., sg1.clevertap-prod.com).
+[[tracker]]
+domain = "clevertap-prod.com"
+company = "CleverTap"
+category = "analytics"
+
+# Branch is a mobile attribution SDK: it records which ad or link brought the visitor.
+[[tracker]]
+domain = "branch.io"
+company = "Branch"
+category = "advertising"
+
+[[tracker]]
+domain = "trackier.com"
+company = "Trackier"
+category = "advertising"
+
+[[tracker]]
+domain = "easyinsights.in"
+company = "EasyInsights"
+category = "analytics"
+
+[[tracker]]
+domain = "analytics.ahrefs.com"
+company = "Ahrefs Web Analytics"
+category = "analytics"
+
+[[tracker]]
+domain = "pixel.wp.com"
+company = "WordPress.com / Jetpack Stats"
+category = "analytics"
