@@ -3,7 +3,10 @@
 *Update in every PR. Newest information at the top of each section.*
 
 **Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
-**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) (CTO/backend from Codex pending)
+**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) + [CTO/backend view by Codex](05-reviews/review-m7-codex-2026-12-04.md).
+Codex findings: ownership re-check (#24), "Scan now" freshness (#27), production startup
+guard, client IP behind the proxy, URL-free logs and the metadata block (#26); logins, atomic
+AI budget, shared media store and network egress isolation are pre-launch gates ("Noticed")
 
 ## Milestones
 
