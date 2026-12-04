@@ -23,6 +23,10 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M8 Demo + launch prep | Not started | |
 
 ## Done
+- Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
+  (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
+  it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
+  completes monitoring v1; email alerts come with logins.
 - M8 deploy kit (ADR-0026, `deploy/`): Docker images for the backend (with Chromium) and the
   web app, a production Compose file (Postgres, migrations, API, one worker, web, Caddy with
   automatic HTTPS), a server setup script and a step-by-step Azure guide. Tested locally
