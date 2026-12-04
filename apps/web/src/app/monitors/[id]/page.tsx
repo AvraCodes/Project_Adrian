@@ -23,8 +23,7 @@ import {
   scanMonitorNow,
   verifyMonitor,
 } from "@/lib/api";
-import { readableDate, siteName } from "@/lib/report";
-import { recordScan } from "@/lib/recent";
+import { pagesRead, readableDate, siteName } from "@/lib/report";
 import { rememberWatched } from "@/lib/watched";
 import { useRouter } from "next/navigation";
 
@@ -67,10 +66,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   // owner who just fixed something sees it; then we follow the scan's progress page.
   async function scanNow() {
     const result = await scanMonitorNow(id);
-    if (result.ok) {
-      recordScan(result.data);
-      router.push(`/scan/${result.data.id}`);
-    }
+    // The scan page adds it to Recent scans on its first answer (the one place that writes).
+    if (result.ok) router.push(`/scan/${result.data.id}`);
     else setMessage(result.message);
   }
 
@@ -256,7 +253,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
                 {scan.status === "done"
                   ? scan.score === null
                     ? "No score"
-                    : `Score ${scan.score}`
+                    : `Score ${scan.score}, based on ${pagesRead(scan.pages_scanned, scan.pages_found)}`
                   : scan.status === "failed"
                     ? "Couldn't finish"
                     : "In progress"}

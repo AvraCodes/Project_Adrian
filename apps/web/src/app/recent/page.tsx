@@ -14,7 +14,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { recentResult } from "@/components/RecentScanChips";
 import { Skeleton } from "@/components/Skeleton";
 import { type RecentScan, clearRecent, forgetScan, recentScans } from "@/lib/recent";
-import { readableDate, siteName } from "@/lib/report";
+import { pagesRead, readableDate, siteName } from "@/lib/report";
 
 export default function RecentScansPage() {
   const [entries, setEntries] = useState<RecentScan[] | null>(null);
@@ -98,6 +98,11 @@ function RecentRow({ entry, onRemove }: { entry: RecentScan; onRemove: () => voi
             <>
               <span className="text-title-3">{entry.score}</span>
               <span className="text-body-sm text-text-2"> / 100</span>
+              {entry.pagesFound !== undefined && entry.pagesScanned !== undefined ? (
+                <span className="block text-right text-label font-normal text-text-2">
+                  based on {pagesRead(entry.pagesScanned, entry.pagesFound)}
+                </span>
+              ) : null}
             </>
           ) : (
             <span className="text-body-sm text-text-2">{recentResult(entry)}</span>

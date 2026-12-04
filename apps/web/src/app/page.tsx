@@ -15,7 +15,6 @@ import { Button } from "@/components/Button";
 import { RecentScanChips } from "@/components/RecentScanChips";
 import { TextInput } from "@/components/TextInput";
 import { type CheckMetaOut, createScan, listChecks } from "@/lib/api";
-import { recordScan } from "@/lib/recent";
 
 export default function HomePage() {
   const router = useRouter();
@@ -44,8 +43,7 @@ export default function HomePage() {
     setError(null);
     const result = await createScan(url.trim());
     if (result.ok) {
-      // Remember it in this browser's Recent scans, so the report is easy to find again.
-      recordScan(result.data);
+      // The scan page adds it to Recent scans on its first answer (the one place that writes).
       router.push(`/scan/${result.data.id}`);
     } else {
       setError(result.message);

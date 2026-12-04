@@ -25,6 +25,10 @@ export type RecentScan = {
   startedAt: string;
   score: number | null;
   status: RecentStatus;
+  // How many pages the score rests on (shown with it). Entries saved before this was added
+  // don't have it, so it is optional.
+  pagesScanned?: number;
+  pagesFound?: number;
 };
 
 function isRecentScan(item: unknown): item is RecentScan {
@@ -36,6 +40,8 @@ function isRecentScan(item: unknown): item is RecentScan {
     typeof entry.startedAt === "string" &&
     !Number.isNaN(Date.parse(entry.startedAt)) &&
     (entry.score === null || typeof entry.score === "number") &&
+    (entry.pagesScanned === undefined || typeof entry.pagesScanned === "number") &&
+    (entry.pagesFound === undefined || typeof entry.pagesFound === "number") &&
     (entry.status === "running" || entry.status === "done" || entry.status === "failed")
   );
 }
@@ -69,7 +75,10 @@ export function rememberScan(entry: RecentScan): void {
 }
 
 /** Change a remembered scan's score or state, keeping its place in the list. */
-export function updateScan(scanId: string, changes: Partial<Pick<RecentScan, "score" | "status">>): void {
+export function updateScan(
+  scanId: string,
+  changes: Partial<Pick<RecentScan, "score" | "status" | "pagesScanned" | "pagesFound">>,
+): void {
   save(recentScans().map((s) => (s.scanId === scanId ? { ...s, ...changes } : s)));
 }
 
@@ -83,9 +92,20 @@ export function clearRecent(): void {
   window.localStorage.removeItem(RECENT_KEY);
 }
 
-/** Remember a scan from an API answer (home, "Scan now", the scan page and the report). */
+/**
+ * Remember a scan from an API answer. Only the scan page calls this (M9 plan §11 F): it sees
+ * every scan, whether started here, from "Scan now" or from a shared link.
+ */
 export function recordScan(scan: ScanOut): void {
   const status: RecentStatus =
     scan.status === "done" ? "done" : scan.status === "failed" ? "failed" : "running";
-  rememberScan({ scanId: scan.id, origin: scan.origin, startedAt: scan.created_at, score: scan.score, status });
+  rememberScan({
+    scanId: scan.id,
+    origin: scan.origin,
+    startedAt: scan.created_at,
+    score: scan.score,
+    status,
+    pagesScanned: scan.pages_scanned,
+    pagesFound: scan.pages_found,
+  });
 }

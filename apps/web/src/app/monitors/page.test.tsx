@@ -45,7 +45,7 @@ describe("WatchedSitesPage", () => {
       `/monitors/${monitor.id}`,
     );
     expect(
-      screen.getByText(`Latest score ${scan.score} / 100. Verified, re-scanned automatically.`),
+      screen.getByText(`Latest score ${scan.score} / 100, based on 6 of 6 pages. Verified, re-scanned automatically.`),
     ).toBeInTheDocument();
     expect(screen.getByText("Monitor not found.")).toBeInTheDocument();
   });
