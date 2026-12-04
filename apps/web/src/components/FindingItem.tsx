@@ -1,22 +1,20 @@
 /**
- * FindingItem: one row of the report, one problem (or tip, or pass).
+ * FindingItem: one card of the report: one problem, item to review, or tip.
  *
- * Big picture: a reader should get, top to bottom: what is wrong and where; for a "needs
- * review" item, the yes/no question that settles it; how to fix it; and the proof (a
- * screenshot and the exact field, request or quote we saw), folded away until wanted.
- * A coloured rule on the left carries the severity; the badge says it in words.
+ * Big picture: a reader should get, top to bottom: how serious it is and how sure we are
+ * (two separate tags), where it is, what is wrong; for a "needs review" item, the yes/no
+ * question that settles it; how to fix it; the proof (a screenshot and the exact field,
+ * request or quote we saw), folded away for review items; and the legal basis.
+ *
+ * The card's left edge repeats the certainty signal: a solid rule in the severity colour
+ * for a proven problem, a dashed one for an item that needs review.
  */
 import type { FindingOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
-import { pagePath, type Severity } from "@/lib/report";
-import { SeverityBadge } from "./SeverityBadge";
-
-const RULE: Record<Severity, string> = {
-  critical: "border-l-critical",
-  high: "border-l-high",
-  medium: "border-l-medium",
-  low: "border-l-low",
-};
+import { pagePath } from "@/lib/report";
+import { CertaintyTag } from "./CertaintyTag";
+import { Disclosure } from "./Disclosure";
+import { SeverityTag } from "./SeverityTag";
 
 // Evidence keys shown to people, with their labels. Others are internal and stay hidden.
 const EVIDENCE_LABELS: Record<string, string> = {
@@ -46,22 +44,80 @@ function evidenceRows(evidence: FindingOut["evidence"]): [string, string][] {
   });
 }
 
+/** The left edge: solid for a proven problem, dashed for review, a hairline otherwise. */
+function edgeStyle(finding: FindingOut) {
+  const colour = `var(--color-${finding.severity})`;
+  if (finding.result === "fail") return { background: colour };
+  if (finding.result === "needs_review") {
+    return { background: `repeating-linear-gradient(to bottom, ${colour} 0 6px, transparent 6px 10px)` };
+  }
+  return { background: "var(--color-line)" };
+}
+
+/** A small bold label over a block, e.g. "How to fix". */
+function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-label text-text-2">{label}</p>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function Evidence({ finding, path }: { finding: FindingOut; path: string | null }) {
+  const rows = evidenceRows(finding.evidence);
+  if (rows.length === 0 && !finding.screenshot_url) return null;
+  return (
+    // A certain problem shows its proof straight away, so a report sent to a client
+    // carries the evidence; review items keep it folded.
+    <Disclosure label={`Evidence (${rows.length + (finding.screenshot_url ? 1 : 0)})`} defaultOpen={finding.result === "fail"}>
+      <div className="print-urls space-y-4">
+        {finding.screenshot_url ? (
+          <a href={mediaUrl(finding.screenshot_url)} className="block w-fit">
+            {/* eslint-disable-next-line @next/next/no-img-element -- served by our API */}
+            <img
+              src={mediaUrl(finding.screenshot_url)}
+              alt={`Screenshot of ${path ?? "the page"}`}
+              loading="lazy"
+              className="max-h-64 w-auto rounded-control border border-line"
+            />
+          </a>
+        ) : null}
+        {rows.length > 0 ? (
+          <dl className="grid gap-x-6 gap-y-2 text-body-sm sm:grid-cols-[9rem_1fr]">
+            {rows.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-text-2">{label}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </div>
+    </Disclosure>
+  );
+}
+
 export function FindingItem({ finding }: { finding: FindingOut }) {
   const path = pagePath(finding.page_url);
-  const rows = evidenceRows(finding.evidence);
-  const showSeverity = finding.result === "fail" || finding.result === "needs_review";
+  const tagged = finding.result === "fail" || finding.result === "needs_review";
+  // The yes/no question already asks the reader to confirm, so the generic closing
+  // sentence would only repeat it.
+  const summary = finding.review_question
+    ? finding.summary.replace(/\s*This needs a human to confirm\.\s*$/, "")
+    : finding.summary;
   return (
     <article
       id={`finding-${finding.id}`}
-      className={`scroll-mt-6 space-y-3 border-l-4 bg-surface py-4 pl-4 pr-4 sm:pl-5 ${
-        showSeverity ? RULE[finding.severity] : "border-l-line"
-      } border-y border-r border-y-line border-r-line rounded-r-control`}
+      className="relative scroll-mt-8 space-y-4 overflow-hidden rounded-card border border-line bg-surface py-6 pr-6 pl-7"
     >
-      <header className="space-y-1">
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={edgeStyle(finding)} />
+      <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          {showSeverity ? <SeverityBadge severity={finding.severity} /> : null}
+          {tagged ? <SeverityTag severity={finding.severity} /> : null}
+          <CertaintyTag result={finding.result} />
           {path ? (
-            <a href={finding.page_url ?? undefined} className="font-mono text-body-sm break-all">
+            <a href={finding.page_url ?? undefined} className="font-mono text-body-sm break-all text-text-2 hover:text-text">
               {path}
             </a>
           ) : (
@@ -71,63 +127,23 @@ export function FindingItem({ finding }: { finding: FindingOut }) {
         <h3 className="text-title-3">{finding.title}</h3>
       </header>
 
-      {/* The yes/no question below already asks the reader to confirm, so the generic
-          "This needs a human to confirm." would only repeat it. */}
-      <p className="leading-relaxed">
-        {finding.review_question
-          ? finding.summary.replace(/\s*This needs a human to confirm\.\s*$/, "")
-          : finding.summary}
-      </p>
+      <p>{summary}</p>
 
       {finding.review_question ? (
-        <p className="rounded-control bg-bg-alt px-3 py-2 leading-relaxed">
-          <span className="font-medium">Question for you: </span>
+        <p className="rounded-control bg-accent-tint px-4 py-3">
+          <span className="font-semibold">Question for you: </span>
           {finding.review_question}
         </p>
       ) : null}
 
-      {finding.fix ? (
-        <div>
-          <h4 className="font-medium">How to fix</h4>
-          <p className="leading-relaxed">{finding.fix}</p>
-        </div>
-      ) : null}
+      {finding.fix ? <Labelled label="How to fix">{finding.fix}</Labelled> : null}
 
-      {rows.length > 0 || finding.screenshot_url ? (
-        // A certain problem shows its proof straight away, so a report sent to a client
-        // carries the evidence; other results keep it folded.
-        <details className="group" open={finding.result === "fail"}>
-          <summary className="cursor-pointer text-body-sm font-medium text-accent">
-            What we saw
-          </summary>
-          <div className="mt-3 space-y-3">
-            {finding.screenshot_url ? (
-              <a href={mediaUrl(finding.screenshot_url)} className="block w-fit">
-                {/* eslint-disable-next-line @next/next/no-img-element -- served by our API */}
-                <img
-                  src={mediaUrl(finding.screenshot_url)}
-                  alt={`Screenshot of ${path ?? "the page"}`}
-                  loading="lazy"
-                  className="max-h-64 w-auto rounded-control border border-line"
-                />
-              </a>
-            ) : null}
-            {rows.length > 0 ? (
-              <dl className="grid gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[10rem_1fr]">
-                {rows.map(([label, value]) => (
-                  <div key={label} className="contents">
-                    <dt className="text-text-2">{label}</dt>
-                    <dd className="break-words">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </div>
-        </details>
-      ) : null}
+      <Evidence finding={finding} path={path} />
 
       {finding.legal_basis ? (
-        <p className="text-body-sm text-text-2">Legal basis: {finding.legal_basis}</p>
+        <p className="border-t border-line pt-3 text-body-sm text-text-2">
+          <span className="font-semibold">Legal basis</span> {finding.legal_basis}
+        </p>
       ) : null}
     </article>
   );
