@@ -170,6 +170,9 @@ def create_or_reuse_scan(
     # 4. Hand back an existing scan when there is one.
     existing = find_reusable_scan(session, site)
     if existing is not None:
+        # A queued scheduled re-scan now has a person waiting for it: let it go first.
+        if existing.status == ScanStatus.QUEUED:
+            queue.promote_scan_job(session, str(existing.id))
         response.status_code = status.HTTP_200_OK
         return to_scan_out(existing, origin, reused=True)
 

@@ -160,7 +160,7 @@ def monitor_diff(
         session.scalars(
             select(Scan)
             .where(Scan.site_id == site.id, Scan.status == ScanStatus.DONE)
-            .order_by(Scan.finished_at.desc())
+            .order_by(Scan.finished_at.desc(), Scan.created_at.desc(), Scan.id.desc())
         )
     )
     by_id = {scan.id: scan for scan in done}
@@ -175,8 +175,9 @@ def monitor_diff(
         newer = by_id.get(to_scan) if to_scan else None
         if older is None or newer is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Scan not found for this site.")
-        # Accept the two scans in either order: "from" is always the earlier one.
-        if (older.finished_at or older.created_at) > (newer.finished_at or newer.created_at):
+        # Accept the two scans in either order: "from" is always the earlier one. `done` is
+        # newest first with a fixed tie-breaker, so equal finish times still give one order.
+        if done.index(older) < done.index(newer):
             older, newer = newer, older
 
     def findings_of(scan: Scan) -> list[Finding]:
