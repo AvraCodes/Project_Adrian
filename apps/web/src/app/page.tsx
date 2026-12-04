@@ -16,15 +16,14 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HairlineFigure } from "@/components/HairlineFigure";
 import type { ReactNode } from "react";
 import { CertaintyTag } from "@/components/CertaintyTag";
 import { RecentScanChips } from "@/components/RecentScanChips";
-import { SampleFinding } from "@/components/SampleFinding";
 import { ScanForm } from "@/components/ScanForm";
 import { SeverityTag } from "@/components/SeverityTag";
 import { listChecksCached } from "@/lib/api";
 import { checkAnchor, type CheckSummary, FALLBACK_CHECKS, groupChecks } from "@/lib/checks";
-import { SAMPLE_FINDING, SAMPLE_SITE } from "@/lib/sample-report";
 
 export const metadata: Metadata = {
   description:
@@ -80,7 +79,10 @@ function Hero() {
         </div>
       </div>
       <div className="rise-card">
-        <SampleFinding finding={SAMPLE_FINDING} site={SAMPLE_SITE} />
+        <HairlineFigure
+          name="loupe"
+          label="A line drawing of a checkout page under a magnifying loupe that follows your pointer."
+        />
       </div>
     </section>
   );

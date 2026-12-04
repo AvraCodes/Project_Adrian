@@ -22,7 +22,7 @@ import { Callout } from "./Callout";
 import { CopyButton } from "./CopyButton";
 import { PageTicker } from "./PageTicker";
 import { ProgressBar } from "./ProgressBar";
-import { ScanLens } from "./ScanLens";
+import { HairlineFigure } from "./HairlineFigure";
 import { StepList } from "./StepList";
 
 export function ScanProgress({ scan, pageUrl }: { scan: ScanOut | null; pageUrl: string }) {
@@ -77,7 +77,12 @@ export function ScanProgress({ scan, pageUrl }: { scan: ScanOut | null; pageUrl:
         </div>
       </div>
 
-      <ScanLens moving={stage !== "queued"} className="order-first w-28 md:order-none md:w-full" />
+      <HairlineFigure
+        name="reader"
+        label="A line drawing of pages being read one by one."
+        value={scan ? Math.min(10, Math.round((10 * scan.pages_scanned) / Math.max(1, scan.pages_found))) : 0}
+        className="order-first w-40 md:order-none md:w-full"
+      />
     </section>
   );
 }
