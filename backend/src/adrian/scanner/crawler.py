@@ -479,8 +479,12 @@ def _redirect_sources(url: str, redirected_from: dict[str, list[str]]) -> list[s
 
 
 def _redirect_target(url: str, location: str | None) -> str | None:
-    """Resolve a redirect target; the caller rejects it if it leaves the starting origin."""
-    return urljoin(url, location) if location else None
+    """Resolve a redirect target; the caller rejects it if it leaves the starting origin.
+
+    `Location: https://www.licious.in:443/` names the default port; we drop it so the page
+    is stored and shown as `https://www.licious.in/` (QA B17).
+    """
+    return _without_default_port(urljoin(url, location)) if location else None
 
 
 def _enqueue(
@@ -559,9 +563,28 @@ def _without_www(hostname: str) -> str:
 
 
 def _without_fragment(url: str) -> str:
-    """Fragments never reach the web server, so remove them for deduplication."""
-    parts = urlsplit(url)
+    """Fragments never reach the web server, so remove them for deduplication.
+
+    A default port (`:443` for https, `:80` for http) is dropped too, so `/a` and `:443/a`
+    are one page and stored URLs look like the ones a visitor sees.
+    """
+    parts = urlsplit(_without_default_port(url))
     return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
+
+
+def _without_default_port(url: str) -> str:
+    """`https://host:443/a` becomes `https://host/a`; any other port is kept."""
+    parts = urlsplit(url)
+    try:
+        port = parts.port
+    except ValueError:
+        # Not a number: leave it alone, and the origin check refuses it later.
+        return url
+    default_port = {"https": 443, "http": 80}.get(parts.scheme.lower())
+    if port is None or port != default_port:
+        return url
+    netloc = parts.netloc.rsplit(":", 1)[0]
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
 
 def _wait_before_retry(

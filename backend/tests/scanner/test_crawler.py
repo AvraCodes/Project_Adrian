@@ -348,6 +348,26 @@ def test_shopify_headers_are_noticed(serve_routes) -> None:
         assert _crawl(origin).shopify is True
 
 
+def test_redirect_to_a_default_port_is_stored_without_it() -> None:
+    """QA B17: licious redirects to `https://www.licious.in:443/`; we store `.../` instead."""
+    target = crawler._redirect_target("https://licious.in/", "https://www.licious.in:443/")
+    assert target == "https://www.licious.in/"
+    assert crawler._redirect_target("http://shop.test/", "http://shop.test:80/a") == (
+        "http://shop.test/a"
+    )
+    # A port that isn't the default for the scheme is part of the address: keep it.
+    assert crawler._redirect_target("https://shop.test/", "https://shop.test:8443/a") == (
+        "https://shop.test:8443/a"
+    )
+    assert crawler._redirect_target("https://shop.test/", "http://shop.test:443/a") == (
+        "http://shop.test:443/a"
+    )
+
+
+def test_links_with_a_default_port_are_the_same_page() -> None:
+    assert crawler._without_fragment("https://shop.test:443/a#top") == "https://shop.test/a"
+
+
 def test_the_host_name_never_makes_a_page_important() -> None:
     """legalkart.com and supportsmall.in: every URL holds 'legal'/'support' in its host."""
     assert crawler._page_priority("https://legalkart.com/products/pen", "", False) == 6

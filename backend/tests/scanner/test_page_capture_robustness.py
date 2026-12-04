@@ -330,3 +330,24 @@ def test_nothing_to_visit_starts_no_browser(monkeypatch: pytest.MonkeyPatch) -> 
         page_timeout_s=5,
     )
     assert result.evidence.pages == [] and result.evidence.pages_found == 3
+
+
+def test_javascript_form_action_is_stored_as_the_page_url(chromium_available, serve_routes) -> None:
+    """QA B17: React 19 sets `action="javascript:throw new Error(...)"` on forms it handles.
+
+    That script text must never reach a report: the form is recorded as posting back to the
+    page itself, the same as a form with no action.
+    """
+    page_markup = (
+        "<!doctype html><title>React form</title>"
+        "<form action=\"javascript:throw new Error('A React form was unexpectedly submitted. "
+        "If you called form.submit() manually, consider also calling event.preventDefault().')\">"
+        '<input type="email" name="email"></form>'
+        '<form action=" JavaScript:void(0)"><input name="phone" type="tel"></form>'
+    )
+    with serve_routes({"/": page_markup}) as origin:
+        result = _capture(origin, (f"{origin}/",))
+
+    page = result.evidence.pages[0]
+    assert page.capture_error is None
+    assert [form.action for form in page.forms] == [f"{origin}/", f"{origin}/"]
