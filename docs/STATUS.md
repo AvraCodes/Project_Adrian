@@ -29,6 +29,7 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   (localStorage, nothing sent to us); `/monitors` shows each site's latest score and whether
   it's verified, and can remove one. A header link leads there. With Save as PDF (#22), this
   completes monitoring v1; email alerts come with logins.
+- Crawler fix: a site whose bare domain redirects to `www.` (licious.in, freshtohome.com, wakefit.co: most real sites) was crawled as zero pages. The crawler now treats `www.` and the bare host as one site, like page capture already did; the home page still leads the plan. Found by the first real scans on the pilot.
 - **Pilot live 2026-12-04** at https://adrian-pilot.indiasouthcentral.cloudapp.azure.com (Azure B2ats_v2, India South Central). First build ~5.5 min; HTTPS certificate in ~10 s; example.com scan done in ~30 s, score 80. Guide fixed: status commands need `--env-file`.
 - Deploy kit tuned for the free 1 GB Azure VM (Standard_B2ats_v2): 4 GB swap, worker shm 512 MB, SCAN_MAX_PAGES=20 in the example settings; ADR-0026 and deploy/README.md updated. Avra can't top up credit, so the pilot runs on free-tier hours.
 - M8 deploy kit (ADR-0026, `deploy/`): Docker images for the backend (with Chromium) and the
@@ -188,6 +189,11 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- **First real scans from the pilot (2026-12-04):**
+  - Sites that build their links only in JavaScript (licious.in: 0 `<a>` links in the HTML) give a one-page scan: discovery reads raw HTML. v2: discover links from the rendered page, or read sitemap.xml.
+  - Cloudflare refuses some sites to any non-browser visitor (wakefit.co answers 403 even to curl with a browser user agent). The report's note covers it; nothing to fix on our side.
+  - outboxlabs.com redirects to itself forever (https -> http -> http), so Adrian refuses it with "redirects too many times". Correct; the site is misconfigured.
+  - mokobara.com: 12 pages opened on the 1 GB VM, all froze; the same pages load in ~7 s on a laptop. Likely memory pressure from heavy Shopify pages (screenshots ~2 MB). Check worker logs and `free -m` on the VM; options: longer page timeout, smaller screenshots, or more memory.
 - Before a public launch (Codex M7 review): logins and per-owner access to reports
   (ADR-0008); an atomic AI budget before running two workers; a shared media store before the
   API and worker run on separate machines; network-level egress isolation for the worker

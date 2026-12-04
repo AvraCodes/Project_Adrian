@@ -220,12 +220,17 @@ def _discover(
                 time.sleep(remaining_s)
     partial = partial or (bool(queue) and _deadline_passed(deadline))
 
-    # Legal and contact pages go first, but the home page always leads.
+    # Legal and contact pages go first, but the home page always leads. The home page is
+    # the starting address, or the page it redirected to (e.g. `licious.in` -> `www.`).
     capture_order = {url: index for index, url in enumerate(html_pages)}
     html_pages.sort(key=lambda url: (capture_priorities.get(url, 7), capture_order[url]))
-    if origin_root in html_pages:
-        html_pages.remove(origin_root)
-        html_pages.insert(0, origin_root)
+    home = next(
+        (url for url in html_pages if origin_root in _redirect_sources(url, redirected_from)),
+        None,
+    )
+    if home is not None:
+        html_pages.remove(home)
+        html_pages.insert(0, home)
     crawlable_found = sum(_robots_allows(robots, url) for url in found - not_pages)
     return CrawlPlan(
         tuple(html_pages),
@@ -415,7 +420,13 @@ def _page_priority(url: str, label: str, source_has_form: bool) -> int:
 
 
 def _same_origin(candidate: str, origin: str) -> bool:
-    """Compare scheme, hostname and effective port; paths do not affect origin."""
+    """Compare scheme, hostname and effective port; paths do not affect origin.
+
+    A leading `www.` is ignored on both sides. A site's identity drops it (ARCHITECTURE §5),
+    so a scan of `licious.in` starts at `https://licious.in/` and must be allowed to follow
+    the site's own redirect to `https://www.licious.in/`. Page capture already treats the
+    two the same way (`page_capture._same_site`).
+    """
     try:
         candidate_parts = urlsplit(candidate)
         origin_parts = urlsplit(origin)
@@ -429,9 +440,14 @@ def _same_origin(candidate: str, origin: str) -> bool:
         return False
     return (
         candidate_parts.scheme.lower() == origin_parts.scheme.lower()
-        and candidate_parts.hostname.lower() == origin_parts.hostname.lower()
+        and _without_www(candidate_parts.hostname) == _without_www(origin_parts.hostname)
         and candidate_port == origin_port
     )
+
+
+def _without_www(hostname: str) -> str:
+    """Lower-case host name with one leading `www.` removed."""
+    return hostname.lower().removeprefix("www.")
 
 
 def _without_fragment(url: str) -> str:
