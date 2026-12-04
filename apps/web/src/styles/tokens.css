@@ -151,34 +151,34 @@
  * contrast, and the shadow becomes a faint white hairline. Screen only: a PDF printed from
  * a dark-mode browser still comes out on white paper. */
 @media screen and (prefers-color-scheme: dark) {
-  /* Deep ink (Avra chose it, 2026-12-04): a dark navy that pairs with the indigo
-     brand, with soft text so contrast stays readable (WCAG AA) without glare. */
+  /* Neutral graphite (Avra chose it, 2026-12-04): pure greys with no colour cast, so
+     indigo is the only colour; soft text keeps contrast readable (WCAG AA). */
   :root {
-    --color-bg: #0b1020;
-    --color-bg-alt: #0f1527;
-    --color-surface: #121a2e;
-    --color-text: #e2e6f0;
-    --color-text-2: #9aa3b8;
-    --color-line: #222c45;
-    --color-line-control: #616d8c;
-    --color-accent: #8f8cff;
-    --color-accent-hover: #a9a6ff;
-    --color-accent-tint: #1d2148;
-    --color-on-accent: #0b1020;
-    --color-critical: #f39189;
-    --color-critical-tint: #2e1622;
-    --color-high: #f0b386;
-    --color-high-tint: #2c2020;
-    --color-medium: #e8cb7c;
-    --color-medium-tint: #28261e;
-    --color-low: #a7b1c6;
-    --color-low-tint: #1a2236;
-    --color-pass: #74d1a4;
-    --color-pass-tint: #112a2a;
-    --color-info: #8fbdf0;
-    --color-info-tint: #13223c;
-    --color-warning: #e8cb7c;
-    --color-warning-tint: #28261e;
-    --shadow-object: 0 0 0 1px rgb(148 163 210 / 0.08), 0 20px 50px -24px rgb(2 6 20 / 0.7);
+    --color-bg: #111111;
+    --color-bg-alt: #151515;
+    --color-surface: #1a1a1a;
+    --color-text: #e5e5e5;
+    --color-text-2: #a1a1a1;
+    --color-line: #2a2a2a;
+    --color-line-control: #6e6e6e;
+    --color-accent: #8b85f0;
+    --color-accent-hover: #a39ef4;
+    --color-accent-tint: #211f36;
+    --color-on-accent: #111111;
+    --color-critical: #f08a80;
+    --color-critical-tint: #2b1716;
+    --color-high: #efb07f;
+    --color-high-tint: #2a1f17;
+    --color-medium: #e6c877;
+    --color-medium-tint: #28241a;
+    --color-low: #a8a8a8;
+    --color-low-tint: #222222;
+    --color-pass: #72cf9f;
+    --color-pass-tint: #152620;
+    --color-info: #8dbbea;
+    --color-info-tint: #17212c;
+    --color-warning: #e6c877;
+    --color-warning-tint: #28241a;
+    --shadow-object: 0 0 0 1px rgb(255 255 255 / 0.06), 0 20px 50px -24px rgb(0 0 0 / 0.6);
   }
 }
