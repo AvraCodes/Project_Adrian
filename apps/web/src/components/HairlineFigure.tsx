@@ -24,6 +24,9 @@ type HairlineWindow = Window & {
   hairline?: (figure: Figure) => void;
 };
 
+// The frame every figure is drawn in (the kernel's 400 × 320 stage).
+const FULL_FRAME = "0 0 400 320";
+
 // The kernel loads once per page, however many figures ask for it.
 let kernelReady: Promise<void> | null = null;
 
@@ -42,13 +45,19 @@ export function HairlineFigure({
   name,
   label,
   value,
+  crop = FULL_FRAME,
   className = "",
 }: {
   name: "loupe" | "reader";
   label: string;
   value?: number;
+  /** The part of the 400 × 320 drawing frame to show, as an SVG viewBox. Cropping to where
+   *  the lines actually are lets the box line up with the text beside it. */
+  crop?: string;
   className?: string;
 }) {
+  // The box keeps the crop's proportions, so the drawing fills it edge to edge.
+  const [, , cropWidth, cropHeight] = crop.split(" ").map(Number);
   const box = useRef<HTMLDivElement>(null);
   const handle = useRef<Mounted | null>(null);
 
@@ -68,7 +77,7 @@ export function HairlineFigure({
             // shape paints solid black. Safe to call more than once.
             win.HL.inject?.(document);
             stage.replaceChildren();
-            const svg = win.HL.mk("svg", { viewBox: "0 0 400 320", "aria-hidden": "true" }, stage);
+            const svg = win.HL.mk("svg", { viewBox: crop, "aria-hidden": "true" }, stage);
             const read = document.createElement("span");
             read.className = "sr-only";
             stage.appendChild(read);
@@ -107,11 +116,13 @@ export function HairlineFigure({
           "--hl-mid": "var(--color-text-2)",
           "--hairline-stroke": "1.1",
           "--hl-lo": "var(--color-line-control)",
+          aspectRatio: `${cropWidth} / ${cropHeight}`,
         } as React.CSSProperties
       }
       role="img"
       aria-label={label}
-      className={`aspect-[5/4] w-full text-text [&_svg]:h-full [&_svg]:w-full ${className}`}
+      // overflow-visible: a moving part may poke past a tight crop instead of being cut off.
+      className={`w-full text-text [&_svg]:h-full [&_svg]:w-full [&_svg]:overflow-visible ${className}`}
     />
   );
 }
