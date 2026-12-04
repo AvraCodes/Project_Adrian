@@ -498,10 +498,16 @@ def _extract_page(
               // those properties with the input element itself.
               const find = (root, selector) => Array.from(
                 Element.prototype.querySelectorAll.call(root, selector));
+              // A form with no action posts back to this page. A `javascript:` action
+              // (React 19 puts `javascript:throw new Error(...)` there) is handled by a
+              // script: it also counts as this page, so script text never reaches a report.
               const formAction = (form) => {
                 const raw = Element.prototype.getAttribute.call(form, 'action');
                 if (!raw) return location.href;
-                try { return new URL(raw, document.baseURI).href; } catch { return raw; }
+                try {
+                  const resolved = new URL(raw, document.baseURI);
+                  return resolved.protocol === 'javascript:' ? location.href : resolved.href;
+                } catch { return raw; }
               };
               const formMethod = (form) => {
                 const raw = (Element.prototype.getAttribute.call(form, 'method') || '')
