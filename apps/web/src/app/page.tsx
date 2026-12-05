@@ -69,7 +69,6 @@ function Hero() {
         <h1 id="home-heading" className="max-w-[15ch] text-display text-balance lg:text-[clamp(3.25rem,1.6rem+2.6vw,4.5rem)]">
           Find the privacy gaps on your website before May 2027.
         </h1>
-        {/* VERIFY: compliance-analyst (the Act's and the Rules' years as shown to visitors). */}
         <p className="rise mt-6 max-w-[36rem] text-title-3 font-normal text-pretty text-text-2">
           Adrian checks your public pages against India&rsquo;s DPDP Act&nbsp;2023 and
           Rules&nbsp;2025, then shows each gap with proof and a fix.
@@ -249,21 +248,20 @@ function ChecksGrid({ checks }: { checks: CheckSummary[] }) {
 }
 
 /*
- * VERIFY: compliance-analyst. All six answers are a DRAFT written by the frontend from
- * docs/03-compliance/DPDP_CHECKS.md, CLAUDE.md and the privacy page; none may go live
- * without sign-off (round-2 plan §7). The question about the deadline says "May 2027"
- * without a day, as DPDP_CHECKS.md asks until the start dates are verified (L10).
+ * Signed off by the compliance-analyst against docs/03-compliance/DPDP_CHECKS.md and the
+ * official Act text (Gazette, 11 Aug 2023). The deadline answer says "May 2027" without a
+ * day, as DPDP_CHECKS.md asks until the start dates are verified (L10).
  */
 const QUESTIONS: { question: string; answer: string }[] = [
   {
     question: "Does this law apply to my business?",
     answer:
-      "If your website collects personal data, such as names, emails or phone numbers, the duties Adrian checks likely apply. A privacy lawyer can confirm.",
+      "If your business collects personal data through its website, such as names, emails or phone numbers, the Act most likely applies. Which duties apply depends on how you use the data; a privacy lawyer can confirm.",
   },
   {
     question: "Is this legal advice?",
     answer:
-      "No. Adrian finds gaps visible from outside your website and shows the proof. Use the report to fix them and to brief your lawyer.",
+      "No. Adrian finds gaps visible from outside your website and shows the proof. A clean report doesn’t mean you comply. Use it to fix gaps and to brief your lawyer.",
   },
   {
     question: "Do you touch or submit my forms?",
@@ -280,9 +278,12 @@ const QUESTIONS: { question: string; answer: string }[] = [
     answer: "Nothing during the pilot. No sign-up, no card.",
   },
   {
+    // VERIFY: compliance-analyst. The eighteen months is in the PIB explainer (17 Nov 2025);
+    // the Act's own start dates (commencement notification, reported as G.S.R. 843(E)) have
+    // not been read on an official host yet. Clear once a person checks eGazette or MeitY.
     question: "What happens after May 2027?",
     answer:
-      "Most duties Adrian checks apply from May 2027. Until then, your gaps are things to fix, not yet duties in force.",
+      "The Rules give businesses eighteen months to get ready, so most duties Adrian checks apply from May 2027. Until then, a gap is something to fix, not yet a breach.",
   },
 ];
 
@@ -291,7 +292,6 @@ function Questions() {
     <section aria-labelledby="faq-heading" className="band grid gap-x-16 gap-y-10 py-20 sm:py-28 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <SectionHead id="faq-heading" title="Questions" />
       {/* Plain <details>: opens and closes without any JavaScript. */}
-      {/* VERIFY: compliance-analyst (every answer below is draft legal wording; see QUESTIONS). */}
       <div className="divide-y divide-line border-y border-line">
         {QUESTIONS.map(({ question, answer }) => (
           <details key={question} className="group">

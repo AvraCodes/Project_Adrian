@@ -8,10 +8,10 @@
  * holds only the two middle parts, keyed by check id. A test makes sure every check the
  * API or the fallback list knows has an entry here.
  *
- * DRAFT: every sentence below was drafted by the frontend from the plain-English notes in
- * docs/03-compliance/DPDP_CHECKS.md and must be signed off by the compliance-analyst
- * before launch (CLAUDE.md rule 5). It makes no legal claims of its own and names no
- * section or rule: legal references come only from the API.
+ * Every sentence below comes from the plain-English notes in
+ * docs/03-compliance/DPDP_CHECKS.md and was signed off by the compliance-analyst
+ * (CLAUDE.md rule 5); re-check it when a check's rule changes. It makes no legal claims of
+ * its own and names no section or rule: legal references come only from the API.
  */
 
 export type CheckGuide = {
@@ -21,11 +21,12 @@ export type CheckGuide = {
   fix: string;
 };
 
-// VERIFY: compliance-analyst (all thirteen entries are a draft).
+// Signed off by the compliance-analyst against docs/03-compliance/DPDP_CHECKS.md (each
+// check's certainty and plain-English note). Best practice is worded as advice, not as law.
 export const CHECK_GUIDES: Record<string, CheckGuide> = {
   C01: {
-    see: "A problem when no page we read publishes privacy information, or when the link to your notice is broken (with the address and the error). A tip when the notice exists but some pages don’t link to it.",
-    fix: "Publish a privacy notice page and link to it from every page, for example in the footer. Say in it who to contact about personal data and how people can use their rights.",
+    see: "A problem when no page we read publishes privacy information, or when the link to your notice is broken (with the address and the error). A tip when you publish privacy information but some pages don’t link to a notice.",
+    fix: "Publish a privacy notice page that says who to contact about personal data and how people can use their rights. A link in your footer puts it one click from every page.",
   },
   C02: {
     see: "Which of five points we couldn’t find in your notice: the data you collect, why, how to withdraw consent, how to use their rights, and how to complain to the Data Protection Board. Quotes from your notice show the points we did find.",
@@ -41,15 +42,15 @@ export const CHECK_GUIDES: Record<string, CheckGuide> = {
   },
   C05: {
     see: "Each advertising or analytics tool that loaded before the visitor chose anything, with the company and the request we saw, and a question about whether you rely on consent for it.",
-    fix: "If you rely on consent for these tools, load them only after the visitor agrees. Most consent banners and tag managers can hold them back until then.",
+    fix: "If you rely on consent for these tools, load them only after the visitor agrees. Many consent banners and tag managers can hold them back until then.",
   },
   C06: {
     see: "Whether your consent banner offers a way to refuse on its first screen, next to the button that accepts.",
-    fix: "Put a reject or decline button on the banner’s first screen, as easy to find and press as accept.",
+    fix: "As good practice, put a reject or decline button on the banner’s first screen, as easy to find and press as accept.",
   },
   C07: {
     see: "Whether your notice or site explains how to withdraw consent, with the wording we found.",
-    fix: "Explain in your notice how to withdraw consent, with a working link, email address or form, and make it as easy as giving consent was.",
+    fix: "If you ask for consent, explain in your notice how to withdraw it, with a working link, email address or form, and make it as easy as giving consent was.",
   },
   C08: {
     see: "The contact for privacy questions or complaints we found (an email address, phone number or form), or that we found none on the pages we read.",
@@ -57,7 +58,7 @@ export const CHECK_GUIDES: Record<string, CheckGuide> = {
   },
   C09: {
     see: "Forms that ask for an age or date of birth, or pages aimed at children, that have no step for a parent’s consent, with a question about whether children use them.",
-    fix: "If children may use the form, add a step that gets a parent’s verifiable consent and checks that the parent is an adult. Ask a privacy lawyer which method suits you.",
+    fix: "If anyone under 18 may use the form, add a step that gets a parent’s verifiable consent and checks that the parent is an adult. Ask a privacy lawyer which method suits you, and whether an exemption applies.",
   },
   C10: {
     see: "Forms that ask for Aadhaar, PAN, bank details or similar, and whether they say why they need them.",
@@ -69,11 +70,11 @@ export const CHECK_GUIDES: Record<string, CheckGuide> = {
   },
   C12: {
     see: "The tracking tools we saw, and whether your notice describes what they collect and why.",
-    fix: "Describe your tracking in the notice: what each kind of tool collects and why.",
+    fix: "Describe your tracking in the notice: what each kind of tool collects and why. You don’t need to name each company.",
   },
   C13: {
     see: "Whether your notice is offered in a language other than English, or has a way to switch language.",
-    fix: "Offer the notice in at least one other scheduled Indian language your visitors read, with a clear way to switch.",
+    fix: "Offer the notice in at least one Indian language your visitors read, from those listed in the Constitution’s Eighth Schedule, with a clear way to switch.",
   },
 };
 
