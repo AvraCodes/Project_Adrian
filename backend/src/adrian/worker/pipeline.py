@@ -16,9 +16,12 @@ What already behaves like the real thing:
   one transaction. A scan with no readable page gets no findings and no score.
 - `mark_scan_failed` and `fail_scans_whose_job_gave_up` turn a scan `failed` with a
   plain-language message once its job has no retries left.
+- Every scan records, in `stage_timings`, the seconds and peak memory of each stage and the
+  size of its screenshots (worker/stage_meter.py), so we can see it fits a 1 GB machine.
 """
 
 import logging
+import statistics
 import time
 import uuid
 from collections.abc import Callable
@@ -44,6 +47,7 @@ from adrian.scanner.egress_proxy import EgressProxy
 from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
 from adrian.scanner.page_capture import POLITE_DELAY_SECONDS, CaptureResult, capture_pages
 from adrian.storage.media import LocalMediaStore, MediaStore
+from adrian.worker.stage_meter import StageMeter
 
 logger = logging.getLogger("adrian.worker")
 
@@ -275,28 +279,35 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     settings = get_settings()
     media = LocalMediaStore(settings.media_dir)
     # Log lines from here on name the stage they come from (adrian/logs.py).
-    set_log_field(stage="capture")
+    set_log_field(stage="discovery")
     _start_fresh(session, scan_id, media)
     scan = session.get_one(Scan, scan_id)
     origin = session.get_one(Site, scan.site_id).origin
-    started = time.monotonic()
-    deadline = started + settings.scan_hard_timeout_seconds
+    # Seconds and peak memory per stage, saved on the scan as `stage_timings`.
+    meter = StageMeter()
+    screenshot_sizes: list[int] = []
+    deadline = time.monotonic() + settings.scan_hard_timeout_seconds
     scanned = 0
     with EgressProxy(allow_private=settings.allow_private_targets) as proxy:
-        plan = crawl_site(
-            origin,
-            proxy_url=proxy.url,
-            user_agent=settings.scan_user_agent,
-            max_pages=settings.scan_max_pages,
-            page_timeout_s=settings.scan_page_timeout_seconds,
-            deadline=deadline,
-        )
+        with meter.stage("discovery"):
+            plan = crawl_site(
+                origin,
+                proxy_url=proxy.url,
+                user_agent=settings.scan_user_agent,
+                max_pages=settings.scan_max_pages,
+                page_timeout_s=settings.scan_page_timeout_seconds,
+                deadline=deadline,
+            )
 
         def save_page(evidence, screenshot: bytes) -> None:
             nonlocal scanned
-            key = f"scans/{scan_id}/pages/{scanned + 1}.png" if screenshot else None
+            # Screenshots are JPEGs (scanner/page_capture.py); their sizes are logged and
+            # summed up on the scan, to check they stay light (M9 D1).
+            key = f"scans/{scan_id}/pages/{scanned + 1}.jpg" if screenshot else None
             if key:
-                media.put(key, screenshot, "image/png")
+                media.put(key, screenshot, "image/jpeg")
+                screenshot_sizes.append(len(screenshot))
+                logger.info("screenshot %s: %.0f KB", key, len(screenshot) / 1024)
             session.add(
                 Page(
                     scan_id=scan_id,
@@ -323,26 +334,27 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
         slow_down.skipped_sections = set(plan.skipped_sections)
         # When discovery was already told to stop (a second "slow down"), we visit nothing
         # more: the site wants us gone (rule 9). The note then explains the empty report.
-        captured = capture_pages(
-            origin,
-            () if plan.rate_limited else plan.urls,
-            pages_found=plan.pages_found,
-            proxy_url=proxy.url,
-            user_agent=settings.scan_user_agent,
-            allow_private=settings.allow_private_targets,
-            page_timeout_s=settings.scan_page_timeout_seconds,
-            deadline=deadline,
-            initially_partial=plan.partial,
-            # Keep the pace robots.txt asked for (Crawl-delay), never faster than our own.
-            polite_delay_s=max(POLITE_DELAY_SECONDS, plan.crawl_delay_s),
-            on_page=save_page,
-            slow_down=slow_down,
-            is_important=lambda url: is_important_page(url, origin),
-        )
+        set_log_field(stage="capture")
+        with meter.stage("capture"):
+            captured = capture_pages(
+                origin,
+                () if plan.rate_limited else plan.urls,
+                pages_found=plan.pages_found,
+                proxy_url=proxy.url,
+                user_agent=settings.scan_user_agent,
+                allow_private=settings.allow_private_targets,
+                page_timeout_s=settings.scan_page_timeout_seconds,
+                deadline=deadline,
+                initially_partial=plan.partial,
+                # Keep the pace robots.txt asked for (Crawl-delay), never faster than our own.
+                polite_delay_s=max(POLITE_DELAY_SECONDS, plan.crawl_delay_s),
+                on_page=save_page,
+                slow_down=slow_down,
+                is_important=lambda url: is_important_page(url, origin),
+            )
         # Keep page discovery progress even if the deadline expires before Chromium starts.
         session.execute(update(Scan).where(Scan.id == scan_id).values(pages_found=plan.pages_found))
         session.commit()
-    capture_seconds = round(time.monotonic() - started, 3)
 
     # A site that keeps automated visitors out gets no findings and no score: the pages we
     # did see are not a fair picture of it, and AI money is not spent on it (M9 plan, A3).
@@ -351,31 +363,29 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     )
     if bot_wall(plan, captured):
         renew_lease()  # lease fencing, as below: never overwrite a new owner's result
-        _finish(session, scan_id, plan, captured, scanned, capture_seconds, note)
+        _finish(session, scan_id, plan, scanned, _timings(meter, screenshot_sizes), note)
         return
 
     # Stage 2 (ADR-0011): enrich. With an API key and budget left, the AI adds notes the
     # interpretive checks prefer; without, checks use their keyword rules. Never fails a scan.
     set_log_field(stage="enrich")
     evidence = captured.evidence.model_copy(update={"error_pages": dict(plan.error_pages)})
-    enrich_started = time.monotonic()
-    enrichment = enrich(
-        evidence,
-        AiClient(
-            session,
-            settings.anthropic_api_key.get_secret_value(),
-            settings.ai_daily_budget_usd,
-        ),
-        model=settings.adrian_ai_model,
-        fast_model=settings.adrian_ai_fast_model,
-    )
-    enrich_seconds = round(time.monotonic() - enrich_started, 3)
+    with meter.stage("enrich"):
+        enrichment = enrich(
+            evidence,
+            AiClient(
+                session,
+                settings.anthropic_api_key.get_secret_value(),
+                settings.ai_daily_budget_usd,
+            ),
+            model=settings.adrian_ai_model,
+            fast_model=settings.adrian_ai_fast_model,
+        )
 
     # Stages 3-4: run every check, then score.
     set_log_field(stage="checks")
-    checks_started = time.monotonic()
-    findings, scan_score, not_run = _check_and_score(scan_id, enrichment.site)
-    checks_seconds = round(time.monotonic() - checks_started, 3)
+    with meter.stage("checks"):
+        findings, scan_score, not_run = _check_and_score(scan_id, enrichment.site)
 
     # Last lease check right before we declare the scan done, so a worker that lost its job
     # while capturing can't overwrite the new owner's result (lease fencing, Q9).
@@ -391,11 +401,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             finished_at=func.now(),
             score=scan_score,
             checks_not_run=not_run,
-            stage_timings={
-                "capture": capture_seconds,
-                "enrich": enrich_seconds,
-                "checks": checks_seconds,
-            },
+            stage_timings=_timings(meter, screenshot_sizes),
             ai_used=enrichment.ai_used,
             notice_draft=enrichment.notice_draft,
             pages_found=plan.pages_found,
@@ -406,13 +412,26 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     session.commit()
 
 
+def _timings(meter: StageMeter, screenshot_sizes: list[int]) -> dict[str, object]:
+    """Seconds and peak memory per stage, plus how heavy this scan's screenshots were."""
+    timings = meter.timings()
+    # Median and largest screenshot, to check they stay light (M9 D1: median <= 300 KB).
+    if screenshot_sizes:
+        timings["screenshots"] = {
+            "count": len(screenshot_sizes),
+            "median_kb": round(statistics.median(screenshot_sizes) / 1024, 1),
+            "max_kb": round(max(screenshot_sizes) / 1024, 1),
+        }
+    logger.info("scan stage timings: %s", timings)
+    return timings
+
+
 def _finish(
     session: Session,
     scan_id: uuid.UUID,
     plan: CrawlPlan,
-    captured: CaptureResult,
     scanned: int,
-    capture_seconds: float,
+    stage_timings: dict[str, object],
     note: str | None,
 ) -> None:
     """Close a scan that has nothing to check: done, no findings, no score, a plain note."""
@@ -424,7 +443,7 @@ def _finish(
             finished_at=func.now(),
             score=None,
             checks_not_run=sorted(REGISTRY),
-            stage_timings={"capture": capture_seconds},
+            stage_timings=stage_timings,
             pages_found=plan.pages_found,
             pages_scanned=scanned,
             error=note,

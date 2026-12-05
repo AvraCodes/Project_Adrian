@@ -1,0 +1,82 @@
+# The 1 GB memory proof (M9 plan, D3): one real scan with the worker held to 1 GB.
+#
+# Big picture: this builds the production backend image (deploy/backend.Dockerfile) and runs
+# Postgres, a migration step, the API and ONE worker, exactly as on the pilot VM, plus the
+# "heavy" fixture site (fixtures/sites/heavy/serve.py: tall, image-heavy pages and a frozen
+# page). The worker gets the pilot's budget: 1 GB of RAM, plus swap up to 5 GB in total
+# (the VM has 4 GB of swap). deploy/memtest/run.sh starts it, scans the fixture site and
+# prints the peak memory. Local only: it never scans a real site.
+# See deploy/README.md, "Memory proof".
+#
+# Run from the repo root:  deploy/memtest/run.sh
+
+name: adrian-memtest
+
+x-backend: &backend
+  build:
+    context: ../..
+    dockerfile: deploy/backend.Dockerfile
+  image: adrian-backend
+  environment:
+    DATABASE_URL: postgresql+psycopg://adrian:adrian@db:5432/adrian
+    MEDIA_DIR: /data/media
+    # Test only (ADR-0010): the fixture site lives on this private Docker network.
+    ALLOW_PRIVATE_TARGETS: "true"
+    ENVIRONMENT: development
+    LOG_FORMAT: json
+    # The pilot's settings (deploy/production.env.example).
+    SCAN_MAX_PAGES: "20"
+    SCAN_HARD_TIMEOUT_SECONDS: "360"
+    SCAN_USER_AGENT: "AdrianBot/0.1 (memtest)"
+    # Never hand back an earlier result: every run is a fresh scan.
+    SCAN_REUSE_MINUTES: "0"
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: adrian
+      POSTGRES_PASSWORD: adrian   # throwaway local test database
+      POSTGRES_DB: adrian
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adrian -d adrian"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "adrian.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8100:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "adrian.worker.main"]
+    # The limit under test: 1 GB of RAM, 5 GB with swap (same as `--memory=1g
+    # --memory-swap=5g`), and the production shared-memory ceiling for Chromium.
+    mem_limit: 1g
+    memswap_limit: 5g
+    shm_size: 512mb
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  heavy-site:
+    image: adrian-backend
+    command: ["python", "/fixture/serve.py", "--host", "0.0.0.0", "--port", "8080"]
+    volumes:
+      - ../../fixtures/sites/heavy:/fixture:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully

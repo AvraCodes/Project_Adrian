@@ -4,6 +4,9 @@ Screenshot media storage.
 Big picture: the scanner saves screenshot bytes through this interface and records only the
 returned key in Postgres. The API uses the same local store to serve `/media/{key}` in v1.
 Relative media folders are always anchored at the repository root, regardless of cwd.
+
+Screenshots are JPEGs (`.jpg`, M9 D1); scans from before M9 saved PNGs (`.png`), and those
+keep being served until retention deletes them. The file extension decides the content type.
 """
 
 from __future__ import annotations
@@ -15,9 +18,18 @@ from urllib.parse import quote
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
+# The only kinds of file the store holds, by key extension. New screenshots are JPEGs; the
+# PNG entry keeps screenshots saved before M9 working.
+CONTENT_TYPES = {".jpg": "image/jpeg", ".png": "image/png"}
+
 
 class InvalidMediaKey(ValueError):
     """A media key is malformed or would escape the configured store folder."""
+
+
+def content_type_for(key: str) -> str | None:
+    """The content type a key is served with, from its extension; None for any other file."""
+    return CONTENT_TYPES.get(PurePosixPath(key.lower()).suffix)
 
 
 class MediaStore(Protocol):
@@ -60,8 +72,10 @@ class LocalMediaStore:
 
     def put(self, key: str, content: bytes, content_type: str) -> str:
         """Create parent folders, store the bytes, and return the same opaque key."""
-        if content_type != "image/png" or not key.lower().endswith(".png"):
-            raise ValueError("LocalMediaStore currently stores PNG screenshots only")
+        # The key's extension must match the bytes' type, because it is what the media route
+        # later uses to tell the browser what the file is.
+        if content_type_for(key) != content_type:
+            raise ValueError("LocalMediaStore stores .jpg (JPEG) and .png (PNG) screenshots only")
         target = self.path_for(key)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)

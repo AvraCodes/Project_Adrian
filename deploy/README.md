@@ -99,6 +99,26 @@ source ~/.bashrc   # then: dc ps -a, dc logs -f worker, dc restart worker
 - **Stop everything:** `dc down` (data stays
   in Docker volumes; `down -v` would delete it).
 
+## Memory proof (1 GB, run on a laptop with Docker)
+
+Before trusting the 1 GB VM with heavy sites, run one scan with the worker held to the VM's
+budget (1 GB RAM, swap up to 5 GB) against a local, deliberately heavy fixture shop
+(`fixtures/sites/heavy/`: 20 000 px pages, 40 large photos and a video each, a frozen page).
+It never scans a real site.
+
+```
+deploy/memtest/run.sh
+docker compose -f deploy/memtest/docker-compose.yml down -v   # afterwards
+```
+
+It prints the scan result, seconds and peak memory per stage, the container's exact peak
+from cgroup v2, any OOM kills, and how many video requests reached the fixture (must be 0).
+Pass: peak ≤ 900 MB, no OOM kill, finished within `SCAN_HARD_TIMEOUT_SECONDS` (360).
+
+Last run (2026-12-05, Docker Desktop on a Mac, frozen page included): done in ~71 s, 20 of 21
+pages (the frozen one skipped as too slow, the 19 after it captured on fresh browsers), worker
+peak 476 MB, no swap, no OOM, 0 video requests; screenshots median 350 KB, max 726 KB.
+
 ## Safety notes
 
 - Only Caddy is reachable from the internet. Postgres, the API and the worker are not.
