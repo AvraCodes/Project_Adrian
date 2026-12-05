@@ -40,7 +40,7 @@ export function stageAnnouncement(stage: ScanStage): string {
 }
 
 /** The last pages read, newest first, at most `rows`; null when the API doesn't send them. */
-export function tickerPages(scan: Pick<ScanOut, "recent_pages">, rows = 5): string[] | null {
+export function tickerPages(scan: Partial<Pick<ScanOut, "recent_pages">>, rows = 5): string[] | null {
   if (!Array.isArray(scan.recent_pages)) return null;
   return scan.recent_pages.slice(0, rows);
 }
