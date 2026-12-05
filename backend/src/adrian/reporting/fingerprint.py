@@ -23,5 +23,10 @@ SEPARATOR = "\x1f"
 def fingerprint(finding: Finding) -> str:
     """Stable identity of a finding: check id + page path + its identity facts."""
     page_path = path_of(finding.page_url) if finding.page_url else ""
+    # A finding about one form repeated on many pages (it lists them in `evidence["pages"]`)
+    # shows the first page we happened to crawl, which can change between scans. Its
+    # identity facts already name the form, so the page is left out.
+    if "pages" in finding.evidence:
+        page_path = ""
     parts = (finding.check_id, page_path, *finding.identity)
     return hashlib.sha256(SEPARATOR.join(parts).encode()).hexdigest()[:32]
