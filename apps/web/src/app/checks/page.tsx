@@ -50,7 +50,6 @@ function CheckEntry({ check }: { check: CheckSummary }) {
         <h3 className="text-title-3 text-balance">{check.title}</h3>
       </div>
       <div className="min-w-0 space-y-6">
-        {/* VERIFY: compliance-analyst ("What you'll see" and "How to fix" are a draft). */}
         {/* From 640 px each part is a row: the label on the left, the text beside it. */}
         <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-[9.5rem_minmax(0,60ch)]">
           {parts.map(([label, text]) => (
@@ -116,7 +115,6 @@ export default async function ChecksPage() {
                   {group.title}
                 </h2>
                 {/* The same tag the report puts on these findings, so the two pages match. */}
-                {/* VERIFY: compliance-analyst (the group intros, from lib/checks.ts). */}
                 <p className="max-w-[72ch] text-pretty text-text-2">
                   {group.intro}{" "}
                   <span className="sm:whitespace-nowrap">

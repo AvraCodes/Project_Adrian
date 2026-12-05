@@ -37,7 +37,8 @@ export const FALLBACK_CHECKS: CheckSummary[] = [
   { id: "C13", title: "Notice offered in Indian languages", certainty: "interpretive", what_we_check: "The notice is available in at least one scheduled Indian language." },
 ];
 
-// VERIFY: compliance-analyst (the two group intros below are shown to visitors on /checks).
+// The two group intros below are shown to visitors on /checks; they match the certainty
+// levels in docs/03-compliance/DPDP_CHECKS.md ("Ground rules" 2).
 export type CheckGroup<T> = { certainty: CheckMetaOut["certainty"]; title: string; intro: string; checks: T[] };
 
 /** The two groups, proven first, each in the API's order. A group with no checks is left out. */
@@ -52,7 +53,7 @@ export function groupChecks<T extends Pick<CheckSummary, "certainty">>(checks: T
     {
       certainty: "interpretive",
       title: "Adrian flags it, you confirm",
-      intro: "We can’t be sure from outside, so the report shows what we saw and asks you a yes-or-no question.",
+      intro: "Whether these are gaps depends on how you use the data or how the law will be read, so the report shows what we saw and asks you a yes-or-no question.",
       checks: checks.filter((c) => c.certainty === "interpretive"),
     },
   ];
