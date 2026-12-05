@@ -25,6 +25,10 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 in review (#49); B2–B4 (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **Line art missing in production** (`fix/web-public-files`): the web image never copied
+  `apps/web/public`, so `/hairline/*.js` and the app icons answered 404 on the pilot (the
+  figures stayed blank). One `COPY` line in `deploy/web.Dockerfile`; checked by building the
+  image and fetching the files from it.
 - **M9 B1, links built by JavaScript** (`feat/m9-discovery`, ADR-0028 order): capture reads
   every link on each rendered page (at most 300, with its words) and hands them to a
   `CaptureQueue` (scanner/crawler.py). New same-site, robots-allowed page links join the
