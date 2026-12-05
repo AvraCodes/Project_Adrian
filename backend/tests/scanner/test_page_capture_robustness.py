@@ -562,3 +562,58 @@ def test_video_is_never_downloaded_but_is_recorded(chromium_available, serve_rou
     [film] = [request for request in page.requests if request.url.endswith("/film.mp4")]
     assert film.resource_type == "media" and film.failure == page_capture.MEDIA_BLOCKED
     assert video_hits == []
+
+
+def test_a_browser_that_fails_to_relaunch_keeps_the_pages_already_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review M9: the 9th page needs a new browser and it won't start (out of memory on the
+    VM). The 8 pages already read come back as a partial result instead of an error."""
+    launches: list[_FakeBrowser] = []
+
+    def launch_once_then_fail(_playwright, _proxy_url):
+        if launches:
+            raise RuntimeError("browser could not start")
+        launches.append(_FakeBrowser())
+        return launches[-1]
+
+    def fake_capture_one_page(_browser, _origin, url, *_args):
+        return page_capture._CapturedPage(PageEvidence(url=url), b"")
+
+    monkeypatch.setattr(page_capture, "sync_playwright", contextlib.nullcontext)
+    monkeypatch.setattr(page_capture, "_capture_one_page", fake_capture_one_page)
+    result = page_capture.capture_pages(
+        "https://shop.example.in",
+        tuple(f"https://shop.example.in/{index}" for index in range(12)),
+        pages_found=12,
+        proxy_url="http://127.0.0.1:1",
+        user_agent="AdrianBot",
+        allow_private=True,
+        page_timeout_s=5,
+        polite_delay_s=0,
+        launch_browser=launch_once_then_fail,
+    )
+
+    assert len(result.evidence.pages) == page_capture.PAGES_PER_BROWSER
+    assert result.partial
+
+
+def test_a_browser_that_never_starts_still_fails_the_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no pages read there is nothing to keep, so the error reaches the pipeline."""
+
+    def never_starts(_playwright, _proxy_url):
+        raise RuntimeError("browser could not start")
+
+    monkeypatch.setattr(page_capture, "sync_playwright", contextlib.nullcontext)
+    with pytest.raises(RuntimeError):
+        page_capture.capture_pages(
+            "https://shop.example.in",
+            ("https://shop.example.in/0",),
+            pages_found=1,
+            proxy_url="http://127.0.0.1:1",
+            user_agent="AdrianBot",
+            allow_private=True,
+            page_timeout_s=5,
+            polite_delay_s=0,
+            launch_browser=never_starts,
+        )

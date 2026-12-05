@@ -109,3 +109,20 @@ export function recordScan(scan: ScanOut): void {
     pagesFound: scan.pages_found,
   });
 }
+
+/**
+ * What "Check again" says when the API hands back a scan that just finished (it reuses a
+ * recent result instead of scanning again). We say how long ago the site was checked; the
+ * reuse window is a server setting, so we don't promise how long to wait.
+ */
+export function recentScanMessage(finishedAt: string | null, now = Date.now()): string {
+  const finished = finishedAt ? Date.parse(finishedAt) : Number.NaN;
+  const minutes = Number.isNaN(finished) ? null : Math.max(0, Math.round((now - finished) / 60000));
+  const when =
+    minutes === null || minutes > 59
+      ? "recently"
+      : minutes < 1
+        ? "less than a minute ago"
+        : `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  return `We checked this site ${when}, so this report is still current. Try again a little later for a fresh scan.`;
+}

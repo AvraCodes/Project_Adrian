@@ -49,7 +49,10 @@ ACTIVE_STATUSES = (ScanStatus.QUEUED, ScanStatus.RUNNING)
 # that looks personal (an email, a reset token) masked: rule 13, show as little as possible.
 RECENT_PAGES_SHOWN = 5
 RECENT_PATH_MAX_CHARS = 80
-TOKEN_LIKE_SEGMENT = re.compile(r"^(?=.*\d)(?=.*[a-zA-Z])[A-Za-z0-9_-]{20,}$|^[0-9a-fA-F]{16,}$")
+# A token: 20+ letters and digits (base64 and URL-safe base64 included), or long hex.
+TOKEN_LIKE_SEGMENT = re.compile(r"^(?=.*\d)(?=.*[a-zA-Z])[A-Za-z0-9_+/=-]{20,}$|^[0-9a-fA-F]{16,}$")
+# Ten or more digits in a row: most likely a phone number.
+PHONE_LIKE = re.compile(r"\d{10,}")
 
 
 def progress_path(url: str) -> str:
@@ -59,14 +62,23 @@ def progress_path(url: str) -> str:
     carries someone's email or a secret token never appears on screen.
     """
     path = urlsplit(url).path.split(";", 1)[0] or "/"
-    segments = [
-        "…" if "@" in unquote(segment) or TOKEN_LIKE_SEGMENT.match(segment) else segment
-        for segment in path.split("/")
-    ]
+    segments = ["…" if _looks_personal(segment) else segment for segment in path.split("/")]
     shown = "/".join(segments)
     if len(shown) > RECENT_PATH_MAX_CHARS:
         shown = shown[: RECENT_PATH_MAX_CHARS - 1] + "…"
     return shown
+
+
+def _looks_personal(segment: str) -> bool:
+    """True for a path segment that may carry an email, a phone number or a secret token.
+
+    We decode twice (`%2540` is a double-encoded `@`) and judge each dot-separated piece,
+    so a JWT (`header.payload.signature`) is caught by its long first piece.
+    """
+    decoded = unquote(unquote(segment))
+    if "@" in decoded or PHONE_LIKE.search(decoded):
+        return True
+    return any(TOKEN_LIKE_SEGMENT.match(piece) for piece in decoded.split("."))
 
 
 def recent_pages(session: Session, scan: Scan) -> list[str]:

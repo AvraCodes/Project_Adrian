@@ -266,6 +266,14 @@ def test_get_scan_with_malformed_id_is_422(client: TestClient) -> None:
         ("https://shop.example.in/u/a%40b.com", "/u/…"),
         ("https://shop.example.in/reset/8f3a9c2b1d4e5f60718293a4", "/reset/…"),
         ("https://shop.example.in/collections/summer-dresses", "/collections/summer-dresses"),
+        # Review M9: tokens and personal data that the first version let through.
+        ("https://shop.example.in/verify/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOjF9.abc123def", "/verify/…"),
+        ("https://shop.example.in/t/Zm9vYmFyYmF6cXV4MTIzNA==", "/t/…"),
+        ("https://shop.example.in/reset/abc%2Bdef%3D1234567890abcdefgh", "/reset/…"),
+        ("https://shop.example.in/u/a%2540b.com", "/u/…"),
+        ("https://shop.example.in/u/9876543210", "/u/…"),
+        ("https://shop.example.in/products/size-10", "/products/size-10"),
+        ("https://shop.example.in/blog/2026/12/05/launch", "/blog/2026/12/05/launch"),
     ],
 )
 def test_progress_path_shows_only_a_safe_path(url: str, shown: str) -> None:

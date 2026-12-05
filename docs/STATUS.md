@@ -3,10 +3,11 @@
 *Update in every PR. Newest information at the top of each section.*
 
 **Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
-**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) + [CTO/backend view by Codex](05-reviews/review-m7-codex-2026-12-04.md).
-Codex findings: ownership re-check (#24), "Scan now" freshness (#27), production startup
-guard, client IP behind the proxy, URL-free logs and the metadata block (#26); logins, atomic
-AI budget, shared media store and network egress isolation are pre-launch gates ("Noticed")
+**Last review:** [M9 + frontend round 2, 2026-12-05](05-reviews/review-m9-2026-12-05.md).
+Top risks: partial scans on real sites (M9 B1/B2, C1, VM memory), a failed browser relaunch
+fails the scan and `recent_pages` masking misses some tokens, and needs-review findings can't
+be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-04.md) +
+[Codex](05-reviews/review-m7-codex-2026-12-04.md).
 
 ## Milestones
 
@@ -21,7 +22,7 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
-| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 in review (#49); B2–B4 (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
 - **M9 B1, links built by JavaScript** (`feat/m9-discovery`, ADR-0028 order): capture reads
@@ -29,8 +30,17 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   `CaptureQueue` (scanner/crawler.py). New same-site, robots-allowed page links join the
   queue with discovery's importance ranking, so a JS-only privacy link found on the home
   page is captured next; files (PDF, images) and known URLs are skipped and the total stays
-  within the page cap. "Pages found" counts the new pages. Fixture `spa-shop` (no links in
+  within the page cap. Each new link is checked first (`LinkChecker`: headers only,
+  on-site redirects followed hop by hop with robots.txt checked on each), so the browser never
+  opens a disallowed page, an error page or a file. "Pages found" counts the new pages. Fixture `spa-shop` (no links in
   its HTML) now gets its privacy, contact and grievance pages captured. Links aren't stored.
+- **Review M9 fixes** (`fix/review-m9`, ADR-0028, Avra's Q22 answer): a browser that fails to
+  restart mid-scan (out of memory) now keeps the pages already read as a partial scan; the
+  live view's `recent_pages` also masks JWTs, base64 tokens, percent-encoded tokens,
+  double-encoded emails and phone numbers; "Check again" says how long ago the site was
+  checked instead of a fixed "15 minutes". Deploy: the worker is capped at 700 MB (1 GB with
+  swap), beats a heartbeat every loop round, restarts itself after 15 minutes without one,
+  and Docker shows its health. Backend 616 passed, web 85 passed.
 - **"May 2027", no day** (`fix/may-2027`, Avra's answer to Q21 / L10): the report's
   `duties_apply_from` is now "May 2027", matching the home page and FAQ. Tests and fixtures
   updated; no check logic changed, so no ruleset bump.
@@ -41,8 +51,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - `/checks` (`feat/checks-page`, round-2 plan PR 5): every check as look for → what you'll
   see → how to fix, legal basis last (from the API only), grouped "Adrian proves it" /
   "Adrian flags it, you confirm", anchors `#c01`…, hourly revalidation with the built-in
-  list as fallback. **The "what you'll see" and "how to fix" wording in
-  `lib/check-guides.ts` is a DRAFT awaiting compliance-analyst sign-off.** First Load JS
+  list as fallback. The "what you'll see" and "how to fix" wording in
+  `lib/check-guides.ts` was signed off by the compliance-analyst (2d718a2). First Load JS
   102 kB.
 - Live scan view (`feat/live-scan`, round-2 plan PR 4): site name, stage line derived on
   the client ("Finding pages → Reading pages 7 of 18 → Checking → Scoring"), progress bar,

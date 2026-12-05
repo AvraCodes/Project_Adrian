@@ -184,7 +184,16 @@ def capture_pages(
             remaining_s = _remaining_seconds(deadline)
             if remaining_s <= 0 or browsers.deadline_hit.is_set():
                 return "stop"
-            browser = browsers.get()
+            # A replacement browser can fail to start (on the 1 GB VM, usually out of memory).
+            # Once we hold pages, that ends the scan as partial instead of losing them; if
+            # not even the first browser starts, the scan fails as before.
+            try:
+                browser = browsers.get()
+            except Exception as error:
+                if not pages:
+                    raise
+                logger.warning("browser relaunch failed: %s", type(error).__name__)
+                return "stop"
             page_deadline = time.monotonic() + min(page_timeout_s, remaining_s)
             # Owned here, so a crash is still known when the page raises a plain error.
             crash_seen: list[bool] = []
