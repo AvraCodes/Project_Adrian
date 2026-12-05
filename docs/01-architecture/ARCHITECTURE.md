@@ -236,7 +236,7 @@ actually stops trackers.
 | --- | --- | --- | --- |
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
-| GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score) |
+| GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score, `recent_pages`: the last 5 paths a running scan read, emails, phone numbers and tokens masked; empty outside a run) |
 | GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first, each with `review_question`, `legal_basis`, `fix_group`, `screenshot_url` (ADR-0021) + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
 | GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |

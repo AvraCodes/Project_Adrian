@@ -200,3 +200,30 @@ def test_a_successful_cleanup_waits_a_day(monkeypatch: pytest.MonkeyPatch) -> No
     calls: list[int] = []
     _run_loop_briefly(monkeypatch, lambda _factory: calls.append(1))
     assert len(calls) == 1
+
+
+def test_every_round_of_the_loop_beats(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """Review M9: the watchdog only stays quiet while the loop keeps beating."""
+    import threading
+
+    from adrian.worker.heartbeat import Heartbeat
+
+    stop = threading.Event()
+    beats: list[int] = []
+
+    class CountingHeartbeat(Heartbeat):
+        def beat(self) -> None:
+            beats.append(1)
+            super().beat()
+
+    def one_round(_factory) -> bool:
+        if len(beats) >= 3:
+            stop.set()
+        return True
+
+    monkeypatch.setattr(main, "run_scheduler", lambda _factory: None)
+    monkeypatch.setattr(main, "run_cleanup", lambda _factory: None)
+    monkeypatch.setattr(main, "run_once", one_round)
+    main.run_forever(None, stop, CountingHeartbeat(path=tmp_path / "beat"))  # type: ignore[arg-type]
+
+    assert len(beats) == 3

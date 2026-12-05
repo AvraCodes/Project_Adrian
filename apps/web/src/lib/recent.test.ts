@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scan } from "@/test/fixtures";
 import {
+  recentScanMessage,
   RECENT_KEY,
   type RecentScan,
   clearRecent,
@@ -96,5 +97,21 @@ describe("recent scans", () => {
         pagesFound: scan.pages_found,
       },
     ]);
+  });
+});
+
+describe("recentScanMessage", () => {
+  const at = Date.parse("2026-12-05T10:00:00Z");
+  it("says how many minutes ago the site was checked", () => {
+    expect(recentScanMessage("2026-12-05T09:56:00Z", at)).toMatch(/^We checked this site 4 minutes ago/);
+    expect(recentScanMessage("2026-12-05T09:59:00Z", at)).toMatch(/1 minute ago/);
+    expect(recentScanMessage("2026-12-05T09:59:50Z", at)).toMatch(/less than a minute ago/);
+  });
+  it("never promises a number of minutes to wait", () => {
+    expect(recentScanMessage("2026-12-05T09:56:00Z", at)).not.toMatch(/15/);
+  });
+  it("falls back to 'recently' without a usable time", () => {
+    expect(recentScanMessage(null, at)).toMatch(/checked this site recently/);
+    expect(recentScanMessage("not a date", at)).toMatch(/checked this site recently/);
   });
 });

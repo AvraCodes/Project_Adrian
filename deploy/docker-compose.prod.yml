@@ -66,6 +66,19 @@ services:
     # Chromium needs more shared memory than Docker's 64 MB default. This is a ceiling,
     # not a reservation; 512 MB fits the 1 GB free-tier VM (ADR-0026).
     shm_size: 512mb
+    # Memory cap (ADR-0028): a heavy site can't push the whole VM into swap. The local proof
+    # peaked at 522 MB; above 700 MB the worker may use 300 MB of swap, and past that the
+    # kernel stops a Chromium process, which the scanner treats as a crash (partial scan).
+    mem_limit: 700m
+    memswap_limit: 1g
+    # The worker touches this file every loop round (worker/heartbeat.py). Docker shows the
+    # worker as unhealthy if it is 15+ minutes old; the worker's own watchdog restarts it.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/adrian-worker-heartbeat') > 900)"]
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
+      retries: 2
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -14,7 +14,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { ReportView } from "@/components/ReportView";
 import { ScanFailed, ScanProgress } from "@/components/ScanProgress";
 import { createMonitor, createScan, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
-import { recordScan } from "@/lib/recent";
+import { recentScanMessage, recordScan } from "@/lib/recent";
 
 const POLL_MS = 2000;
 // A scan keeps running on the server even if one status check fails (a Wi-Fi blip), so we
@@ -103,33 +103,32 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
   useEffect(() => setPageUrl(window.location.href), []);
 
   // When a site couldn't be read, the report offers "Scan again". The API hands back the
-  // same scan if it finished in the last few minutes, so then we say when to try instead
-  // of reloading the same page.
+  // same scan if it finished in the last few minutes, so then we say how recent it is
+  // instead of reloading the same page. The API's reuse window is a server setting, so we
+  // don't promise a number of minutes here.
   const [scanningAgain, setScanningAgain] = useState(false);
   const [scanAgainMessage, setScanAgainMessage] = useState<string | null>(null);
-  async function scanAgain(origin: string) {
+  async function scanAgain(origin: string, finishedAt: string | null = null) {
     setScanningAgain(true);
     setScanAgainMessage(null);
     const result = await createScan(origin);
     setScanningAgain(false);
     if (!result.ok) return setScanAgainMessage(result.message);
     if (result.data.id === id) {
-      return setScanAgainMessage(
-        "We checked this site a few minutes ago. Try again in about 15 minutes for a fresh scan.",
-      );
+      return setScanAgainMessage(recentScanMessage(finishedAt));
     }
     router.push(`/scan/${result.data.id}`);
   }
 
   if (view.kind === "report") {
-    const { site_id: siteId, origin } = view.report.scan;
+    const { site_id: siteId, origin, finished_at: finishedAt } = view.report.scan;
     return (
       <ReportView
         report={view.report}
         onWatch={() => watch(siteId)}
         watching={watching}
         watchError={watchError}
-        onScanAgain={() => scanAgain(origin)}
+        onScanAgain={() => scanAgain(origin, finishedAt)}
         scanningAgain={scanningAgain}
         scanAgainMessage={scanAgainMessage}
       />
