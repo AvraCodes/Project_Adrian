@@ -67,7 +67,7 @@ def test_report_lists_problems_first_with_the_score_maths(
     assert by_check["C04"]["review_question"] is None
     assert by_check["C04"]["legal_basis"] == "Act s.6(1)"
     assert by_check["C04"]["fix_group"] == "forms"
-    assert report["duties_apply_from"] == "14 May 2027"
+    assert report["duties_apply_from"] == "May 2027"
     assert "not legal advice" in report["disclaimer"]
     # Saved by the worker at scan time (here: C08 crashed), not worked out from today's code.
     assert report["checks_not_run"] == ["C08"]

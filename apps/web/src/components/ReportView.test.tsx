@@ -41,7 +41,7 @@ describe("ReportView", () => {
     expect(within(scoreSection()).getByText("22")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Many serious gaps" })).toBeInTheDocument();
     expect(
-      screen.getByText(/Most of these duties apply from 14 May 2027\. Fixing them now/),
+      screen.getByText(/Most of these duties apply from May 2027\. Fixing them now/),
     ).toBeInTheDocument();
   });
 

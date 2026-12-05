@@ -193,4 +193,4 @@ fetches). The new home page and FAQ already say "May 2027" with no day.
 **Recommendation:** A now; B later if the exact day matters to buyers.
 **If no answer:** leave the report as is and change nothing in check logic (this is legal
 wording, so it waits for Avra).
-**Answer:** _pending_
+**Answer (2026-12-05):** A — show "May 2027" with no day (Avra). `DUTIES_APPLY_FROM` changed; L10 closed.

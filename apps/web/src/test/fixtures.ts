@@ -75,7 +75,7 @@ export const report: ReportOut = {
   ],
   checks_not_run: [],
   notice_draft: "# Privacy notice\n\nWe collect your name and email to deliver orders.",
-  duties_apply_from: "14 May 2027",
+  duties_apply_from: "May 2027",
   disclaimer: "Adrian finds compliance gaps. It is not legal advice.",
 };
 

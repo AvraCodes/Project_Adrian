@@ -521,6 +521,8 @@ Options:
 My recommendation: A. Someone opens the MeitY and eGazette PDFs in a browser (our fetcher is blocked).
 If no answer: A.
 ```
+**Answer (2026-12-05):** A (Avra, OPEN_QUESTIONS Q21). The report, home page and FAQ say
+"May 2027" with no day.
 
 ```
 DECISION NEEDED (L11): Raise C08 (privacy contact) from medium to high?

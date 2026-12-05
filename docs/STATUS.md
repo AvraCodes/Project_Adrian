@@ -24,6 +24,9 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- **"May 2027", no day** (`fix/may-2027`, Avra's answer to Q21 / L10): the report's
+  `duties_apply_from` is now "May 2027", matching the home page and FAQ. Tests and fixtures
+  updated; no check logic changed, so no ruleset bump.
 - **Check again** (`feat/recheck`, asked for by Avra): the report toolbar and every row on
   Recent scans can start a fresh scan of the same site and open it. Reuses the API's
   existing de-duplication (a site checked in the last ~15 min hands back that scan; the
