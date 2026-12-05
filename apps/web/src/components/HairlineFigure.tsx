@@ -156,7 +156,9 @@ export function HairlineFigure({
       role="img"
       aria-label={label}
       style={{ aspectRatio: `${cropWidth} / ${cropHeight}` }}
-      className={`relative w-full ${className}`}
+      // Clipped sideways only: the full stage overhangs the crop, which must never make the
+      // page scroll sideways on a phone, while the loupe may still rise above the box.
+      className={`relative w-full [overflow-x:clip] ${className}`}
     >
       <div
         ref={box}
