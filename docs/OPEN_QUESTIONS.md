@@ -194,3 +194,20 @@ fetches). The new home page and FAQ already say "May 2027" with no day.
 **If no answer:** leave the report as is and change nothing in check logic (this is legal
 wording, so it waits for Avra).
 **Answer (2026-12-05):** A — show "May 2027" with no day (Avra). `DUTIES_APPLY_FROM` changed; L10 closed.
+
+## Q22 — Order and scope after the M9 review *(zoom-out review, 2026-12-05)*
+DECISION NEEDED: what to build next, and whether two customer asks join v1.
+Context: [review-m9-2026-12-05](05-reviews/review-m9-2026-12-05.md). The design stack shipped
+ahead of M9 discovery (B1/B2) and scroll (C1), so real JavaScript-built sites still get
+1-page scans.
+Options:
+  A) Freeze frontend polish; next: a small fix PR (relaunch → partial result, wider
+     `recent_pages` masking), then `feat/m9-discovery`, then C1, then the §6 proof on the VM.
+     Afterwards: answer needs-review questions → rescore, white-label PDF cover. Pros: scans
+     become trustworthy first. Cons: no visible UI change for a few PRs.
+  B) Keep the current mix of UI and scanner work. Pros: visible progress. Cons: polished
+     reports on partial scans.
+  Also: OK to add a worker `mem_limit` and heartbeat healthcheck to
+  `deploy/docker-compose.prod.yml` (a deploy change)?
+My recommendation: A, and yes to the deploy change.
+If no answer: I'll start the small fix PR (no scope or deploy change in it).
