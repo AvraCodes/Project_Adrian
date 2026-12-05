@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from adrian.storage.media import REPO_ROOT, InvalidMediaKey, LocalMediaStore
+from adrian.storage.media import REPO_ROOT, InvalidMediaKey, LocalMediaStore, content_type_for
 
 
 def test_relative_store_path_is_anchored_at_repository_root() -> None:
@@ -69,3 +69,25 @@ def test_delete_prefix_refuses_the_store_root_and_traversal(tmp_path: Path, pref
     with pytest.raises(InvalidMediaKey):
         store.delete_prefix(prefix)
     assert store.path_for("scans/a/pages/1.png").exists()
+
+
+def test_store_saves_jpeg_screenshots_with_a_jpg_key(tmp_path: Path) -> None:
+    """M9 D1: new screenshots are JPEGs; the key's extension names the type."""
+    store = LocalMediaStore(tmp_path)
+
+    assert store.put("scans/a/pages/1.jpg", b"\xff\xd8jpeg", "image/jpeg") == "scans/a/pages/1.jpg"
+    assert content_type_for("scans/a/pages/1.jpg") == "image/jpeg"
+    assert content_type_for("scans/old/pages/1.png") == "image/png"
+    assert content_type_for("notes.txt") is None
+
+
+@pytest.mark.parametrize(
+    ("key", "content_type"),
+    [("1.png", "image/jpeg"), ("1.jpg", "image/png"), ("1.txt", "text/plain"), ("1", "image/png")],
+)
+def test_store_refuses_a_key_that_does_not_match_its_type(
+    tmp_path: Path, key: str, content_type: str
+) -> None:
+    """A wrong extension would make the media route serve the file as the wrong type."""
+    with pytest.raises(ValueError):
+        LocalMediaStore(tmp_path).put(key, b"bytes", content_type)

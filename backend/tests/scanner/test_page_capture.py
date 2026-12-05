@@ -100,8 +100,9 @@ def test_page_capture_records_forms_trackers_and_banner_without_values(
     signup = next(page for page in result.evidence.pages if page.url.endswith("/signup.html"))
     assert signup.forms[0].action.startswith("http://")
     assert any(field.default_checked for field in signup.forms[0].fields)
+    # Screenshots are JPEGs (M9 D1).
     assert len(screenshots) == 6 and all(
-        screenshot.startswith(b"\x89PNG") for screenshot in screenshots
+        screenshot.startswith(b"\xff\xd8\xff") for screenshot in screenshots
     )
 
 
