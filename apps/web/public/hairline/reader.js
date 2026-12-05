@@ -12,6 +12,11 @@
  * a hit test on the pages' resting centres along the row, and the loupe group
  * moved in the paint order to sit just in front of the page it reads.
  */
+// Adrian's only change to this vendored file: the code runs inside its own function,
+// so its top-level names (Cam, W, mount…) stay private. Without it, loading the
+// second figure on one visit (e.g. reader.js after loupe.js) fails with
+// "Identifier 'Cam' has already been declared" and that drawing never appears.
+(() => {
 const {
   Cam, clamp, facing, fillet, fit, hull, open, poly, proj, rad, rings, ringAt, rrect, run, seg,
   prism, put, solid, tdone, tset, tval, tween, disposer, mk, place, pointer, register,
@@ -180,3 +185,4 @@ hairline({
   tour: [[159, 191], [206, 168], [241, 150], null],
   mount,
 });
+})();

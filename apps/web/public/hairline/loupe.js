@@ -10,6 +10,11 @@
  * each lift, a hit test on the ground plane against the parts' resting
  * footprints, dashed drops behind each floating part, and a composed rest.
  */
+// Adrian's only change to this vendored file: the code runs inside its own function,
+// so its top-level names (Cam, W, mount…) stay private. Without it, loading the
+// second figure on one visit (e.g. reader.js after loupe.js) fails with
+// "Identifier 'Cam' has already been declared" and that drawing never appears.
+(() => {
 const {
   Cam, clamp, circ, extremes, facing, fit, open, prism, proj, rings, run, seg, unproj,
   spring, stepS, disposer, flatDot, mk, place, pointer, put, register, solid,
@@ -178,3 +183,4 @@ hairline({
   tour: [[178, 168], [223, 247], [264, 169], null],
   mount,
 });
+})();
