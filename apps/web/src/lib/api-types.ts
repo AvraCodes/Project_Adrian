@@ -529,6 +529,11 @@ export interface components {
              * @default false
              */
             reused: boolean;
+            /**
+             * Recent Pages
+             * @default []
+             */
+            recent_pages: string[];
         };
         /**
          * SiteOut

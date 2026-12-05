@@ -72,6 +72,18 @@ def path_of(url: str) -> str:
     return urlsplit(url).path or "/"
 
 
+def form_action_key(action: str, page_url: str) -> str:
+    """Where a form sends its data, as a path that is the same on every page it sits on.
+
+    A form with no action of its own posts back to the page it is on (capture records the
+    page URL), and a `javascript:` action is handled by a script. Neither says anything about
+    *which* form this is, so both give "" and the same footer form matches on every page.
+    """
+    if not action or action.lower().startswith("javascript:") or same_page(action, page_url):
+        return ""
+    return path_of(action)
+
+
 def notice_pages(pages: list[PageEvidence]) -> list[PageEvidence]:
     """The captured pages that are the privacy notice itself.
 

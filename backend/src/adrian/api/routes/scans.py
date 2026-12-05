@@ -16,9 +16,11 @@ Order of `POST /api/scans`:
 """
 
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -28,7 +30,7 @@ from sqlalchemy.orm import Session
 from adrian.api.rate_limit import scan_rate_limiter
 from adrian.api.schemas import ScanCreate, ScanOut
 from adrian.config import get_settings
-from adrian.db.models import JobKind, Scan, ScanStatus, ScanTrigger, Site
+from adrian.db.models import JobKind, Page, Scan, ScanStatus, ScanTrigger, Site
 from adrian.db.session import get_session
 from adrian.logs import safe_url
 from adrian.scanner.urls import canonical_origin, normalise_input
@@ -43,7 +45,50 @@ DbSession = Annotated[Session, Depends(get_session)]
 ACTIVE_STATUSES = (ScanStatus.QUEUED, ScanStatus.RUNNING)
 
 
-def to_scan_out(scan: Scan, origin: str, reused: bool = False) -> ScanOut:
+# The live scan view shows the last few pages read. Paths only, short, and with anything
+# that looks personal (an email, a reset token) masked: rule 13, show as little as possible.
+RECENT_PAGES_SHOWN = 5
+RECENT_PATH_MAX_CHARS = 80
+TOKEN_LIKE_SEGMENT = re.compile(r"^(?=.*\d)(?=.*[a-zA-Z])[A-Za-z0-9_-]{20,}$|^[0-9a-fA-F]{16,}$")
+
+
+def progress_path(url: str) -> str:
+    """A page address as the scan view shows it: `/privacy`, never host, query or fragment.
+
+    `/u/a%40b.com` becomes `/u/…` and `/reset/8f3a…` becomes `/reset/…`, so a link that
+    carries someone's email or a secret token never appears on screen.
+    """
+    path = urlsplit(url).path.split(";", 1)[0] or "/"
+    segments = [
+        "…" if "@" in unquote(segment) or TOKEN_LIKE_SEGMENT.match(segment) else segment
+        for segment in path.split("/")
+    ]
+    shown = "/".join(segments)
+    if len(shown) > RECENT_PATH_MAX_CHARS:
+        shown = shown[: RECENT_PATH_MAX_CHARS - 1] + "…"
+    return shown
+
+
+def recent_pages(session: Session, scan: Scan) -> list[str]:
+    """The last pages a running scan read, newest first. Empty outside a run.
+
+    Only the URL column is read (never the large evidence column), through the scan_id
+    index, so the web app's poll every 2 seconds stays cheap.
+    """
+    if scan.status != ScanStatus.RUNNING:
+        return []
+    urls = session.scalars(
+        select(Page.url)
+        .where(Page.scan_id == scan.id)
+        .order_by(Page.id.desc())
+        .limit(RECENT_PAGES_SHOWN)
+    ).all()
+    return [progress_path(url) for url in urls]
+
+
+def to_scan_out(
+    scan: Scan, origin: str, reused: bool = False, recent: list[str] | None = None
+) -> ScanOut:
     """Database row → API shape (the origin lives on the site row, so it's passed in)."""
     return ScanOut(
         id=scan.id,
@@ -60,6 +105,7 @@ def to_scan_out(scan: Scan, origin: str, reused: bool = False) -> ScanOut:
         started_at=scan.started_at,
         finished_at=scan.finished_at,
         reused=reused,
+        recent_pages=recent or [],
     )
 
 
@@ -207,4 +253,4 @@ def get_scan(scan_id: uuid.UUID, session: DbSession) -> ScanOut:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Scan not found.")
     scan, origin = row
-    return to_scan_out(scan, origin)
+    return to_scan_out(scan, origin, recent=recent_pages(session, scan))
