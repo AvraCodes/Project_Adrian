@@ -34,3 +34,9 @@ DPDP check violation.
 `hostile/` is not a DPDP fixture and is not part of the tables above. Its `index.html` freezes
 the browser with an endless script loop, to prove a scan still stops at its hard deadline;
 `calm.html` is an ordinary page captured around it.
+
+`spa-shop/` (M9 B1) is a site whose links exist only after JavaScript runs: `index.html` has
+no `<a>` at all, and `footer.js` adds a footer linking `/privacy-policy.html`, `/contact.html`,
+`/grievance.html`, a robots-disallowed `/blocked.html` and a `/catalogue.pdf`. Discovery reads
+raw HTML and finds only the home page; capture must follow the rendered footer, capture the
+three legal pages (so C01 and C08 pass), and never visit the blocked page or the PDF.

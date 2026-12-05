@@ -16,7 +16,7 @@ import pytest
 
 from adrian.checks import run_all
 from adrian.scanner import egress_proxy, net_guard
-from adrian.scanner.crawler import crawl_site
+from adrian.scanner.crawler import CaptureQueue, LinkChecker, crawl_site
 from adrian.scanner.evidence import EnrichedSiteEvidence
 from adrian.scanner.page_capture import capture_pages
 
@@ -45,6 +45,17 @@ BAD_SHOP_EXPECTED = {
 
 def scan_fixture(name: str, serve_fixture_site, monkeypatch: pytest.MonkeyPatch) -> set:
     """Crawl, capture and check one fixture site; return its problems as (check, page, result)."""
+    problems, _captured = scan_fixture_pages(name, serve_fixture_site, monkeypatch)
+    return problems
+
+
+def scan_fixture_pages(
+    name: str, serve_fixture_site, monkeypatch: pytest.MonkeyPatch
+) -> tuple[set, list[str]]:
+    """As `scan_fixture`, plus the paths of the pages captured, in order.
+
+    Capture runs through a CaptureQueue with rendered-link harvesting, as the worker does
+    (M9 B1)."""
     real_resolve = net_guard.resolve_host
     real_connect = egress_proxy.socket.create_connection
 
@@ -70,14 +81,25 @@ def scan_fixture(name: str, serve_fixture_site, monkeypatch: pytest.MonkeyPatch)
             "page_timeout_s": 10,
         }
         plan = crawl_site(origin, max_pages=30, polite_delay_s=0, **settings)
-        captured = capture_pages(
+        checker = LinkChecker(
             origin,
-            plan.urls,
-            pages_found=plan.pages_found,
-            allow_private=True,
-            polite_delay_s=0,
-            **settings,
+            plan.robots,
+            proxy_url=proxy.url,
+            user_agent="AdrianBot-Test/1.0",
+            page_timeout_s=10,
         )
+        queue = CaptureQueue(plan, origin, max_pages=30, check_link=checker)
+        with checker:
+            captured = capture_pages(
+                origin,
+                queue,
+                on_links=queue.add_links,
+                is_important=queue.is_important,
+                pages_found=plan.pages_found,
+                allow_private=True,
+                polite_delay_s=0,
+                **settings,
+            )
     run = run_all(EnrichedSiteEvidence(evidence=captured.evidence))
     assert run.crashed_checks == []
     problems = Counter(
@@ -87,7 +109,8 @@ def scan_fixture(name: str, serve_fixture_site, monkeypatch: pytest.MonkeyPatch)
     )
     # A check reporting the same problem twice would count it twice in the score.
     assert [key for key, count in problems.items() if count > 1] == [], "duplicate findings"
-    return set(problems)
+    captured_paths = [page.url.removeprefix(origin) for page in captured.evidence.pages]
+    return set(problems), captured_paths
 
 
 def test_bad_shop_produces_exactly_the_planted_findings(
@@ -103,3 +126,16 @@ def test_good_shop_has_no_problems(
     chromium_available, serve_fixture_site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert scan_fixture("good-shop", serve_fixture_site, monkeypatch) == set()
+
+
+def test_links_built_by_javascript_are_followed(
+    chromium_available, serve_fixture_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M9 B1: spa-shop's HTML has no links; its footer is built by a script. The legal pages
+    in that footer are captured, robots.txt still applies, and files are not visited."""
+    problems, captured = scan_fixture_pages("spa-shop", serve_fixture_site, monkeypatch)
+
+    assert captured[0] == "/"
+    assert {"/privacy-policy.html", "/contact.html", "/grievance.html"} <= set(captured)
+    assert "/blocked.html" not in captured and "/catalogue.pdf" not in captured
+    assert not {problem for problem in problems if problem[0] in {"C01", "C08"}}

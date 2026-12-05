@@ -25,6 +25,7 @@ import statistics
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from sqlalchemy import cast, delete, func, select, update
@@ -42,7 +43,12 @@ from adrian.reporting.fingerprint import fingerprint
 from adrian.reporting.score import score
 from adrian.rules.links import path_of
 from adrian.scanner.blocking import BOT_WALL_REASONS, SlowDownTracker, classify_unreadable_page
-from adrian.scanner.crawler import CrawlPlan, crawl_site, is_important_page
+from adrian.scanner.crawler import (
+    CaptureQueue,
+    CrawlPlan,
+    LinkChecker,
+    crawl_site,
+)
 from adrian.scanner.egress_proxy import EgressProxy
 from adrian.scanner.evidence import EnrichedSiteEvidence, PageEvidence
 from adrian.scanner.page_capture import POLITE_DELAY_SECONDS, CaptureResult, capture_pages
@@ -298,6 +304,19 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
                 page_timeout_s=settings.scan_page_timeout_seconds,
                 deadline=deadline,
             )
+        # Capture visits the plan's pages and adds links it finds in the rendered pages, so
+        # sites that build their links in JavaScript aren't one-page scans (M9 B1).
+        # Each new link is checked first (LinkChecker): no redirect into a page robots.txt
+        # disallows, no error pages or files.
+        link_checker = LinkChecker(
+            origin,
+            plan.robots,
+            proxy_url=proxy.url,
+            user_agent=settings.scan_user_agent,
+            page_timeout_s=settings.scan_page_timeout_seconds,
+            deadline=deadline,
+        )
+        capture_queue = CaptureQueue(plan, origin, settings.scan_max_pages, link_checker)
 
         def save_page(evidence, screenshot: bytes) -> None:
             nonlocal scanned
@@ -322,7 +341,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
             session.execute(
                 update(Scan)
                 .where(Scan.id == scan_id)
-                .values(pages_found=plan.pages_found, pages_scanned=scanned)
+                .values(pages_found=capture_queue.pages_found, pages_scanned=scanned)
             )
             session.commit()
             renew_lease()
@@ -335,10 +354,10 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
         # When discovery was already told to stop (a second "slow down"), we visit nothing
         # more: the site wants us gone (rule 9). The note then explains the empty report.
         set_log_field(stage="capture")
-        with meter.stage("capture"):
+        with meter.stage("capture"), link_checker:
             captured = capture_pages(
                 origin,
-                () if plan.rate_limited else plan.urls,
+                () if plan.rate_limited else capture_queue,
                 pages_found=plan.pages_found,
                 proxy_url=proxy.url,
                 user_agent=settings.scan_user_agent,
@@ -350,8 +369,12 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
                 polite_delay_s=max(POLITE_DELAY_SECONDS, plan.crawl_delay_s),
                 on_page=save_page,
                 slow_down=slow_down,
-                is_important=lambda url: is_important_page(url, origin),
+                # Address or link words: a "Privacy policy" link at /p is important too.
+                is_important=capture_queue.is_important,
+                on_links=capture_queue.add_links,
             )
+        # From here on, "pages found" includes the pages the rendered links led to.
+        plan = replace(plan, pages_found=capture_queue.pages_found)
         # Keep page discovery progress even if the deadline expires before Chromium starts.
         session.execute(update(Scan).where(Scan.id == scan_id).values(pages_found=plan.pages_found))
         session.commit()
@@ -369,7 +392,9 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
     # Stage 2 (ADR-0011): enrich. With an API key and budget left, the AI adds notes the
     # interpretive checks prefer; without, checks use their keyword rules. Never fails a scan.
     set_log_field(stage="enrich")
-    evidence = captured.evidence.model_copy(update={"error_pages": dict(plan.error_pages)})
+    evidence = captured.evidence.model_copy(
+        update={"error_pages": dict(plan.error_pages), "pages_found": plan.pages_found}
+    )
     with meter.stage("enrich"):
         enrichment = enrich(
             evidence,
