@@ -27,7 +27,7 @@ from adrian.checks.base import (
     finding_for,
     register,
 )
-from adrian.rules.personal_data import describe, field_key, is_sensitive_id
+from adrian.rules.personal_data import describe, field_key, field_label, is_sensitive_id
 from adrian.scanner.evidence import EnrichedSiteEvidence
 
 PURPOSE_WORDS = re.compile(
@@ -96,7 +96,7 @@ class DataMinimisation:
                         kind = re.compile(re.escape(field.label), re.IGNORECASE)
                     if kind is not None and _reason_given(page.visible_text, kind):
                         continue
-                    label = field.label or field_key(field)
+                    label = field_label(field)  # label, then placeholder, then name (QA B17)
                     findings.append(
                         finding_for(
                             self.meta,

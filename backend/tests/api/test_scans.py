@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from adrian.api.routes import scans as scans_route
 from adrian.config import get_settings
-from adrian.db.models import Job, JobKind, Scan, ScanStatus, Site
+from adrian.db.models import Job, JobKind, Page, Scan, ScanStatus, Site
 from adrian.worker import queue
 
 ORIGIN = "https://shop.example.in"
@@ -251,3 +251,51 @@ def test_get_unknown_scan_is_404(client: TestClient) -> None:
 
 def test_get_scan_with_malformed_id_is_422(client: TestClient) -> None:
     assert client.get("/api/scans/not-a-uuid").status_code == 422
+
+
+# --- recent_pages: the live scan view (frontend round 2, point 2a) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("https://shop.example.in", "/"),
+        ("https://shop.example.in/p?email=a@b.c#x", "/p"),
+        ("https://user:pw@shop.example.in/contact", "/contact"),
+        ("https://shop.example.in/a;jsessionid=1", "/a"),
+        ("https://shop.example.in/u/a%40b.com", "/u/…"),
+        ("https://shop.example.in/reset/8f3a9c2b1d4e5f60718293a4", "/reset/…"),
+        ("https://shop.example.in/collections/summer-dresses", "/collections/summer-dresses"),
+    ],
+)
+def test_progress_path_shows_only_a_safe_path(url: str, shown: str) -> None:
+    assert scans_route.progress_path(url) == shown
+
+
+def test_progress_path_is_capped() -> None:
+    shown = scans_route.progress_path("https://shop.example.in/" + "a/" * 150)
+    assert len(shown) == scans_route.RECENT_PATH_MAX_CHARS and shown.endswith("…")
+
+
+def test_a_running_scan_lists_its_last_five_pages_newest_first(
+    client: TestClient, session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    scan = make_scan(status=ScanStatus.RUNNING)
+    for number in range(1, 8):
+        session.add(Page(scan_id=scan.id, url=f"https://x.example.in/p{number}?q=secret"))
+    session.commit()
+
+    body = client.get(f"/api/scans/{scan.id}").json()
+
+    assert body["recent_pages"] == ["/p7", "/p6", "/p5", "/p4", "/p3"]
+
+
+@pytest.mark.parametrize("state", [ScanStatus.QUEUED, ScanStatus.DONE])
+def test_recent_pages_is_empty_outside_a_run(
+    client: TestClient, session: Session, make_scan: Callable[..., Scan], state: ScanStatus
+) -> None:
+    scan = make_scan(status=state)
+    session.add(Page(scan_id=scan.id, url="https://x.example.in/privacy"))
+    session.commit()
+
+    assert client.get(f"/api/scans/{scan.id}").json()["recent_pages"] == []

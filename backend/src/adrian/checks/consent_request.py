@@ -18,7 +18,9 @@ from adrian.scanner.evidence import FieldEvidence, FormEvidence
 CONSENT_WORDS = re.compile(
     r"consent|marketing|newsletter|offer|(?<![a-z])updates(?![a-z])|product update|promot"
     r"|subscri|communicat|whatsapp|sms"
-    r"|notif|partner|shar(e|ing)|personali[sz]|advert|privacy|personal data",
+    # "share" must stand alone: "Microsoft SharePoint" or "shareholder" is not about
+    # sharing data (QA B4: it gave rtcamp a wrong critical fail).
+    r"|notif|partner|(?<![a-z])shar(e|ing)(?![a-z])|personali[sz]|advert|privacy|personal data",
     re.IGNORECASE,
 )
 # "I agree" / "I accept" is consent only when it isn't just about the terms of a sale
