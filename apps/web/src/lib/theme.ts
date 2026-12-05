@@ -52,9 +52,8 @@ export function chooseTheme(theme: Theme): void {
 }
 
 // The same steps as storedTheme() + systemTheme() + applyTheme(), as plain JavaScript text
-// for the inline <head> script (it runs before React and before any module loads).
-export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(
-  THEME_STORAGE_KEY,
-)});if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.dataset.theme=t;var c=${JSON.stringify(
-  THEME_BAR_COLOURS,
-)}[t];document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.removeAttribute("media");m.setAttribute("content",c)})}catch(e){}})();`;
+// for the inline <head> script (it runs before React and before any module loads). The key
+// and colours are written out literally rather than spliced in, so the script is fixed text;
+// theme.test.ts checks they still match THEME_STORAGE_KEY and THEME_BAR_COLOURS.
+export const THEME_SCRIPT =
+  '(function(){try{var t=localStorage.getItem("adrian-theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.dataset.theme=t;var c=t==="dark"?"#121214":"#FFFFFF";document.querySelectorAll(\'meta[name="theme-color"]\').forEach(function(m){m.removeAttribute("media");m.setAttribute("content",c)})}catch(e){}})();';
