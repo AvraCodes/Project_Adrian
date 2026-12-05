@@ -107,6 +107,48 @@
   .disclosure-panel:not([hidden]) { animation: panel-open var(--dur-mid) var(--ease-out); }
 }
 
+/* The mark in the header draws itself once when a page is fully loaded: the chevron's
+   stroke runs from one foot to the other (pathLength="1" makes the length 1), then the
+   lens settles into place. Moving between pages keeps the header, so it doesn't repeat. */
+@keyframes mark-draw {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+@keyframes mark-lens {
+  from { transform: scale(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark-draw .mark-stroke { animation: mark-draw 600ms var(--ease-out) both; }
+  .mark-draw .mark-lens {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mark-lens var(--dur-mid) 450ms var(--ease-out) both;
+  }
+}
+
+/* Scan page: the lens moves slowly over the page outline while a scan runs, rests while
+   it waits its turn, and stays still for reduced motion. */
+@keyframes lens-sweep {
+  0%, 100% { transform: translate(0, 0); }
+  22% { transform: translate(52px, 22px); }
+  45% { transform: translate(4px, 64px); }
+  70% { transform: translate(58px, 86px); }
+  85% { transform: translate(14px, 112px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lens-move { animation: lens-sweep 12s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+  .lens-paused .lens-move { animation-play-state: paused; }
+}
+
+/* Scan page: a page that has just been read slides into the list and draws its tick. */
+@keyframes ticker-in {
+  from { transform: translateY(-8px); opacity: 0.3; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ticker-row { animation: ticker-in var(--dur-mid) var(--ease-out); }
+  .ticker-row .ticker-tick { animation: mark-draw var(--dur-mid) 120ms var(--ease-out) both; }
+}
+
 /* Print: "Download PDF" gives a clean report. No site header or buttons, black on white,
    and findings never split across pages. The report adds its own print-only cover. */
 @media print {

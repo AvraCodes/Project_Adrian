@@ -24,6 +24,13 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- Live scan view (`feat/live-scan`, round-2 plan PR 4): site name, stage line derived on
+  the client ("Finding pages → Reading pages 7 of 18 → Checking → Scoring"), progress bar,
+  five fixed ticker rows of the last pages read (`recent_pages`, optional until the API PR
+  lands), "Usually a few minutes. Safe to leave…" with Copy link, a queued state, and the
+  lens moving over a page outline. Only stage changes are announced. The header mark draws
+  once on load. Everything is still under reduced motion (`make web-check`). First Load JS:
+  `/scan/[id]` 122 kB.
 - Wide layout and two-column report (`feat/wide-report`, round-2 plan PR 2): frame up to
   100rem with clamp gutters; at ≥1100px the report has a rail (score object, "Fix these
   first", a sticky section index that marks where you are) and findings on the right, with

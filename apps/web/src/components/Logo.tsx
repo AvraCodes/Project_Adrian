@@ -16,7 +16,8 @@ const WORDMARK = "M12.1 0 542.3 -1490H887.3L1415.8 0H1114.5L859.3 -771.3Q819.2 -
 
 // title is what screen readers hear. Pass title="" when the logo sits next to words that
 // already say "Adrian", and it is hidden from screen readers instead.
-type LogoProps = { className?: string; title?: string };
+// drawOnLoad: the header's lockup draws its mark once when the page loads (globals.css).
+type LogoProps = { className?: string; title?: string; drawOnLoad?: boolean };
 
 function a11y(title: string) {
   return title ? { role: "img", "aria-label": title } : { "aria-hidden": true };
@@ -28,13 +29,15 @@ function MarkShapes() {
     <>
       <path
         d={CHEVRON}
+        pathLength={1}
+        className="mark-stroke"
         fill="none"
         stroke="currentColor"
         strokeWidth="4.4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="21.6" r="2.7" className="fill-accent" />
+      <circle cx="16" cy="21.6" r="2.7" className="mark-lens fill-accent" />
     </>
   );
 }
@@ -49,9 +52,9 @@ export function Mark({ className, title = "Adrian" }: LogoProps) {
 }
 
 /** The mark followed by the word "Adrian". Set its height with className (e.g. h-6 w-auto). */
-export function Lockup({ className, title = "Adrian" }: LogoProps) {
+export function Lockup({ className = "", title = "Adrian", drawOnLoad = false }: LogoProps) {
   return (
-    <svg viewBox="0 -120 570.6 140" {...a11y(title)} className={className}>
+    <svg viewBox="0 -120 570.6 140" {...a11y(title)} className={`${drawOnLoad ? "mark-draw" : ""} ${className}`}>
       <g transform="translate(0 -116) scale(4.125)">
         <MarkShapes />
       </g>
