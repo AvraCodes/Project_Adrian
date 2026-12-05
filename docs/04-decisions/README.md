@@ -32,6 +32,7 @@ write a new ADR that supersedes it and link both ways.
 | 0025 | [Frontend component tests with Vitest](ADR-0025-frontend-component-tests.md) | Accepted |
 | 0026 | [Host the pilot on one Mumbai VM](ADR-0026-hosting-one-mumbai-vm.md) | Accepted |
 | 0027 | [Brand direction "Clarity"](ADR-0027-brand-direction.md) | Accepted |
+| 0028 | [Scan quality before polish; cap and watch the worker](ADR-0028-scan-quality-before-polish.md) | Accepted |
 
 ## Template
 

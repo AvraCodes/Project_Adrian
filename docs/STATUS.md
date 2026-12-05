@@ -3,10 +3,11 @@
 *Update in every PR. Newest information at the top of each section.*
 
 **Current milestone:** M7 — Hardening (in progress; the real-world run waits for the Q5 site list)
-**Last review:** [M7 review, 2026-12-04](05-reviews/review-m7-2026-12-04.md) + [CTO/backend view by Codex](05-reviews/review-m7-codex-2026-12-04.md).
-Codex findings: ownership re-check (#24), "Scan now" freshness (#27), production startup
-guard, client IP behind the proxy, URL-free logs and the metadata block (#26); logins, atomic
-AI budget, shared media store and network egress isolation are pre-launch gates ("Noticed")
+**Last review:** [M9 + frontend round 2, 2026-12-05](05-reviews/review-m9-2026-12-05.md).
+Top risks: partial scans on real sites (M9 B1/B2, C1, VM memory), a failed browser relaunch
+fails the scan and `recent_pages` masking misses some tokens, and needs-review findings can't
+be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-04.md) +
+[Codex](05-reviews/review-m7-codex-2026-12-04.md).
 
 ## Milestones
 
@@ -21,7 +22,7 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
-| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
 - **Review M9 fixes** (`fix/review-m9`, ADR-0028, Avra's Q22 answer): a browser that fails to
@@ -41,8 +42,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - `/checks` (`feat/checks-page`, round-2 plan PR 5): every check as look for → what you'll
   see → how to fix, legal basis last (from the API only), grouped "Adrian proves it" /
   "Adrian flags it, you confirm", anchors `#c01`…, hourly revalidation with the built-in
-  list as fallback. **The "what you'll see" and "how to fix" wording in
-  `lib/check-guides.ts` is a DRAFT awaiting compliance-analyst sign-off.** First Load JS
+  list as fallback. The "what you'll see" and "how to fix" wording in
+  `lib/check-guides.ts` was signed off by the compliance-analyst (2d718a2). First Load JS
   102 kB.
 - Live scan view (`feat/live-scan`, round-2 plan PR 4): site name, stage line derived on
   the client ("Finding pages → Reading pages 7 of 18 → Checking → Scoring"), progress bar,
