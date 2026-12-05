@@ -195,7 +195,7 @@ fetches). The new home page and FAQ already say "May 2027" with no day.
 wording, so it waits for Avra).
 **Answer (2026-12-05):** A — show "May 2027" with no day (Avra). `DUTIES_APPLY_FROM` changed; L10 closed.
 
-## Q22 — Order and scope after the M9 review *(zoom-out review, 2026-12-05)*
+## Q22 — Order and scope after the M9 review *(zoom-out review, 2026-12-05, answered)*
 DECISION NEEDED: what to build next, and whether two customer asks join v1.
 Context: [review-m9-2026-12-05](05-reviews/review-m9-2026-12-05.md). The design stack shipped
 ahead of M9 discovery (B1/B2) and scroll (C1), so real JavaScript-built sites still get
@@ -211,3 +211,4 @@ Options:
   `deploy/docker-compose.prod.yml` (a deploy change)?
 My recommendation: A, and yes to the deploy change.
 If no answer: I'll start the small fix PR (no scope or deploy change in it).
+**Answer (Avra, 2026-12-05):** A, and yes to the worker memory limit and healthcheck. See ADR-0028.
