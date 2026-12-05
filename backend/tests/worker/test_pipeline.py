@@ -34,8 +34,9 @@ from adrian.scanner.page_capture import CaptureResult
 from adrian.storage.media import LocalMediaStore
 from adrian.worker import pipeline
 
-# The smallest bytes our media store accepts as a PNG screenshot for these offline tests.
+# Stand-in screenshot bytes for these offline tests (old scans saved PNGs, new ones JPEGs).
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"test screenshot"
+JPEG_BYTES = b"\xff\xd8\xff" + b"test screenshot"
 
 
 @pytest.fixture(autouse=True)
@@ -107,7 +108,7 @@ def test_retried_scan_clears_leftover_rows_and_finishes(
     assert finished.status == ScanStatus.DONE
     assert finished.started_at is not None and finished.finished_at is not None
     assert finished.pages_found == 1 and finished.pages_scanned == 1
-    assert "capture" in finished.stage_timings
+    assert {"discovery", "capture", "enrich", "checks"} <= finished.stage_timings.keys()
     assert renewals, "the pipeline should renew its lease while working"
 
 
@@ -119,7 +120,7 @@ def test_screenshot_bytes_are_saved_through_the_media_store(
 ) -> None:
     # A capture that returns real screenshot bytes for its page.
     def capture(origin, urls, *, pages_found, on_page, **_kwargs):
-        on_page(PageEvidence(url=urls[0], title="With screenshot"), PNG_BYTES)
+        on_page(PageEvidence(url=urls[0], title="With screenshot"), JPEG_BYTES)
         return CaptureResult(SiteEvidence(origin=origin, pages_found=pages_found), False)
 
     monkeypatch.setattr(pipeline, "capture_pages", capture)
@@ -128,9 +129,17 @@ def test_screenshot_bytes_are_saved_through_the_media_store(
     pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
 
     page = session.execute(select(Page).where(Page.scan_id == scan.id)).scalar_one()
-    assert page.screenshot_key == f"scans/{scan.id}/pages/1.png"
+    # M9 D1: screenshots are JPEGs with a `.jpg` key, and the scan records their size.
+    assert page.screenshot_key == f"scans/{scan.id}/pages/1.jpg"
     saved = LocalMediaStore(media_dir).path_for(page.screenshot_key)
-    assert saved.read_bytes() == PNG_BYTES
+    assert saved.read_bytes() == JPEG_BYTES
+    session.expire_all()
+    screenshots = session.get_one(Scan, scan.id).stage_timings["screenshots"]
+    assert screenshots == {
+        "count": 1,
+        "median_kb": round(len(JPEG_BYTES) / 1024, 1),
+        "max_kb": round(len(JPEG_BYTES) / 1024, 1),
+    }
 
 
 def test_retry_deletes_the_earlier_attempts_screenshots(

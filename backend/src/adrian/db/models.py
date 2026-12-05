@@ -179,7 +179,9 @@ class Scan(Base):
     region: Mapped[str] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Seconds spent per stage, e.g. {"capture": 41.2, "enrich": 8.0, "check": 0.1}.
+    # Seconds spent per stage, e.g. {"discovery": 3.0, "capture": 41.2, "enrich": 8.0,
+    # "checks": 0.1}, plus "peak_mb" (peak memory per stage, Linux only) and "screenshots"
+    # (count, median_kb, max_kb) when measured (worker/stage_meter.py, M9 D3).
     stage_timings: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )

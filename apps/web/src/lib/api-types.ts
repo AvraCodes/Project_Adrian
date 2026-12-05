@@ -253,7 +253,7 @@ export interface paths {
         };
         /**
          * Get Media
-         * @description Serve a stored PNG by key; invalid or missing keys are indistinguishable to callers.
+         * @description Serve a stored screenshot by key; invalid or missing keys look the same to callers.
          */
         get: operations["get_media_media__key__get"];
         put?: never;
