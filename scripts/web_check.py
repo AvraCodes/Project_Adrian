@@ -233,6 +233,11 @@ def answer_api(route: Route) -> None:
 # --- Pages and the checks run on them ----------------------------------------------------
 
 # (name for the output, path). /checks is skipped with a note until it exists.
+# Resolves once every finite animation on the page has finished.
+SETTLE_ANIMATIONS = """() => Promise.all(document.getAnimations()
+  .filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity)
+  .map((a) => a.finished.catch(() => undefined)))"""
+
 PAGES = [
     ("home", "/"),
     ("checks", "/checks"),
@@ -289,9 +294,11 @@ def open_page(browser: Browser, url: str, width: int, height: int, **context_opt
     context = browser.new_context(viewport={"width": width, "height": height}, **context_options)
     page = context.new_page()
     page.route("**/api/scans/**", answer_api)
-    page.goto(url, wait_until="load")
-    # Let client components fetch and draw, and one-off entrance motion finish.
-    page.wait_for_timeout(1500)
+    # Wait until the network is quiet (client components have fetched), the page's heading
+    # is drawn, and every one-off animation has finished (looping ones are left alone).
+    page.goto(url, wait_until="networkidle")
+    page.wait_for_selector("main h1")
+    page.evaluate(SETTLE_ANIMATIONS)
     return page
 
 
@@ -417,7 +424,11 @@ def main() -> int:
             if name not in wanted:
                 continue
             if not exists(browser, base + path):
-                results.add(None, f"{name}: skipped", f"{path} not built yet")
+                # Only /checks may be missing (it arrives later in round 2); any other 404 fails.
+                if name == "checks":
+                    results.add(None, f"{name}: skipped", f"{path} not built yet")
+                else:
+                    results.add(False, f"{name}: page exists", f"{path} returned 404")
                 continue
             present.add(name)
             check_page(browser, base, name, path, results)

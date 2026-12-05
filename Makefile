@@ -58,4 +58,4 @@ types:  ## regenerate apps/web/src/lib/api-types.ts from the API's OpenAPI schem
 # and the report's print layout. Exits non-zero if any fail. SHOTS=dir also saves
 # screenshots at 390/1024/1440/1920 px in light and dark.
 web-check:  ## assert web layout rules in a real browser (URL=..., SHOTS=dir)
-	cd backend && uv run python ../scripts/web_check.py $(or $(URL),http://localhost:3000) $(if $(SHOTS),--shots $(SHOTS))
+	cd backend && uv run python ../scripts/web_check.py "$(or $(URL),http://localhost:3000)" $(if $(SHOTS),--shots "$(SHOTS)")
