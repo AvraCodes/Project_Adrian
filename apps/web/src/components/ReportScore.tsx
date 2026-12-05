@@ -99,7 +99,7 @@ function FixFirst({ report, linkFindings }: { report: ReportOut; linkFindings: b
                 <CertaintyTag result={deduction.result} />
                 {where ? (
                   <span>
-                    <span className="font-mono">{where}</span>
+                    <span className="font-mono break-all">{where}</span>
                     {deduction.pages > 1 ? ` and ${deduction.pages - 1} more` : ""}
                   </span>
                 ) : null}
