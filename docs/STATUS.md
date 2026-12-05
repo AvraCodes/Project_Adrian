@@ -242,6 +242,13 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   severity; review file names are dated; web env vars live in `apps/web/.env.local`).
 - Architecture review (18 findings weighted; 16 fixed in the plan, 2 designed for later); ADRs 0010–0014 added.
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
+- M9 D (survive 1 GB, `feat/m9-light-capture`): screenshots are a JPEG (quality 60) of the
+  top ≤ 5000 px at 1280 px wide; old PNGs are still served with their own type. Chromium is
+  replaced every 8 pages and right after a page freezes or crashes (fresh watchdog each time),
+  runs with `--disable-gpu --renderer-process-limit=2`, and never downloads video/audio (kept
+  as evidence, "blocked by Adrian"). Each scan stores seconds and peak MB per stage plus
+  screenshot sizes in `stage_timings`. Local 1 GB proof (`deploy/memtest/run.sh`): peak 522
+  MB, ~51 s, no OOM. Still to prove on the VM: the 4 real sites and screenshot size targets.
 
 ## In progress
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
