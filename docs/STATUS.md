@@ -25,6 +25,13 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **Review M9 fixes** (`fix/review-m9`, ADR-0028, Avra's Q22 answer): a browser that fails to
+  restart mid-scan (out of memory) now keeps the pages already read as a partial scan; the
+  live view's `recent_pages` also masks JWTs, base64 tokens, percent-encoded tokens,
+  double-encoded emails and phone numbers; "Check again" says how long ago the site was
+  checked instead of a fixed "15 minutes". Deploy: the worker is capped at 700 MB (1 GB with
+  swap), beats a heartbeat every loop round, restarts itself after 15 minutes without one,
+  and Docker shows its health. Backend 616 passed, web 85 passed.
 - **"May 2027", no day** (`fix/may-2027`, Avra's answer to Q21 / L10): the report's
   `duties_apply_from` is now "May 2027", matching the home page and FAQ. Tests and fixtures
   updated; no check logic changed, so no ruleset bump.

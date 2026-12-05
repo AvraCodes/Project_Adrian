@@ -96,6 +96,9 @@ source ~/.bashrc   # then: dc ps -a, dc logs -f worker, dc restart worker
 - **Back up the database** (run daily; copy the file off the server now and then):
   `docker compose --env-file deploy/production.env -f deploy/docker-compose.prod.yml exec -T db pg_dump -U adrian adrian | gzip > ~/adrian-$(date +%F).sql.gz`
 - **Restart one part:** `dc restart worker`.
+- **Is the worker alive?** `dc ps worker` shows `healthy` while its loop keeps running. It
+  is capped at 700 MB of memory (ADR-0028), and if its loop stops for 15 minutes it restarts
+  itself; `dc logs --tail 50 worker` shows why.
 - **Stop everything:** `dc down` (data stays
   in Docker volumes; `down -v` would delete it).
 

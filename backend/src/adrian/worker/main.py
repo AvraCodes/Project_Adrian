@@ -10,6 +10,8 @@ couple of seconds it:
   2. claims the oldest due job,
   3. runs the scan pipeline for it, then marks the job done, or failed (retried later).
 
+A heartbeat each round lets a watchdog restart the worker if the loop ever hangs.
+
 Stopping: Ctrl-C (SIGINT) or SIGTERM asks the loop to stop. A scan that is already running
 is finished first, so we never leave a half-done job behind on a normal shutdown.
 
@@ -33,6 +35,7 @@ from adrian.logs import log_fields, setup_logging
 from adrian.scanner.verify import verify_site
 from adrian.storage.media import LocalMediaStore
 from adrian.worker import pipeline, queue, retention, scheduler
+from adrian.worker.heartbeat import Heartbeat
 
 logger = logging.getLogger("adrian.worker")
 
@@ -142,12 +145,21 @@ def run_cleanup(session_factory: sessionmaker[Session]) -> None:
         )
 
 
-def run_forever(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
-    """Keep running rounds until `stop` is set. Unexpected loop errors are logged, not fatal."""
+def run_forever(
+    session_factory: sessionmaker[Session],
+    stop: threading.Event,
+    heartbeat: Heartbeat | None = None,
+) -> None:
+    """Keep running rounds until `stop` is set. Unexpected loop errors are logged, not fatal.
+
+    Each round starts with a heartbeat, so a loop that hangs is noticed (worker/heartbeat.py).
+    """
     # The scheduler and the cleanup run at start-up, then every SCHEDULE_EVERY_SECONDS and
     # CLEANUP_EVERY_SECONDS. Each is safe to run on several workers at once.
     next_schedule = next_cleanup = time.monotonic()
     while not stop.is_set():
+        if heartbeat is not None:
+            heartbeat.beat()
         try:
             if time.monotonic() >= next_schedule:
                 next_schedule = time.monotonic() + scheduler.SCHEDULE_EVERY_SECONDS
@@ -183,8 +195,13 @@ def main() -> None:
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
 
+    # A watchdog restarts the worker if the loop stops making progress (worker/heartbeat.py).
+    heartbeat = Heartbeat()
+    heartbeat.beat()
+    heartbeat.start_watchdog(stop)
+
     logger.info("Worker started; polling the job queue every %.0f s", POLL_SECONDS)
-    run_forever(get_session_factory(), stop)
+    run_forever(get_session_factory(), stop, heartbeat)
     logger.info("Worker stopped")
 
 
