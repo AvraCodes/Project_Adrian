@@ -22,7 +22,7 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
-| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E and design round 2 merged; B (discovery), C1 (scroll) and the §6 proof open | #38, #39, #40–#46 |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
 - **"May 2027", no day** (`fix/may-2027`, Avra's answer to Q21 / L10): the report's
