@@ -8,7 +8,10 @@ It must also respect the scan deadline during slow downloads, follow robots.txt 
 """
 
 import time
+from dataclasses import replace
 from pathlib import Path
+
+import pytest
 
 from adrian.scanner import crawler
 from adrian.scanner.crawler import CrawlPlan, crawl_site
@@ -375,3 +378,61 @@ def test_the_host_name_never_makes_a_page_important() -> None:
         "https://supportsmall.in/shop/a", "https://supportsmall.in"
     )
     assert crawler._page_priority("https://legalkart.com/privacy", "", False) == 0
+
+
+# --- CaptureQueue: pages found in rendered pages (M9 B1) ------------------------------
+
+
+def _queue_plan(**changes) -> CrawlPlan:
+    base = CrawlPlan(
+        urls=("https://shop.example.in/", "https://shop.example.in/about"),
+        pages_found=2,
+        priorities=(-1, 6),
+        seen=frozenset({"https://shop.example.in/", "https://shop.example.in/about"}),
+    )
+    return replace(base, **changes)
+
+
+def test_capture_queue_puts_a_rendered_privacy_link_ahead_of_ordinary_pages() -> None:
+    queue = crawler.CaptureQueue(_queue_plan(), "https://shop.example.in", max_pages=10)
+
+    assert next(queue) == "https://shop.example.in/"
+    queue.add_links([("https://shop.example.in/privacy-policy", "Privacy policy")])
+
+    assert list(queue) == [
+        "https://shop.example.in/privacy-policy",
+        "https://shop.example.in/about",
+    ]
+    assert queue.pages_found == 3
+
+
+def test_capture_queue_never_queues_a_link_robots_disallows() -> None:
+    plan = _queue_plan(robots=(crawler.RobotsRule(allow=False, path="/private"),))
+    queue = crawler.CaptureQueue(plan, "https://shop.example.in", max_pages=10)
+    queue.add_links([("https://shop.example.in/private/privacy", "Privacy")])
+
+    assert list(queue) == ["https://shop.example.in/", "https://shop.example.in/about"]
+    assert queue.pages_found == 2
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "https://elsewhere.example.com/privacy",  # another site
+        "https://shop.example.in/about#team",  # already known, once the fragment is gone
+        "https://shop.example.in/catalogue.pdf",  # a file, not a page
+    ],
+)
+def test_capture_queue_skips_other_sites_known_pages_and_files(href: str) -> None:
+    queue = crawler.CaptureQueue(_queue_plan(), "https://shop.example.in", max_pages=10)
+    queue.add_links([(href, "")])
+
+    assert len(queue) == 2
+
+
+def test_capture_queue_stays_within_the_page_budget() -> None:
+    queue = crawler.CaptureQueue(_queue_plan(), "https://shop.example.in", max_pages=3)
+    queue.add_links([(f"https://shop.example.in/p/{n}", "") for n in range(10)])
+
+    assert len(list(queue)) == 3
+    assert queue.pages_found == 12

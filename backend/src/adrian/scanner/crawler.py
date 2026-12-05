@@ -74,6 +74,14 @@ class CrawlPlan:
     # True when the site's answers carry Shopify's headers. Shopify's own rate limit is not
     # something a merchant can change, so the report says so instead of giving WAF advice.
     shopify: bool = False
+    # The robots.txt rules we followed, so links found later in the rendered pages are
+    # filtered the same way (M9 B1).
+    robots: tuple[RobotsRule, ...] = ()
+    # Every URL discovery already met (pages, redirects, errors, files), so a link found
+    # again in a rendered page isn't visited a second time.
+    seen: frozenset[str] = frozenset()
+    # How important each page in `urls` is (`_page_priority`, home = -1), in the same order.
+    priorities: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,6 +297,10 @@ def _discover(
         html_pages.remove(home)
         html_pages.insert(0, home)
     crawlable_found = sum(_robots_allows(robots, url) for url in found - not_pages)
+    priorities = tuple(
+        -1 if index == 0 and home is not None else capture_priorities.get(url, 7)
+        for index, url in enumerate(html_pages)
+    )
     return CrawlPlan(
         tuple(html_pages),
         crawlable_found,
@@ -299,7 +311,77 @@ def _discover(
         slowed_down=slow_down.waited,
         skipped_sections=tuple(sorted(slow_down.skipped_sections)),
         shopify=shopify,
+        robots=robots,
+        seen=frozenset(found),
+        priorities=priorities,
     )
+
+
+# Links that are files, not pages: a browser would download them, not show them.
+NOT_A_PAGE = re.compile(
+    r"\.(pdf|jpe?g|png|gif|webp|svg|ico|zip|gz|mp4|mp3|webm|docx?|xlsx?|pptx?|csv|xml|json)$",
+    re.IGNORECASE,
+)
+
+
+class CaptureQueue:
+    """The pages capture visits, in order, growing with links found in rendered pages.
+
+    Big picture (M9 B1): discovery reads raw HTML, so a site that builds its links with
+    JavaScript (licious.in: 0 links in the HTML, 74 after render) looks like a one-page site.
+    Capture sees the rendered page, so after each page it hands us that page's links. New
+    same-site, robots-allowed links join the queue with the same importance ranking as in
+    discovery, so a JS-only privacy link found on the home page is captured next. The total
+    stays within `max_pages`.
+
+    Iterating yields the next URL to capture, most important first, home page first.
+    """
+
+    def __init__(self, plan: CrawlPlan, origin: str, max_pages: int) -> None:
+        self._origin = origin.rstrip("/") + "/"
+        self._robots = plan.robots
+        self._max_pages = max_pages
+        self._seen: set[str] = set(plan.seen) | set(plan.urls)
+        self._heap: list[tuple[int, int, str]] = []
+        self._order = 0
+        self._handed_out = 0
+        # Pages found so far: discovery's count plus new links from rendered pages.
+        self.pages_found = plan.pages_found
+        for index, url in enumerate(plan.urls):
+            priority = plan.priorities[index] if index < len(plan.priorities) else 7
+            self._push(priority, url)
+
+    def __len__(self) -> int:
+        """Pages still to visit (never more than the remaining page budget)."""
+        return min(len(self._heap), self._max_pages - self._handed_out)
+
+    def __iter__(self) -> CaptureQueue:
+        return self
+
+    def __next__(self) -> str:
+        if not self._heap or self._handed_out >= self._max_pages:
+            raise StopIteration
+        self._handed_out += 1
+        return heapq.heappop(self._heap)[2]
+
+    def add_links(self, links: list[tuple[str, str]]) -> None:
+        """Queue new same-site page links (href, link text) found in a rendered page."""
+        for href, label in links:
+            url = _without_fragment(href)
+            if (
+                url in self._seen
+                or not _same_origin(url, self._origin)
+                or not _robots_allows(self._robots, url)
+                or NOT_A_PAGE.search(urlsplit(url).path)
+            ):
+                continue
+            self._seen.add(url)
+            self.pages_found += 1
+            self._push(_page_priority(url, label, False), url)
+
+    def _push(self, priority: int, url: str) -> None:
+        self._order += 1
+        heapq.heappush(self._heap, (priority, self._order, url))
 
 
 def _fetch_robots(

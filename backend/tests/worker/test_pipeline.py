@@ -120,7 +120,7 @@ def test_screenshot_bytes_are_saved_through_the_media_store(
 ) -> None:
     # A capture that returns real screenshot bytes for its page.
     def capture(origin, urls, *, pages_found, on_page, **_kwargs):
-        on_page(PageEvidence(url=urls[0], title="With screenshot"), JPEG_BYTES)
+        on_page(PageEvidence(url=next(iter(urls)), title="With screenshot"), JPEG_BYTES)
         return CaptureResult(SiteEvidence(origin=origin, pages_found=pages_found), False)
 
     monkeypatch.setattr(pipeline, "capture_pages", capture)
@@ -630,3 +630,31 @@ def test_shopify_challenge_that_stopped_capture_gets_the_shopify_note() -> None:
     assert pipeline.bot_wall(_plan(found=1, shopify=True), captured) == (
         pipeline.SHOPIFY_SLOW_DOWN_NOTE
     )
+
+
+def test_pages_found_in_rendered_links_are_captured_and_counted(
+    session: Session, make_scan: Callable[..., Scan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M9 B1: the home page's JavaScript footer links to the privacy notice. The pipeline
+    hands capture a queue that grows with those links, and the scan counts the new page."""
+
+    def capture(origin, urls, *, pages_found, on_page, on_links, **_kwargs):
+        pages = []
+        for url in urls:
+            pages.append(PageEvidence(url=url, title="Page"))
+            on_page(pages[-1], b"")
+            on_links([(origin + "/privacy-policy", "Privacy policy")])
+        return CaptureResult(
+            SiteEvidence(origin=origin, pages_found=pages_found, pages=pages), False
+        )
+
+    monkeypatch.setattr(pipeline, "capture_pages", capture)
+    scan = make_scan()
+
+    pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
+
+    urls = session.scalars(select(Page.url).where(Page.scan_id == scan.id).order_by(Page.id)).all()
+    assert [url.rsplit("/", 1)[-1] for url in urls] == ["", "privacy-policy"]
+    finished = session.get_one(Scan, scan.id)
+    session.refresh(finished)
+    assert finished.pages_found == 2 and finished.pages_scanned == 2

@@ -25,7 +25,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import Literal, TypeGuard
@@ -74,6 +74,8 @@ from adrian.scanner.evidence import (
 logger = logging.getLogger(__name__)
 
 VISIBLE_TEXT_LIMIT = 12_000
+# Links read from each rendered page to find more pages (M9 B1); the page script uses 300.
+MAX_PAGE_LINKS = 300
 NETWORK_IDLE_CAP_MS = 3_000
 WEBRTC_PROXY_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
 # Pause between two Chromium page loads so a scan never hammers the site (CLAUDE.md rule 9).
@@ -123,6 +125,9 @@ class _CapturedPage:
     retry_after_s: float | None = None
     # True when the page crashed its renderer: the browser is replaced before the next page.
     crashed: bool = False
+    # Every link on the rendered page as (address, link text), at most MAX_PAGE_LINKS. Not
+    # stored: capture hands them to the crawler's queue to find JS-built pages (M9 B1).
+    links: tuple[tuple[str, str], ...] = ()
     # True when the page froze before we could read it, whatever its status (a frozen 403
     # page carries the block message, so the error text alone can't tell us it froze).
     froze: bool = False
@@ -130,7 +135,7 @@ class _CapturedPage:
 
 def capture_pages(
     origin: str,
-    urls: tuple[str, ...],
+    urls: Collection[str],
     *,
     pages_found: int,
     proxy_url: str,
@@ -144,11 +149,14 @@ def capture_pages(
     slow_down: SlowDownTracker | None = None,
     is_important: Callable[[str], bool] = lambda _url: False,
     launch_browser: Callable[[Playwright, str], Browser] | None = None,
+    on_links: Callable[[list[tuple[str, str]]], None] | None = None,
 ) -> CaptureResult:
     """Capture selected pages with a new context for each page and a fresh browser every
     `PAGES_PER_BROWSER` pages (or after a crash).
 
     `launch_browser(playwright, proxy_url)` starts one Chromium; tests swap it for a fake.
+    `urls` may grow while we visit it (crawler.CaptureQueue): after each real page,
+    `on_links` gets that page's rendered links so JS-built pages can join the queue.
     """
     pages: list[PageEvidence] = []
     partial = initially_partial
@@ -228,6 +236,8 @@ def capture_pages(
                 pages.append(captured.evidence)
                 if on_page is not None:
                     on_page(captured.evidence, captured.screenshot)
+                if on_links is not None and captured.links:
+                    on_links(list(captured.links))
                 if action == "stop":
                     rate_limited = True
                     break
@@ -461,7 +471,7 @@ def _capture_one_page(
             crashed=bool(crashed),
             froze=True,
         )
-    title, visible_text, forms, footer_links, header_links, banner, *_counts = extracted
+    title, visible_text, forms, footer_links, header_links, banner, page_links, *_counts = extracted
 
     # Not the real site: keep the requests it made, but none of its content, so no check can
     # read it as the owner's page.
@@ -496,6 +506,7 @@ def _capture_one_page(
         ),
         screenshot,
         crashed=bool(crashed),
+        links=tuple(page_links),
     )
 
 
@@ -595,12 +606,24 @@ def _wait_for_network_idle(page: Page, timeout_ms: int) -> None:
 def _extract_page(
     page: Page, timeout_ms: int
 ) -> (
-    tuple[str | None, str, list[FormEvidence], list[str], list[str], BannerEvidence, int, int]
+    tuple[
+        str | None,
+        str,
+        list[FormEvidence],
+        list[str],
+        list[str],
+        BannerEvidence,
+        list[tuple[str, str]],
+        int,
+        int,
+    ]
     | None
 ):
     """Read only public labels and default states; never inspect typed field values.
 
-    The last two values are the count of usable elements and the page's height in CSS px.
+    Before the last two values come the page's links as (address, link text), at most
+    MAX_PAGE_LINKS. The last two values are the count of usable elements and the page's
+    height in CSS px.
 
     Returns None if the page does not answer in time. We use `wait_for_function` rather
     than `evaluate` because only the former accepts a time limit, and a page stuck in an
@@ -679,6 +702,13 @@ def _extract_page(
               const header_links = Array.from(document.querySelectorAll(
                 'header a[href], nav a[href], [role="banner"] a[href]'
               )).map((link) => link.href);
+              // Every link a visitor could follow, with its words, so pages that only exist
+              // as JavaScript-built links can still be found (M9 B1). Capped to stay light.
+              const page_links = Array.from(document.querySelectorAll('a[href]'))
+                .filter((link) => link.href.startsWith('http'))
+                .slice(0, 300)  // MAX_PAGE_LINKS
+                .map((link) => [link.href,
+                  (link.getAttribute('aria-label') || link.textContent || '').trim().slice(0, 80)]);
               const visible = (element) => {
                 const style = getComputedStyle(element);
                 return Boolean(element.getClientRects().length) && style.visibility !== 'hidden'
@@ -729,6 +759,7 @@ def _extract_page(
                 footer_links,
                 header_links,
                 banner,
+                page_links,
                 // Things a visitor could use; an empty shell has none (scanner/blocking.py).
                 // Hidden inputs (e.g. a CSRF token) don't count: a visitor can't use them.
                 element_count: document.querySelectorAll(
@@ -761,6 +792,7 @@ def _extract_page(
         extracted["footer_links"],
         extracted["header_links"],
         BannerEvidence.model_validate(extracted["banner"]),
+        [(str(href), str(text)) for href, text in extracted["page_links"][:MAX_PAGE_LINKS]],
         int(extracted["element_count"]),
         int(extracted["page_height"]),
     )

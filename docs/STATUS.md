@@ -24,6 +24,13 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- **M9 B1, links built by JavaScript** (`feat/m9-discovery`, ADR-0028 order): capture reads
+  every link on each rendered page (at most 300, with its words) and hands them to a
+  `CaptureQueue` (scanner/crawler.py). New same-site, robots-allowed page links join the
+  queue with discovery's importance ranking, so a JS-only privacy link found on the home
+  page is captured next; files (PDF, images) and known URLs are skipped and the total stays
+  within the page cap. "Pages found" counts the new pages. Fixture `spa-shop` (no links in
+  its HTML) now gets its privacy, contact and grievance pages captured. Links aren't stored.
 - **"May 2027", no day** (`fix/may-2027`, Avra's answer to Q21 / L10): the report's
   `duties_apply_from` is now "May 2027", matching the home page and FAQ. Tests and fixtures
   updated; no check logic changed, so no ruleset bump.
