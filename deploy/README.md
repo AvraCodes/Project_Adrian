@@ -115,8 +115,9 @@ It prints the scan result, seconds and peak memory per stage, the container's ex
 from cgroup v2, any OOM kills, and how many video requests reached the fixture (must be 0).
 Pass: peak ≤ 900 MB, no OOM kill, finished within `SCAN_HARD_TIMEOUT_SECONDS` (360).
 
-Last run (2026-12-05, Docker Desktop on a Mac): done in ~51 s, 20 of 21 pages, worker peak
-522 MB, no swap, no OOM, 0 video requests; screenshots median 349 KB, max 726 KB.
+Last run (2026-12-05, Docker Desktop on a Mac, frozen page included): done in ~71 s, 20 of 21
+pages (the frozen one skipped as too slow, the 19 after it captured on fresh browsers), worker
+peak 476 MB, no swap, no OOM, 0 video requests; screenshots median 350 KB, max 726 KB.
 
 ## Safety notes
 

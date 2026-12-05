@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 from playwright._impl._errors import TargetClosedError
+from playwright.sync_api import Error as PlaywrightError
 
 from adrian.scanner import page_capture
 from adrian.scanner.egress_proxy import EgressProxy
@@ -374,7 +375,9 @@ def _capture_with_fake_browsers(
     """Run capture over `page_count` URLs with no real browser.
 
     `outcomes` maps a URL suffix to what that page does: an error message for
-    `capture_error`, "crash" for a renderer crash, or an exception to raise.
+    `capture_error`, "crash" for a renderer crash, "crash then error" for a crash noticed by
+    a wait that raises a plain error, "froze behind a wall" for a frozen page whose status
+    was a block (e.g. 403), or an exception to raise.
     Returns the browsers launched and, per page, the browser that captured it.
     """
     launched: list[_FakeBrowser] = []
@@ -384,12 +387,21 @@ def _capture_with_fake_browsers(
         launched.append(_FakeBrowser())
         return launched[-1]
 
-    def fake_capture_one_page(browser, _origin, url, *_args):
+    def fake_capture_one_page(browser, _origin, url, *args):
         assert not browser.closed, "a page must never be given a closed browser"
         used_by_page.append(browser)
         outcome = outcomes.get(url.rsplit("/", 1)[-1])
         if isinstance(outcome, Exception):
             raise outcome
+        if outcome == "crash then error":
+            crash_seen = args[-1]
+            crash_seen.append(True)
+            raise PlaywrightError("Page crashed")
+        if outcome == "froze behind a wall":
+            evidence = PageEvidence(
+                url=url, http_status=403, capture_error="the site turned us away"
+            )
+            return page_capture._CapturedPage(evidence, b"", froze=True)
         if outcome == "crash":
             return page_capture._CapturedPage(PageEvidence(url=url), b"", crashed=True)
         return page_capture._CapturedPage(PageEvidence(url=url, capture_error=outcome), b"")
@@ -426,8 +438,10 @@ def test_browser_is_replaced_every_eight_pages(monkeypatch: pytest.MonkeyPatch) 
         page_capture.PAGE_UNRESPONSIVE,
         "crash",
         TargetClosedError("Target page, context or browser has been closed"),
+        "crash then error",
+        "froze behind a wall",
     ],
-    ids=["froze", "renderer crashed", "target closed"],
+    ids=["froze", "renderer crashed", "target closed", "crash then plain error", "frozen 403 page"],
 )
 def test_a_frozen_or_crashed_page_gets_the_next_page_a_fresh_browser(
     monkeypatch: pytest.MonkeyPatch, outcome: object

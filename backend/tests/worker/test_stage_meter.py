@@ -8,7 +8,7 @@ memory readings, and a fake /proc folder, so they run the same on a Mac and on L
 
 import itertools
 import os
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -19,16 +19,27 @@ from adrian.worker.stage_meter import StageMeter
 
 def test_each_stage_records_its_seconds_and_its_highest_memory_reading() -> None:
     readings = itertools.chain([100.0, 350.5, 200.0], itertools.repeat(150.0))
-    meter = StageMeter(read_mb=lambda: next(readings), interval_s=0.01)
+    taken = 0
+    three_read = threading.Event()
+
+    def read_mb() -> float:
+        # Signal once the three capture readings are in, so the stage ends only after the
+        # sampler has seen the 350.5 peak (a sleep could end too early on a busy machine).
+        nonlocal taken
+        taken += 1
+        if taken == 3:
+            three_read.set()
+        return next(readings)
+
+    meter = StageMeter(read_mb=read_mb, interval_s=0.01)
 
     with meter.stage("capture"):
-        # Long enough for the sampler to take several readings.
-        time.sleep(0.1)
+        assert three_read.wait(timeout=5), "the sampler never took three readings"
     with meter.stage("checks"):
         pass
 
     timings = meter.timings()
-    assert timings["capture"] >= 0.1 and "checks" in timings
+    assert timings["capture"] > 0 and "checks" in timings
     assert timings["peak_mb"] == {"capture": 350.5, "checks": 150.0}
 
 

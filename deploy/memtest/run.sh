@@ -49,11 +49,17 @@ echo "stage timings:"
 
 echo
 echo "== worker container memory (limit 1 GB) =="
-# cgroup v2 keeps the container's exact high-water mark, which no sampler can miss.
-"${compose[@]}" exec -T worker sh -c '
-  peak=$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo "")
-  if [ -n "$peak" ]; then echo "peak: $((peak / 1048576)) MB"; else echo "peak: unavailable (needs cgroup v2)"; fi
-  echo "swap peak: $(( $(cat /sys/fs/cgroup/memory.swap.peak 2>/dev/null || echo 0) / 1048576 )) MB"
-  grep -E "^(oom|oom_kill) " /sys/fs/cgroup/memory.events 2>/dev/null || true'
-echo "OOM-killed: $(docker inspect --format '{{.State.OOMKilled}}' "$("${compose[@]}" ps -q worker)")"
+# An OOM kill stops the worker, and `exec` needs a running container, so look first.
+worker_id=$("${compose[@]}" ps -a -q worker)
+if [ "$(docker inspect --format '{{.State.Running}}' "$worker_id")" = true ]; then
+  # cgroup v2 keeps the container's exact high-water mark, which no sampler can miss.
+  "${compose[@]}" exec -T worker sh -c '
+    peak=$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo "")
+    if [ -n "$peak" ]; then echo "peak: $((peak / 1048576)) MB"; else echo "peak: unavailable (needs cgroup v2)"; fi
+    echo "swap peak: $(( $(cat /sys/fs/cgroup/memory.swap.peak 2>/dev/null || echo 0) / 1048576 )) MB"
+    grep -E "^(oom|oom_kill) " /sys/fs/cgroup/memory.events 2>/dev/null || true'
+else
+  echo "worker is not running (exit code $(docker inspect --format '{{.State.ExitCode}}' "$worker_id")), so its cgroup peak can't be read"
+fi
+echo "OOM-killed: $(docker inspect --format '{{.State.OOMKilled}}' "$worker_id")"
 echo "video requests served by the fixture (must be 0): $("${compose[@]}" logs heavy-site | grep -c 'VIDEO REQUESTED' || true)"

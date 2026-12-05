@@ -11,7 +11,8 @@ Pages (all linked from the home page, so discovery finds them):
 - `/`             home with a cookie banner, 6 large hero images and a newsletter form;
 - `/products/N`   16 product pages, each 20 000 px tall with 40 large images and a video;
 - `/privacy`, `/contact`, `/about`   ordinary pages;
-- `/frozen`       a page whose script loops forever (the browser must be replaced after it).
+- `/frozen`       a page whose script loops forever (the browser must be replaced after it);
+                  linked early in the header, so a 20-page scan (the pilot's limit) opens it.
 
 Every image is `photo.jpg`: a 1200 x 1200, 315 KB JPEG that looks like a photo (soft colour
 blobs and grain). It was generated on a canvas for this fixture (no real photograph, no one
@@ -40,12 +41,12 @@ def _layout(title: str, body: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>{title} | Heavy Shop</title></head>
 <body style="margin:0;font:16px sans-serif">
-<header><nav><a href="/">Home</a> <a href="/about">About</a> {nav}</nav></header>
+<header><nav><a href="/">Home</a> <a href="/about">About</a> <a href="/frozen">Store locator</a> {nav}</nav></header>
 <main>{body}</main>
 <div id="cookie-banner" role="dialog">We use cookies. <button>Accept all</button>
 <button>Reject all</button></div>
 <footer><a href="/privacy">Privacy policy</a> <a href="/contact">Contact</a>
-<a href="/frozen">Store locator</a></footer>
+</footer>
 </body></html>"""
 
 

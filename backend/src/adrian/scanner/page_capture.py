@@ -123,6 +123,9 @@ class _CapturedPage:
     retry_after_s: float | None = None
     # True when the page crashed its renderer: the browser is replaced before the next page.
     crashed: bool = False
+    # True when the page froze before we could read it, whatever its status (a frozen 403
+    # page carries the block message, so the error text alone can't tell us it froze).
+    froze: bool = False
 
 
 def capture_pages(
@@ -175,9 +178,11 @@ def capture_pages(
                 return "stop"
             browser = browsers.get()
             page_deadline = time.monotonic() + min(page_timeout_s, remaining_s)
+            # Owned here, so a crash is still known when the page raises a plain error.
+            crash_seen: list[bool] = []
             try:
                 captured = _capture_one_page(
-                    browser, origin, url, user_agent, allow_private, page_deadline
+                    browser, origin, url, user_agent, allow_private, page_deadline, crash_seen
                 )
             except Exception as error:  # noqa: BLE001 - one bad page must not end the scan
                 if browsers.deadline_hit.is_set():
@@ -187,8 +192,9 @@ def capture_pages(
                 captured = _CapturedPage(
                     PageEvidence(url=url, capture_error=PAGE_CAPTURE_FAILED),
                     b"",
-                    # "Target closed": the page or the whole browser died under us.
-                    crashed=isinstance(error, TargetClosedError),
+                    # "Target closed": the page or the whole browser died under us; or the
+                    # renderer crashed and the wait that noticed raised a plain error.
+                    crashed=isinstance(error, TargetClosedError) or bool(crash_seen),
                 )
             browsers.page_done(wore_out=captured is not None and _wore_out_browser(captured))
             return captured
@@ -281,7 +287,9 @@ def _launch_chromium(playwright: Playwright, proxy_url: str) -> Browser:
 
 def _wore_out_browser(captured: _CapturedPage) -> bool:
     """True when a page froze or crashed: its browser may be stuck, so we start a new one."""
-    return captured.crashed or captured.evidence.capture_error == PAGE_UNRESPONSIVE
+    return (
+        captured.crashed or captured.froze or captured.evidence.capture_error == PAGE_UNRESPONSIVE
+    )
 
 
 class _RecyclingBrowser:
@@ -377,10 +385,13 @@ def _capture_one_page(
     user_agent: str,
     allow_private: bool,
     page_deadline: float,
+    crashed: list[bool] | None = None,
 ) -> _CapturedPage | None:
     """Open one no-cookie context, collect events, then extract facts without clicking.
 
     Returns None when the page redirected off the site, so nothing about it is stored.
+    `crashed` gets True appended if the renderer crashes (the caller's list, so the crash is
+    known even when this function raises).
     """
     context = browser.new_context(
         user_agent=user_agent,
@@ -388,7 +399,7 @@ def _capture_one_page(
         viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
     )
     # Set when the page's renderer crashes; the browser is then replaced (M9 D2).
-    crashed: list[bool] = []
+    crashed = crashed if crashed is not None else []
     # The context is always closed, even when a step below raises, so a broken page never
     # leaves a live tab (and its scripts) running while the next page loads.
     try:
@@ -448,6 +459,7 @@ def _capture_one_page(
             screenshot,
             retry_after_s,
             crashed=bool(crashed),
+            froze=True,
         )
     title, visible_text, forms, footer_links, header_links, banner, *_counts = extracted
 
