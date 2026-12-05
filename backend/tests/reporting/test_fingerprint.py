@@ -32,3 +32,11 @@ def test_different_problems_differ() -> None:
 
 def test_parts_cannot_run_together() -> None:
     assert fingerprint(make(identity=("a", "bc"))) != fingerprint(make(identity=("ab", "c")))
+
+
+def test_a_grouped_form_finding_ignores_which_page_came_first() -> None:
+    """Plan E1: a form repeated on many pages is one finding; its first page may change
+    from scan to scan, so the fingerprint comes from the check and identity alone."""
+    first = make(page_url="https://shop.example.in/a", evidence={"pages": ["/a", "/b"]})
+    later = make(page_url="https://shop.example.in/b", evidence={"pages": ["/b"]})
+    assert fingerprint(first) == fingerprint(later)

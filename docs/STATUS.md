@@ -21,6 +21,7 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
 - Wide layout and two-column report (`feat/wide-report`, round-2 plan PR 2): frame up to
@@ -52,6 +53,36 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   site header (current place marked, phone menu) and footer, `Button` (primary / secondary /
   quiet, `ButtonLink`), `TextInput`, `Callout`, `Skeleton`, `EmptyState`; privacy page as a
   dated document naming the operator (Avra Paul), contact "coming soon".
+- Frontend round 2, point 2a: `GET /api/scans/{id}` returns `recent_pages`, the last 5 pages a
+  running scan read, as short paths (no host/query/fragment; emails and token-like segments
+  masked). Empty outside a run. Reads only the URL column; one cheap query per poll.
+- M9 A (trust the evidence): pages that aren't the real site (HTTP 401/403/429/5xx, bot-check
+  pages like Cloudflare's "Just a moment...", Chromium error pages, empty shells) are kept with
+  a plain `capture_error` and skipped by every check (`scanner/blocking.py`). A site whose home
+  page or most pages are walled off finishes with no score, no findings, no AI spend and a note
+  on how to allow AdrianBot. A 429 is retried once after Retry-After (≤ 20 s), the pace drops
+  to 3 s, and a second 429 stops the scan with a note. robots.txt Crawl-delay is honoured (≤ 5
+  s). C01's broken-link rule counts only 404/410. Sites that never answer get "didn't answer
+  within 5 seconds… may not accept visitors from India". RULESET 2026.12.9.
+  Review fixes: Retry-After dates are read; a retry never waits less than the Crawl-delay;
+  after discovery is told to stop, capture visits nothing (and starts no browser); hidden
+  inputs don't make an empty page look real; only 404/410 read as "not found"; a notice we
+  couldn't open is a C01 tip, not a pass; the bot-wall note gives no allow rule until
+  `SCAN_EGRESS_IP` is set; the note says when two walls in a row stopped the scan.
+- M9 E3 (check-wording false positives, stacked on A): "SharePoint" is no longer consent
+  wording, pincode-only delivery boxes aren't personal data, and C09 skips adult forms
+  (franchise, careers) and product titles like "pre-teen". RULESET 2026.12.10.
+- M9 E1 + B14 + B17 (report noise, stacked on E3): C03 and C09 give one finding per form,
+  not per page. Forms are grouped by where they send data (an action that is just the page
+  itself, or a script, is ignored) plus their field names; the finding lists up to 10 pages
+  in `evidence.pages` and counts the rest in `evidence.more_pages`. The score counts the
+  listed pages, so it doesn't change, and the fingerprint leaves out the first page. 12 tracker
+  hosts added (Quora, X/Twitter ads, Bing UET, Pinterest, Reddit, CleverTap regions, Branch,
+  Trackier, EasyInsights, Ahrefs, Jetpack stats), never whole parents like `bing.com`.
+  Redirects to `:443`/`:80` are stored without the port; a `javascript:` form action is
+  stored as the page URL; summaries name fields by label, then placeholder, then name.
+  RULESET 2026.12.11. The frontend still shows only `page_url`; listing `evidence.pages` is
+  the F follow-up.
 - "Scan now" on a verified monitor starts a fresh scan via `POST /api/monitors/{id}/scan`
   (skips the 15-minute reuse; hands back a queued/running scan; 409 until verified).
 - Q13 watched sites (ADR-0023): every monitor this browser opens joins a "Watched sites" list
@@ -220,6 +251,8 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- The scanner's user agent still points at a placeholder page (`+https://adrian.example/bot`).
+  Once a domain exists, publish a short "About AdrianBot" page there and use its address.
 - **First real scans from the pilot (2026-12-04):**
   - Sites that build their links only in JavaScript (licious.in: 0 `<a>` links in the HTML) give a one-page scan: discovery reads raw HTML. v2: discover links from the rendered page, or read sitemap.xml.
   - Cloudflare refuses some sites to any non-browser visitor (wakefit.co answers 403 even to curl with a browser user agent). The report's note covers it; nothing to fix on our side.

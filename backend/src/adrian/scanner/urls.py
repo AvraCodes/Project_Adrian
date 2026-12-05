@@ -28,6 +28,12 @@ from adrian.scanner.pinned_transport import PinnedBackend, build_transport
 # (scanner/pinned_transport.py), so a server that sends its answer slowly can't stretch it.
 MAX_REDIRECTS = 3
 TOTAL_TIMEOUT_SECONDS = 5.0
+# Shown when the site never answered within the time limit.
+NO_ANSWER_MESSAGE = (
+    f"We waited {TOTAL_TIMEOUT_SECONDS:g} seconds and the website didn't respond. It may be "
+    "down or slow right now, or it may block visitors from outside its region. Check that it "
+    "opens in your browser, then try again."
+)
 
 
 class UnreachableSiteError(ValueError):
@@ -137,6 +143,13 @@ def canonical_origin(
             client.timeout = httpx.Timeout(remaining_s)
             try:
                 response = _fetch_headers(client, url)
+            except httpx.TimeoutException as err:
+                # No answer at all (e.g. steeleye.com refuses connections from India): say
+                # what we saw, so the owner knows it isn't a typo in the address.
+                raise UnreachableSiteError(
+                    f"request to {url!r} timed out: {err!r}",
+                    user_message=NO_ANSWER_MESSAGE,
+                ) from err
             except httpx.HTTPError as err:
                 raise UnreachableSiteError(f"request to {url!r} failed: {err!r}") from err
 
