@@ -95,8 +95,10 @@ describe("ScanPage while scanning", () => {
   });
 
   it("works with an API that doesn't send the last pages yet", async () => {
-    const withoutPages = { ...running, pages_found: 18, pages_scanned: 7 };
-    getScan.mockResolvedValue({ ok: true, data: withoutPages, status: 200 });
+    // An older API sends no recent_pages at all (the shared fixture now has the field).
+    const withoutPages: Partial<typeof running> = { ...running, pages_found: 18, pages_scanned: 7 };
+    delete withoutPages.recent_pages;
+    getScan.mockResolvedValue({ ok: true, data: withoutPages as typeof running, status: 200 });
     await renderPage();
     expect(screen.getByText("7 of 18")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Pages just read, newest first" })).not.toBeInTheDocument();
