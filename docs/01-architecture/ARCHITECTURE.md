@@ -324,11 +324,12 @@ The backend reads the root `.env`; Next.js reads `apps/web/.env.local`. Each has
   roles `display`, `title-1…3`, `body`, `body-sm`, `label`, `score` (nothing below 13 px);
   monospace only for literal URLs and code.
 - **Layout:** 8-point grid (even Tailwind steps only); widths `prose` 42 rem, `content`
-  48 rem, `wide` 72 rem; radius by tier (`control`, `card`, `object`, `stage`); a single soft
+  48 rem, `wide` 100 rem; radius by tier (`control`, `card`, `object`, `stage`); a single soft
   shadow, `shadow-object`, only on the page's hero object.
 - **Motion:** short and calm, only behind `prefers-reduced-motion: no-preference`.
-- **Brand assets** are Next.js metadata files in `src/app/` (`icon.svg`, `favicon.ico`,
-  `apple-icon.png`, `opengraph-image.tsx`, `manifest.ts`); the logo is `components/Logo.tsx`.
+- **Brand assets** are Next.js metadata files in `src/app/` (`icon.svg`, `apple-icon.tsx`
+  and `opengraph-image.tsx` drawn with `next/og`, `manifest.ts`; no `.ico`); the logo is
+  `components/Logo.tsx`.
 - **No AI-slop tells:** no gradients, glassmorphism, glowing blobs, emoji in UI, stock
   illustrations, "✨ Powered by AI" badges, or fake testimonials.
 - Every page works on a 375px-wide phone.

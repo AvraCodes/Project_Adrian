@@ -4,7 +4,7 @@
 # (Next.js, managed by pnpm) in apps/web/, and Postgres runs in Docker. Each target
 # below just calls the right tool in the right folder, so nobody has to remember paths.
 
-.PHONY: help setup db db-stop migrate dev dev-api dev-worker dev-web test lint types
+.PHONY: help setup db db-stop migrate dev dev-api dev-worker dev-web test lint types web-check
 
 help:  ## list commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -51,3 +51,11 @@ lint:  ## ruff (lint + format check) + eslint
 types:  ## regenerate apps/web/src/lib/api-types.ts from the API's OpenAPI schema
 	cd backend && uv run python -m adrian.api.export_openapi > ../apps/web/openapi.json
 	cd apps/web && pnpm exec openapi-typescript openapi.json -o src/lib/api-types.ts && rm openapi.json
+
+# Opens the running web app in Chromium (the scanner's Playwright, so nothing new to
+# install) and asserts the layout rules from the round-2 plan §7: reduced motion, no
+# sideways scroll at 390 px, the hero above the fold, the wide container, paragraph width
+# and the report's print layout. Exits non-zero if any fail. SHOTS=dir also saves
+# screenshots at 390/1024/1440/1920 px in light and dark.
+web-check:  ## assert web layout rules in a real browser (URL=..., SHOTS=dir)
+	cd backend && uv run python ../scripts/web_check.py "$(or $(URL),http://localhost:3000)" $(if $(SHOTS),--shots "$(SHOTS)")

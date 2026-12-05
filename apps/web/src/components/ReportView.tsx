@@ -9,26 +9,23 @@
  * about what the report is and isn't. On wide screens a short index of those sections
  * stays in view on the left.
  *
- * If Adrian couldn't read any page (site down or blocking us), the score and sections are
- * replaced by a calm "we couldn't check this site" state. Printing adds a cover page.
+ * If Adrian couldn't read any page (site down or blocking us), the score, sections and the
+ * PDF and Watch actions are replaced by a calm "we couldn't check this site" state; the
+ * pages we tried stay listed. Printing turns the header into the PDF's cover.
  */
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { ReportOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
 import {
-  byPriority,
-  deductionSeverity,
-  findingFor,
-  fixFirst,
-  formatPoints,
   groupFindings,
   isBlocked,
   pagePath,
   pagesChecked,
+  pagesRead,
   readableDate,
-  type Severity,
   siteName,
   verdict,
 } from "@/lib/report";
@@ -36,17 +33,16 @@ import { AboutThisReport } from "./AboutThisReport";
 import { BlockedReport } from "./BlockedReport";
 import { buttonClasses } from "./Button";
 import { Callout } from "./Callout";
-import { CertaintyTag } from "./CertaintyTag";
 import { CopyButton } from "./CopyButton";
 import { Disclosure } from "./Disclosure";
 import { EmptyState } from "./EmptyState";
 import { FindingItem } from "./FindingItem";
+import { Lockup } from "./Logo";
 import { MarkdownText } from "./MarkdownText";
 import { ModuleTabs } from "./ModuleTabs";
 import { PrintCover } from "./PrintCover";
 import { ReportToolbar, usePreparedBy } from "./ReportToolbar";
-import { ScoreObject } from "./ScoreObject";
-import { SeverityTag } from "./SeverityTag";
+import { ReportScore } from "./ReportScore";
 
 type ReportViewProps = {
   report: ReportOut;
@@ -58,11 +54,6 @@ type ReportViewProps = {
   scanAgainMessage?: string | null;
 };
 
-// A red score without its deadline alarms people: most duties are not in force yet.
-function deadline(appliesFrom: string): string {
-  return `Most of these duties apply from ${appliesFrom}. Fixing them now gives you time to do it properly.`;
-}
-
 export function ReportView(props: ReportViewProps) {
   const { report } = props;
   const { scan } = report;
@@ -73,9 +64,7 @@ export function ReportView(props: ReportViewProps) {
   const blocked = isBlocked(scan);
 
   return (
-    <div className="mx-auto max-w-content min-[1100px]:max-w-[63rem]">
-      <PrintCover site={site} scannedOn={scannedOn} pages={pages} preparedBy={preparedBy} />
-
+    <div className="mx-auto max-w-content min-[1100px]:max-w-none">
       {/* Where this report sits: under Recent scans, where people find it again. */}
       <nav aria-label="Breadcrumb" className="mb-4 text-body-sm print:hidden">
         <ol className="flex flex-wrap items-center gap-2 text-text-2">
@@ -87,20 +76,33 @@ export function ReportView(props: ReportViewProps) {
         </ol>
       </nav>
 
-      <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between print:hidden">
+      {/* On paper the same header becomes the PDF's cover: the logo and "Website privacy
+          report" appear above the site's name, the actions disappear, and the title block
+          (date, pages, standard, who prepared it) appears below. Nothing is drawn twice. */}
+      <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between print:mb-10 print:block">
         <div className="min-w-0 space-y-2">
+          <Lockup className="mb-6 hidden h-7 w-auto text-text print:block" />
+          <p className="hidden text-body text-text-2 print:block">Website privacy report</p>
           <h1 className="text-title-1 break-words">{site}</h1>
-          <p className="text-body-sm text-text-2">
+          <p className="text-body-sm text-text-2 print:hidden">
             {scannedOn ? `Scanned ${scannedOn}. ` : ""}
             {blocked ? "No page could be read." : `${pages}.`}
           </p>
         </div>
-        <ReportToolbar
+        {/* A site we couldn't read has nothing to print or watch yet. */}
+        {blocked ? null : (
+          <ReportToolbar
+            preparedBy={preparedBy}
+            onPreparedByChange={setPreparedBy}
+            onWatch={props.onWatch}
+            watching={props.watching}
+            watchError={props.watchError}
+          />
+        )}
+        <PrintCover
+          scannedOn={scannedOn}
+          pages={scan.score === null ? null : pagesRead(scan.pages_scanned, scan.pages_found)}
           preparedBy={preparedBy}
-          onPreparedByChange={setPreparedBy}
-          onWatch={props.onWatch}
-          watching={props.watching}
-          watchError={props.watchError}
         />
       </header>
 
@@ -116,6 +118,7 @@ export function ReportView(props: ReportViewProps) {
             scanningAgain={props.scanningAgain}
             scanAgainMessage={props.scanAgainMessage}
           />
+          {report.pages.length > 0 ? <PagesSection pages={report.pages} /> : null}
           <AboutThisReport disclaimer={report.disclaimer} appliesFrom={report.duties_apply_from} />
         </div>
       ) : (
@@ -125,24 +128,34 @@ export function ReportView(props: ReportViewProps) {
   );
 }
 
-/** The score, the findings and the rest, with the section index beside them. */
+/**
+ * The score, the findings and the rest. On screens 1100 px and wider this is two columns:
+ * a rail on the left (the score object with "Fix these first", then an index of the
+ * sections) and the findings on the right. The index, headed by the score in one line,
+ * stays in view while you read and marks where you are. Only the index sticks, not the
+ * whole rail: the score object alone is taller than many laptop windows, so a sticky rail
+ * would hide the index inside its own scroll area. Narrower screens and paper get one
+ * column in reading order; on paper the index is left out.
+ */
 function ReportBody({ report }: { report: ReportOut }) {
   const { scan } = report;
   const groups = groupFindings(report.findings);
   const sections = [
-    { id: "score", label: "Score" },
-    { id: "problems", label: `Problems (${groups.fail.length})` },
-    { id: "review", label: `Needs your review (${groups.needs_review.length})` },
-    ...(groups.tip.length ? [{ id: "tips", label: `Tips (${groups.tip.length})` }] : []),
-    ...(groups.pass.length ? [{ id: "passed", label: `Passed (${groups.pass.length})` }] : []),
+    { id: "problems", label: "Problems", count: groups.fail.length },
+    { id: "review", label: "Needs your review", count: groups.needs_review.length },
+    ...(groups.tip.length ? [{ id: "tips", label: "Tips", count: groups.tip.length }] : []),
+    ...(groups.pass.length ? [{ id: "passed", label: "Passed", count: groups.pass.length }] : []),
     { id: "draft", label: "Draft notice" },
-    { id: "pages", label: "Pages we checked" },
+    { id: "pages", label: "Pages we checked", count: report.pages.length },
   ];
 
   return (
-    <div className="mt-10 grid gap-12 min-[1100px]:grid-cols-[11rem_minmax(0,48rem)] min-[1100px]:gap-16">
-      <SectionIndex sections={sections} />
-      <div className="min-w-0 space-y-16">
+    <div
+      data-report-grid
+      className="mt-10 grid gap-16 min-[1100px]:grid-cols-[minmax(21rem,26rem)_minmax(0,1fr)] min-[1100px]:gap-x-[clamp(3rem,5vw,6rem)] print:block"
+    >
+      {/* The rail: as tall as the findings column, so the index inside it can stick. */}
+      <div className="min-w-0 space-y-10">
         <section id="score" aria-labelledby="score-heading" className="scroll-mt-8 space-y-4">
           {/* A finished scan can still be incomplete (robots.txt, a bot shield, the time
               limit): the worker explains why in plain words, above the score it affects. */}
@@ -151,7 +164,7 @@ function ReportBody({ report }: { report: ReportOut }) {
               {scan.error}
             </Callout>
           ) : null}
-          <ScoreBlock report={report} />
+          <ReportScore report={report} />
           {report.checks_not_run.length > 0 ? (
             <Callout tone="warning">
               These checks didn&rsquo;t run on this scan: {report.checks_not_run.join(", ")}. Run
@@ -159,7 +172,10 @@ function ReportBody({ report }: { report: ReportOut }) {
             </Callout>
           ) : null}
         </section>
+        <SectionIndex sections={sections} score={scan.score} />
+      </div>
 
+      <div className="min-w-0 space-y-20 print:mt-16 print:space-y-16">
         <FindingSection id="problems" title="Problems" findings={groups.fail}
           empty="No certain problems found. Check the items that need your review below." />
         <FindingSection id="review" title="Needs your review" findings={groups.needs_review}
@@ -178,104 +194,99 @@ function ReportBody({ report }: { report: ReportOut }) {
   );
 }
 
-/** On wide screens, a short list of the report's sections that stays in view. */
-function SectionIndex({ sections }: { sections: { id: string; label: string }[] }) {
-  return (
-    <nav aria-label="Report sections" className="hidden min-[1100px]:block print:hidden">
-      <ul className="sticky top-8 space-y-1 border-l border-line">
-        {sections.map((section) => (
-          <li key={section.id}>
-            <a
-              href={`#${section.id}`}
-              className="-ml-px block border-l border-transparent py-1.5 pl-4 text-body-sm text-text-2 no-underline hover:border-text hover:text-text"
-            >
-              {section.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
+type IndexEntry = { id: string; label: string; count?: number };
 
-/** The score object, or a plain note when there is no score to show. */
-function ScoreBlock({ report }: { report: ReportOut }) {
-  const { scan } = report;
-  if (scan.score === null) {
-    return (
-      <Callout tone="warning" title={verdict(null)}>
-        Some checks couldn&rsquo;t run, so a number would mislead. {deadline(report.duties_apply_from)}
-      </Callout>
+/** Which section is being read: the last one whose top has passed the upper third of the window. */
+function useCurrentSection(ids: string[]): string | null {
+  const [current, setCurrent] = useState<string | null>(null);
+  const key = ids.join(",");
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    const elements = key.split(",").flatMap((id) => document.getElementById(id) ?? []);
+    // The observer only says *when* a section crosses the band a third of the way down; on
+    // each crossing we pick, by position, the last section whose top is above that line.
+    // That also covers scrolling back up through a gap between sections.
+    const observer = new IntersectionObserver(
+      () => {
+        const line = window.innerHeight / 3;
+        const passed = elements.filter((el) => el.getBoundingClientRect().top <= line);
+        setCurrent(passed.at(-1)?.id ?? null);
+      },
+      { rootMargin: "-33% 0px -66% 0px" },
     );
-  }
-  // Same order as "Fix these first", so the bar and the list read the same way.
-  const segments = byPriority(report).map((deduction) => ({
-    deduction,
-    severity: deductionSeverity(deduction, report.findings),
-  }));
-  return (
-    <ScoreObject
-      score={scan.score}
-      verdict={verdict(scan.score)}
-      context={deadline(report.duties_apply_from)}
-      segments={segments}
-      headingId="score-heading"
-    >
-      <FixFirst report={report} />
-    </ScoreObject>
-  );
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [key]);
+  return current;
 }
 
-// Points lost are written in their severity's colour (audit M4). Listed in full so the
-// styling tool sees every class name.
-const POINTS_COLOUR: Record<Severity, string> = {
-  critical: "text-critical",
-  high: "text-high",
-  medium: "text-medium",
-  low: "text-low",
-};
+/** Whether the element with this id is on screen (assumed so until the browser says). */
+function useInView(id: string): boolean {
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const element = document.getElementById(id);
+    // Without a way to tell (very old browsers), treat it as scrolled away: show the line.
+    if (!element || !("IntersectionObserver" in window)) return setInView(false);
+    const observer = new IntersectionObserver((entries) => setInView(entries.some((e) => e.isIntersecting)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [id]);
+  return inView;
+}
 
-/** The deductions that cost the most, each linked to its card, points in severity colour. */
-function FixFirst({ report }: { report: ReportOut }) {
-  const first = fixFirst(report);
-  if (first.length === 0) return null;
+/**
+ * On wide screens, the index of the report's sections, with the one being read marked. It
+ * sticks below the top of the window (scrolling on its own only if it ever outgrows it),
+ * and starts with the score in one line, so the number stays in sight after the score
+ * object has scrolled away.
+ */
+function SectionIndex({ sections, score }: { sections: IndexEntry[]; score: number | null }) {
+  const current = useCurrentSection(sections.map((s) => s.id));
+  const scoreInView = useInView("score");
   return (
-    <div className="pt-6">
-      <h3 className="text-label text-text-2">Fix these first</h3>
-      <ol className="divide-y divide-line">
-        {first.map((deduction) => {
-          const card = findingFor(deduction, report.findings);
-          const severity = deductionSeverity(deduction, report.findings);
-          const where = card ? (pagePath(card.page_url) ?? "Whole site") : null;
+    <nav
+      data-report-rail
+      aria-label="Report sections"
+      className="sticky top-8 hidden max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain [scrollbar-width:thin] min-[1100px]:block print:hidden"
+    >
+      {score !== null ? (
+        // Shown only once the score object has scrolled away (it would repeat it right
+        // below otherwise). Its space is always kept, so the index never jumps.
+        <a
+          href="#score"
+          aria-label={`Score ${score} out of 100: ${verdict(score)}`}
+          aria-hidden={scoreInView || undefined}
+          tabIndex={scoreInView ? -1 : undefined}
+          className={`mb-4 flex items-baseline gap-3 border-b border-line pb-4 text-text no-underline transition-[opacity,translate] duration-(--dur-mid) ease-(--ease-out) hover:text-accent motion-reduce:transition-none ${
+            scoreInView ? "invisible -translate-y-1 opacity-0" : "visible translate-y-0 opacity-100"
+          }`}
+        >
+          <span className="text-title-2 tabular-nums">{score}</span>
+          <span className="text-body-sm text-text-2">/ 100 &middot; {verdict(score)}</span>
+        </a>
+      ) : null}
+      <ul className="space-y-0.5 border-l border-line">
+        {sections.map((section) => {
+          const here = section.id === current;
           return (
-            <li key={`${deduction.check_id}-${deduction.result}`} className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 py-4">
-              <span className="font-semibold">
-                {card ? (
-                  <a href={`#finding-${card.id}`} className="text-text decoration-line-control hover:text-accent hover:decoration-current">
-                    {deduction.title}
-                  </a>
-                ) : (
-                  deduction.title
-                )}
-              </span>
-              <span className={`text-right font-semibold tabular-nums ${POINTS_COLOUR[severity]}`}>
-                {formatPoints(deduction.points)} points
-              </span>
-              <span className="col-span-2 flex flex-wrap items-center gap-2 text-body-sm text-text-2">
-                <SeverityTag severity={severity} />
-                <CertaintyTag result={deduction.result} />
-                {where ? (
-                  <span>
-                    <span className="font-mono">{where}</span>
-                    {deduction.pages > 1 ? ` and ${deduction.pages - 1} more` : ""}
-                  </span>
+            <li key={section.id}>
+              <a
+                href={`#${section.id}`}
+                aria-current={here ? "location" : undefined}
+                className={`-ml-px flex items-baseline justify-between gap-4 border-l py-1.5 pr-2 pl-4 text-body-sm no-underline transition-colors duration-(--dur-fast) hover:border-text hover:text-text ${
+                  here ? "border-accent font-semibold text-text" : "border-transparent text-text-2"
+                }`}
+              >
+                {section.label}
+                {section.count !== undefined ? (
+                  <span className="font-normal text-text-2 tabular-nums">{section.count}</span>
                 ) : null}
-              </span>
+              </a>
             </li>
           );
         })}
-      </ol>
-    </div>
+      </ul>
+    </nav>
   );
 }
 
@@ -293,7 +304,7 @@ function FindingSection(props: {
           {props.title}{" "}
           <span className="font-normal text-text-2 tabular-nums">({props.findings.length})</span>
         </h2>
-        {props.intro ? <p className="text-text-2">{props.intro}</p> : null}
+        {props.intro ? <p className="max-w-[72ch] text-text-2">{props.intro}</p> : null}
       </div>
       {props.findings.length > 0 ? (
         <div className="space-y-4">
@@ -350,7 +361,10 @@ function DraftSection({ draft }: { draft: string | null }) {
             before you publish it.
           </Callout>
           <div className="draft-notice rounded-card border border-line bg-surface px-6 py-6 sm:max-h-[36rem] sm:overflow-auto sm:px-10 sm:py-8">
-            <MarkdownText markdown={draft} />
+            {/* The draft reads like a document: a comfortable line length on any screen. */}
+            <div className="max-w-prose">
+              <MarkdownText markdown={draft} />
+            </div>
           </div>
         </>
       ) : (

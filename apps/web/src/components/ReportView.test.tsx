@@ -8,8 +8,8 @@
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { report, scan } from "@/test/fixtures";
-import { SCANNER_USER_AGENT } from "./BlockedReport";
+import { finding, report, scan } from "@/test/fixtures";
+import { SCANNER_TOKEN } from "./BlockedReport";
 import { PREPARED_BY_KEY } from "./ReportToolbar";
 import { ReportView } from "./ReportView";
 
@@ -28,10 +28,17 @@ const blocked = {
   notice_draft: null,
 };
 
+/** The score section (the rail's index repeats the number in one line on wide screens). */
+function scoreSection(): HTMLElement {
+  const section = document.getElementById("score");
+  if (!section) throw new Error("score section missing");
+  return section;
+}
+
 describe("ReportView", () => {
   it("shows the score with its verdict and the date the duties apply from", () => {
     render(<ReportView report={report} />);
-    expect(screen.getByText("22")).toBeInTheDocument();
+    expect(within(scoreSection()).getByText("22")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Many serious gaps" })).toBeInTheDocument();
     expect(
       screen.getByText(/Most of these duties apply from 14 May 2027\. Fixing them now/),
@@ -43,22 +50,58 @@ describe("ReportView", () => {
     render(<ReportView report={{ ...report, scan: { ...scan, error: note } }} />);
     const callout = screen.getAllByRole("note").find((el) => el.textContent?.includes(note));
     if (!callout) throw new Error("partial-scan note missing");
-    const score = screen.getByText("22");
+    const score = within(scoreSection()).getByText("22");
     expect(callout.compareDocumentPosition(score) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows a calm 'couldn't check' state, the scanner's user agent and Scan again for a blocked site", () => {
+  it("shows a calm 'couldn't check' state, the scanner's name and Scan again for a blocked site", () => {
     const scanAgain = vi.fn();
-    render(<ReportView report={blocked} onScanAgain={scanAgain} />);
-    expect(screen.getByRole("heading", { name: "We couldn’t check this site" })).toBeInTheDocument();
+    render(<ReportView report={blocked} onScanAgain={scanAgain} onWatch={() => {}} />);
+    const heading = screen.getByRole("heading", { name: "We couldn’t check this site" });
+    // Focus lands on the explanation, not on an empty page.
+    expect(heading).toHaveFocus();
     expect(screen.getByText(/We couldn't load any page of this site/)).toBeInTheDocument();
-    expect(screen.getByText(SCANNER_USER_AGENT)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Copy user agent/ })).toBeInTheDocument();
-    // No score, no empty sections.
+    // Only the token is shown and copied, never a full user-agent string.
+    expect(screen.getByText(SCANNER_TOKEN)).toBeInTheDocument();
+    expect(SCANNER_TOKEN).toBe("AdrianBot");
+    expect(screen.getByRole("button", { name: /Copy name/ })).toBeInTheDocument();
+    // No score, no empty sections, nothing to print or watch.
     expect(screen.queryByText("/ 100")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Problems/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Watch this site/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
     expect(scanAgain).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the pages we tried on a blocked report", () => {
+    const tried = { ...blocked, pages: report.pages.slice(1) };
+    render(<ReportView report={tried} />);
+    expect(screen.getByRole("heading", { name: "Pages we checked (1)" })).toBeInTheDocument();
+  });
+
+  it("says how many pages the score is based on, on screen and on the PDF cover", () => {
+    render(<ReportView report={report} />);
+    expect(screen.getByText("Score based on 6 of 6 pages")).toBeInTheDocument();
+    expect(screen.getByText("Score based on", { selector: "dt" }).nextSibling).toHaveTextContent("6 of 6 pages");
+  });
+
+  it("lists every page a repeated form was found on, with a count of the rest", () => {
+    const repeated = finding({
+      id: 7,
+      check_id: "C03",
+      title: "Sign-up form collects data without a notice",
+      evidence: {
+        pages: ["https://bad-shop.example.in/", "https://bad-shop.example.in/contact?ref=nav"],
+        more_pages: 3,
+      },
+    });
+    render(<ReportView report={{ ...report, findings: [repeated] }} />);
+    const card = document.getElementById("finding-7");
+    if (!card) throw new Error("finding card missing");
+    expect(within(card).getByText("Found on")).toBeInTheDocument();
+    expect(within(card).getByText("/contact?ref=nav")).toBeInTheDocument();
+    expect(within(card).getByText("and 3 more pages")).toBeInTheDocument();
   });
 
   it("warns that the AI draft was not reviewed by a lawyer, below the copy button", () => {
@@ -116,6 +159,13 @@ describe("ReportView", () => {
     rerender(<ReportView report={report} onWatch={() => {}} watchError="Too many requests." />);
     expect(screen.getByRole("button", { name: /Watch this site/ })).toBeEnabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Too many requests.");
+  });
+
+  it("keeps the score in the section index, which marks no section until one is read", () => {
+    render(<ReportView report={report} />);
+    const index = screen.getByRole("navigation", { name: "Report sections" });
+    expect(within(index).getByRole("link", { name: "Score 22 out of 100: Many serious gaps" })).toHaveAttribute("href", "#score");
+    expect(within(index).getByRole("link", { name: /Problems/ })).not.toHaveAttribute("aria-current");
   });
 
   it("says Security checks are coming later", () => {

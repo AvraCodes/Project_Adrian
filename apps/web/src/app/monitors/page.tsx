@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { getMonitor, type MonitorOut } from "@/lib/api";
-import { siteName } from "@/lib/report";
+import { pagesRead, siteName } from "@/lib/report";
 import { forgetWatched, watchedSites, type WatchedSite } from "@/lib/watched";
 
 type Row = WatchedSite & { monitor: MonitorOut | null; problem: string | null };
@@ -80,7 +80,10 @@ export default function WatchedSitesPage() {
 function status(row: Row): string {
   if (!row.monitor) return row.problem ?? "Couldn't load this monitor.";
   const latest = row.monitor.recent_scans.find((scan) => scan.status === "done");
-  const score = latest?.score != null ? `Latest score ${latest.score} / 100` : "No score yet";
+  const score =
+    latest?.score != null
+      ? `Latest score ${latest.score} / 100, based on ${pagesRead(latest.pages_scanned, latest.pages_found)}`
+      : "No score yet";
   if (row.monitor.verified) return `${score}. Verified, re-scanned automatically.`;
   if (row.monitor.verification_lost_at) return `${score}. Verification lost: re-scans paused.`;
   return `${score}. Not verified yet.`;

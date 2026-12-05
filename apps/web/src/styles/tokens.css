@@ -107,14 +107,18 @@
    * Tailwind's p-2, gap-4, mt-6 … are multiples of this 4 px unit (p-4 = 16 px). We use
    * even steps only (2, 4, 6, 8, 12, 16, 20, 24) so everything lands on 8 px. */
   --spacing: 0.25rem;
+  /* The page's side margins: 16 px on a phone, growing with the screen to 64 px. Header,
+   * main area and footer share it, so their edges line up (`px-gutter`). */
+  --spacing-gutter: clamp(1rem, 4vw, 4rem);
 
   /* ---- Layout widths --------------------------------------------------------------------
-   * prose: reading text (privacy page, AI draft). content: forms and progress. wide:
-   * header, report, lists. */
+   * prose: reading text (privacy page, AI draft). content: forms and progress. wide: the
+   * frame (header, main area, footer), so big screens are used rather than squeezed to the
+   * middle (round-2 plan §1). Inside it, body text still stops at about 72 characters. */
   --container-*: initial;
   --container-prose: 42rem;
   --container-content: 48rem;
-  --container-wide: 72rem;
+  --container-wide: 100rem;
 
   /* ---- Corner radius: one per tier ----------------------------------------------------
    * The bigger the thing, the softer its corner: controls, cards, the score object, the

@@ -12,7 +12,7 @@ type AboutThisReportProps = { disclaimer: string; appliesFrom: string };
 
 export function AboutThisReport({ disclaimer, appliesFrom }: AboutThisReportProps) {
   return (
-    <section aria-labelledby="about-heading" className="space-y-4 border-t border-line pt-8 text-body-sm text-text-2">
+    <section aria-labelledby="about-heading" className="space-y-4 border-t border-line pt-8 text-body-sm text-text-2 [&>p]:max-w-[72ch]">
       <h2 id="about-heading" className="text-title-3 text-text">
         About this report
       </h2>

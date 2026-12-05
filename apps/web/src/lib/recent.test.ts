@@ -86,7 +86,15 @@ describe("recent scans", () => {
   it("records a scan from an API answer", () => {
     recordScan({ ...scan, status: "running", score: null });
     expect(recentScans(now)).toEqual([
-      { scanId: scan.id, origin: scan.origin, startedAt: scan.created_at, score: null, status: "running" },
+      {
+        scanId: scan.id,
+        origin: scan.origin,
+        startedAt: scan.created_at,
+        score: null,
+        status: "running",
+        pagesScanned: scan.pages_scanned,
+        pagesFound: scan.pages_found,
+      },
     ]);
   });
 });
