@@ -22,9 +22,18 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
-| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 in review (#49); B2–B4 (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **M9 B1, links built by JavaScript** (`feat/m9-discovery`, ADR-0028 order): capture reads
+  every link on each rendered page (at most 300, with its words) and hands them to a
+  `CaptureQueue` (scanner/crawler.py). New same-site, robots-allowed page links join the
+  queue with discovery's importance ranking, so a JS-only privacy link found on the home
+  page is captured next; files (PDF, images) and known URLs are skipped and the total stays
+  within the page cap. Each new link is checked first (`LinkChecker`: headers only,
+  on-site redirects followed hop by hop with robots.txt checked on each), so the browser never
+  opens a disallowed page, an error page or a file. "Pages found" counts the new pages. Fixture `spa-shop` (no links in
+  its HTML) now gets its privacy, contact and grievance pages captured. Links aren't stored.
 - **Review M9 fixes** (`fix/review-m9`, ADR-0028, Avra's Q22 answer): a browser that fails to
   restart mid-scan (out of memory) now keeps the pages already read as a partial scan; the
   live view's `recent_pages` also masks JWTs, base64 tokens, percent-encoded tokens,
