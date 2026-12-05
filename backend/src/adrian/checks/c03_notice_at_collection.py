@@ -15,10 +15,12 @@ container, or that container's text mentions the privacy notice or personal data
 (DPDP_CHECKS.md, "C03 'next to the form'").
 
 Input:  EnrichedSiteEvidence (forms, their fields and the links inside them)
-Output: one Finding per personal-data form without a notice link, or one site-wide pass
+Output: one Finding per personal-data form without a notice link (the same form repeated on
+        many pages is one finding listing its pages), or one site-wide pass
 """
 
 import re
+from dataclasses import dataclass
 from typing import ClassVar
 
 from adrian.checks.base import (
@@ -29,12 +31,13 @@ from adrian.checks.base import (
     Severity,
     checked_pages,
     finding_for,
+    pages_evidence,
     register,
 )
 from adrian.checks.consent_request import asks_for_consent
-from adrian.rules.links import is_notice_link, path_of
-from adrian.rules.personal_data import field_key, personal_fields
-from adrian.scanner.evidence import EnrichedSiteEvidence, FormEvidence
+from adrian.rules.links import is_notice_link
+from adrian.rules.personal_data import field_key, field_label, form_signature, personal_fields
+from adrian.scanner.evidence import EnrichedSiteEvidence, FieldEvidence, FormEvidence
 
 # Wording next to a form that explains or points to the notice.
 NOTICE_WORDING = re.compile(r"privacy (notice|policy)|personal data|data protection", re.I)
@@ -46,6 +49,16 @@ def has_notice_nearby(form: FormEvidence) -> bool:
     return any(is_notice_link(href) for href in links) or bool(
         NOTICE_WORDING.search(form.context_text)
     )
+
+
+@dataclass
+class _FormGroup:
+    """One form (by signature) without a notice, and every page we saw it on."""
+
+    form: FormEvidence
+    fields: list[FieldEvidence]
+    page_urls: list[str]
+    asks_for_consent: bool = False
 
 
 @register
@@ -67,20 +80,26 @@ class NoticeAtCollection:
     )
 
     def run(self, site: EnrichedSiteEvidence) -> list[Finding]:
-        findings = []
-        forms_checked = 0
+        # The same footer form sits on every page. We group forms by signature (where they
+        # send data + which personal fields they ask for) and report each group once,
+        # listing its pages, so 30 copies of one newsletter box give one finding (QA B8).
+        groups: dict[tuple[str, ...], _FormGroup] = {}
+        signatures_checked: set[tuple[str, ...]] = set()
         for page in checked_pages(site):
             for form in page.forms:
                 fields = personal_fields(form)
                 if not fields:
                     continue
-                forms_checked += 1
+                signature = form_signature(form, fields, page.url)
+                signatures_checked.add(signature)
                 if has_notice_nearby(form):
                     continue
-                names = sorted(field_key(field) for field in fields)
-                findings.append(self._finding(page.url, form.action, names, asks_for_consent(form)))
-        if findings:
-            return findings
+                group = groups.setdefault(signature, _FormGroup(form, fields, []))
+                group.page_urls.append(page.url)
+                group.asks_for_consent = group.asks_for_consent or asks_for_consent(form)
+        if groups:
+            return [self._finding(signature, group) for signature, group in groups.items()]
+        forms_checked = len(signatures_checked)
         return [
             finding_for(
                 self.meta,
@@ -94,38 +113,49 @@ class NoticeAtCollection:
             )
         ]
 
-    def _finding(self, page_url: str, action: str, names: list[str], consent: bool) -> Finding:
+    def _finding(self, signature: tuple[str, ...], group: _FormGroup) -> Finding:
         """Fail for a consent form; needs review for any other personal-data form."""
-        fields_text = ", ".join(names)
+        # Summaries name fields as a visitor reads them (label, placeholder, then code name);
+        # the evidence keeps the code names, which is what the fingerprint is built from.
+        names = sorted(field_key(field) for field in group.fields)
+        fields_text = ", ".join(sorted(field_label(field) for field in group.fields))
+        pages = pages_evidence(group.page_urls)
+        page_count = len(pages["pages"]) + pages["more_pages"]
+        where = "A form on this page" if page_count == 1 else f"The same form on {page_count} pages"
         fix = (
             "Inside the form, near the submit button, add one sentence on what you'll use the "
             "data for and a link to your privacy notice."
         )
-        evidence = {"form_action": action, "personal_fields": names, "asks_for_consent": consent}
-        if consent:
+        evidence = {
+            "form_action": group.form.action,
+            "personal_fields": names,
+            "asks_for_consent": group.asks_for_consent,
+            **pages,
+        }
+        if group.asks_for_consent:
             return finding_for(
                 self.meta,
                 Result.FAIL,
-                summary=f"A form on this page asks for consent and personal data ({fields_text}) "
+                summary=f"{where} asks for consent and personal data ({fields_text}) "
                 "without a privacy notice next to it.",
                 fix=fix,
-                page_url=page_url,
+                page_url=pages["pages"][0],
                 evidence=evidence,
-                identity=(path_of(action), *names),
+                identity=signature,
             )
         return finding_for(
             self.meta,
             Result.NEEDS_REVIEW,
             severity=Severity.HIGH,
-            summary=f"A form on this page asks for personal data ({fields_text}) without a "
+            summary=f"{where} asks for personal data ({fields_text}) without a "
             f"privacy notice next to it. If the form is only used to reply to the visitor, "
             f"this may be fine. {HUMAN_CONFIRM}",
             fix=fix,
-            page_url=page_url,
+            page_url=pages["pages"][0],
             evidence={
                 **evidence,
                 "reasoning": "The notice duty is tied to a consent request (Act s.5(1)); a form "
                 "used only to reply to the visitor may rely on s.7(a) instead.",
             },
-            identity=(path_of(action), *names),
+            identity=signature,
         )
