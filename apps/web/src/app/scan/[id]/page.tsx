@@ -12,7 +12,8 @@ import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ReportView } from "@/components/ReportView";
-import { createMonitor, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
+import { createMonitor, createScan, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
+import { recordScan } from "@/lib/recent";
 import { siteName } from "@/lib/report";
 
 const POLL_MS = 2000;
@@ -35,6 +36,7 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failedPolls = 0;
+    let remembered = false;
 
     async function poll() {
       const result = await getScan(id);
@@ -50,6 +52,12 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       }
       failedPolls = 0;
       const scan = result.data;
+      // Remember the scan in this browser's Recent scans: on the first answer (this also
+      // covers a shared link opened here) and again when it ends, with its score.
+      if (!remembered || scan.status === "done" || scan.status === "failed") {
+        recordScan(scan);
+        remembered = true;
+      }
       if (scan.status === "failed") {
         setView({ kind: "failed", message: scan.error ?? "This scan couldn't be finished." });
       } else if (scan.status === "done") {
@@ -86,21 +94,43 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
     setWatchError(result.message);
   }
 
+  // When a site couldn't be read, the report offers "Scan again". The API hands back the
+  // same scan if it finished in the last few minutes, so then we say when to try instead
+  // of reloading the same page.
+  const [scanningAgain, setScanningAgain] = useState(false);
+  const [scanAgainMessage, setScanAgainMessage] = useState<string | null>(null);
+  async function scanAgain(origin: string) {
+    setScanningAgain(true);
+    setScanAgainMessage(null);
+    const result = await createScan(origin);
+    setScanningAgain(false);
+    if (!result.ok) return setScanAgainMessage(result.message);
+    if (result.data.id === id) {
+      return setScanAgainMessage(
+        "We checked this site a few minutes ago. Try again in about 15 minutes for a fresh scan.",
+      );
+    }
+    router.push(`/scan/${result.data.id}`);
+  }
+
   if (view.kind === "report") {
-    const siteId = view.report.scan.site_id;
+    const { site_id: siteId, origin } = view.report.scan;
     return (
       <ReportView
         report={view.report}
         onWatch={() => watch(siteId)}
         watching={watching}
         watchError={watchError}
+        onScanAgain={() => scanAgain(origin)}
+        scanningAgain={scanningAgain}
+        scanAgainMessage={scanAgainMessage}
       />
     );
   }
   if (view.kind === "failed") {
     return (
-      <section className="space-y-4" aria-live="polite">
-        <h1 className="text-2xl font-semibold">We couldn&rsquo;t finish this scan</h1>
+      <section className="mx-auto max-w-content space-y-4" aria-live="polite">
+        <h1 className="text-title-1">We couldn&rsquo;t finish this scan</h1>
         <p>{view.message}</p>
         <Link href="/">Start a new scan</Link>
       </section>
@@ -114,10 +144,10 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       ? `Checked ${scan.pages_scanned} of ${scan.pages_found} pages.`
       : "Finding the site's pages.";
   return (
-    <section className="space-y-6" aria-live="polite">
+    <section className="mx-auto max-w-content space-y-6" aria-live="polite">
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold break-words">Scanning {site}</h1>
-        <p className="text-muted">
+        <h1 className="text-title-1 break-words">Scanning {site}</h1>
+        <p className="text-text-2">
           {scan?.status === "queued" ? "Waiting for a free scanner." : progress} This usually
           takes two to three minutes. You can leave this page open.
         </p>

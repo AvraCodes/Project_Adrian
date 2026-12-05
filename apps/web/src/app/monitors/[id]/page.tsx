@@ -24,6 +24,7 @@ import {
   verifyMonitor,
 } from "@/lib/api";
 import { readableDate, siteName } from "@/lib/report";
+import { recordScan } from "@/lib/recent";
 import { rememberWatched } from "@/lib/watched";
 import { useRouter } from "next/navigation";
 
@@ -66,28 +67,31 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   // owner who just fixed something sees it; then we follow the scan's progress page.
   async function scanNow() {
     const result = await scanMonitorNow(id);
-    if (result.ok) router.push(`/scan/${result.data.id}`);
+    if (result.ok) {
+      recordScan(result.data);
+      router.push(`/scan/${result.data.id}`);
+    }
     else setMessage(result.message);
   }
 
   if (problem) {
     return (
-      <section className="space-y-3">
-        <h1 className="text-2xl font-semibold">We couldn&rsquo;t open this monitor</h1>
+      <section className="mx-auto max-w-content space-y-3">
+        <h1 className="text-title-1">We couldn&rsquo;t open this monitor</h1>
         <p>{problem}</p>
         <Link href="/">Start a new scan</Link>
       </section>
     );
   }
-  if (!monitor) return <p className="text-muted">Loading the monitor.</p>;
+  if (!monitor) return <p className="mx-auto max-w-content text-text-2">Loading the monitor.</p>;
 
   const site = siteName(monitor.origin);
   const days = Math.round(monitor.rescan_every_hours / 24);
   return (
-    <div className="space-y-12">
+    <div className="mx-auto max-w-content space-y-12">
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight break-words">Watching {site}</h1>
-        <p className="text-muted">
+        <h1 className="text-title-1 break-words">Watching {site}</h1>
+        <p className="text-text-2">
           {monitor.verified
             ? `Verified on ${readableDate(monitor.verified_at)}. Adrian re-scans the site every ${days} days and shows what changed.`
             : monitor.verification_lost_at
@@ -100,12 +104,12 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
 
       {!monitor.verified ? (
         <section aria-labelledby="verify-heading" className="space-y-5">
-          <h2 id="verify-heading" className="text-xl font-semibold">
+          <h2 id="verify-heading" className="text-title-2">
             Prove you run this site
           </h2>
           {/* Re-checks before scheduled scans failed twice in a row (ADR-0024). */}
           {monitor.verification_lost_at ? (
-            <p role="alert" className="rounded-base border border-warning px-3 py-2">
+            <p role="alert" className="rounded-control border border-warning px-3 py-2">
               Verification lost on {readableDate(monitor.verification_lost_at)}. We couldn&rsquo;t
               find your tag or DNS record twice in a row, so re-scans are paused. Put one of them
               back and check again to resume.
@@ -114,8 +118,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
           <p>Do one of these, then check. Either is enough.</p>
           <div className="space-y-2">
             <h3 className="font-medium">Add a tag to your home page</h3>
-            <p className="text-muted">Paste this inside the &lt;head&gt; of {site}&rsquo;s home page.</p>
-            <pre className="overflow-x-auto rounded-base border border-border bg-surface p-3 text-sm">
+            <p className="text-text-2">Paste this inside the &lt;head&gt; of {site}&rsquo;s home page.</p>
+            <pre className="overflow-x-auto rounded-control border border-line bg-surface p-3 text-body-sm">
               <code>{monitor.verification.meta_tag}</code>
             </pre>
             <CopyButton text={monitor.verification.meta_tag} label="Copy the tag" />
@@ -123,7 +127,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
                 common platforms. */}
             <details>
               <summary className="cursor-pointer">On Shopify</summary>
-              <ol className="mt-2 list-decimal space-y-1 pl-6 text-muted">
+              <ol className="mt-2 list-decimal space-y-1 pl-6 text-text-2">
                 <li>In Shopify admin, open Online Store, then Themes.</li>
                 <li>Next to your current theme, open the &ldquo;&hellip;&rdquo; menu and choose Edit code.</li>
                 <li>Open <span className="font-mono">layout/theme.liquid</span>.</li>
@@ -132,7 +136,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
             </details>
             <details>
               <summary className="cursor-pointer">On WordPress</summary>
-              <ol className="mt-2 list-decimal space-y-1 pl-6 text-muted">
+              <ol className="mt-2 list-decimal space-y-1 pl-6 text-text-2">
                 <li>
                   Install a plugin that adds code to the header, such as WPCode (&ldquo;Insert
                   Headers and Footers&rdquo;).
@@ -140,18 +144,18 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
                 <li>Open its header and footer settings.</li>
                 <li>Paste the tag into the Header box, then Save.</li>
               </ol>
-              <p className="mt-2 text-sm text-muted">
+              <p className="mt-2 text-body-sm text-text-2">
                 If your theme has its own &ldquo;header code&rdquo; setting, that works too.
               </p>
             </details>
           </div>
           <div className="space-y-2">
             <h3 className="font-medium">Or add a DNS record</h3>
-            <p className="text-muted">
+            <p className="text-text-2">
               Add a TXT record to <span className="font-mono">{monitor.verification.dns_txt_name}</span>{" "}
               with this value. DNS changes can take a while to show.
             </p>
-            <pre className="overflow-x-auto rounded-base border border-border bg-surface p-3 text-sm">
+            <pre className="overflow-x-auto rounded-control border border-line bg-surface p-3 text-body-sm">
               <code>{monitor.verification.dns_txt_value}</code>
             </pre>
             <CopyButton text={monitor.verification.dns_txt_value} label="Copy the value" />
@@ -165,7 +169,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
         </section>
       ) : (
         <section className="space-y-2" aria-live="polite">
-          <Button type="button" variant="quiet" onClick={scanNow}>
+          <Button type="button" variant="secondary" onClick={scanNow}>
             Scan now
           </Button>
           {message ? <p>{message}</p> : null}
@@ -173,22 +177,22 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       )}
 
       <section aria-labelledby="changes-heading" className="space-y-4">
-        <h2 id="changes-heading" className="text-xl font-semibold">
+        <h2 id="changes-heading" className="text-title-2">
           What changed
         </h2>
         {diff ? (
           <>
-            <p className="text-muted">
+            <p className="text-text-2">
               Between the scan on {readableDate(diff.from_scan.finished_at)} and the one on{" "}
               {readableDate(diff.to_scan.finished_at)}.
             </p>
             {diff.ruleset_changed ? (
-              <p className="rounded-base border border-warning px-3 py-2 text-sm">
+              <p className="rounded-control border border-warning px-3 py-2 text-body-sm">
                 Our checks were updated between these two scans, so some items below may have
                 changed because of us, not your site.
               </p>
             ) : null}
-            <h3 className="text-lg font-semibold">New issues ({diff.new.length})</h3>
+            <h3 className="text-title-3">New issues ({diff.new.length})</h3>
             {diff.new.length ? (
               <div className="space-y-4">
                 {diff.new.map((f) => (
@@ -198,7 +202,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
             ) : (
               <EmptyState>No new issues since the previous scan.</EmptyState>
             )}
-            <h3 className="text-lg font-semibold">Fixed ({diff.fixed.length})</h3>
+            <h3 className="text-title-3">Fixed ({diff.fixed.length})</h3>
             {diff.fixed.length ? (
               <ul className="list-disc space-y-1 pl-5">
                 {diff.fixed.map((f) => (
@@ -206,14 +210,14 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
                 ))}
               </ul>
             ) : (
-              <p className="text-muted">Nothing fixed since the previous scan.</p>
+              <p className="text-text-2">Nothing fixed since the previous scan.</p>
             )}
             {diff.not_rechecked.length ? (
               <>
-                <h3 className="text-lg font-semibold">
+                <h3 className="text-title-3">
                   Not checked this time ({diff.not_rechecked.length})
                 </h3>
-                <p className="text-muted">
+                <p className="text-text-2">
                   The latest scan couldn&apos;t look at these again (a page didn&apos;t load or a
                   check didn&apos;t run), so we can&apos;t say whether they are fixed.
                 </p>
@@ -224,12 +228,12 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
                 </ul>
               </>
             ) : null}
-            <p className="text-muted">Still open: {diff.unchanged.length}.</p>
+            <p className="text-text-2">Still open: {diff.unchanged.length}.</p>
           </>
         ) : diffError ? (
           <div className="space-y-2">
             <p>We couldn&rsquo;t load the comparison. {diffError}</p>
-            <Button type="button" variant="quiet" onClick={load}>
+            <Button type="button" variant="secondary" onClick={load}>
               Try again
             </Button>
           </div>
@@ -241,14 +245,14 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       </section>
 
       <section aria-labelledby="history-heading" className="space-y-3">
-        <h2 id="history-heading" className="text-xl font-semibold">
+        <h2 id="history-heading" className="text-title-2">
           Scan history
         </h2>
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-line border-y border-line">
           {monitor.recent_scans.map((scan) => (
             <li key={scan.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
               <Link href={`/scan/${scan.id}`}>{readableDate(scan.created_at)}</Link>
-              <span className="text-muted">
+              <span className="text-text-2">
                 {scan.status === "done"
                   ? scan.score === null
                     ? "No score"

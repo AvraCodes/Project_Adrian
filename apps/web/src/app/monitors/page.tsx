@@ -40,32 +40,32 @@ export default function WatchedSitesPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-content space-y-8">
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Watched sites</h1>
-        <p className="text-muted">
+        <h1 className="text-title-1">Watched sites</h1>
+        <p className="text-text-2">
           Every site you&rsquo;ve set up watching in this browser. The list is saved in this
           browser only: on another device, open each site&rsquo;s monitor link once.
         </p>
       </header>
       {rows === null ? (
-        <p className="text-muted">Loading your watched sites.</p>
+        <p className="text-text-2">Loading your watched sites.</p>
       ) : rows.length === 0 ? (
         <EmptyState>
           No watched sites yet. Scan a site, then choose &ldquo;Watch this site for changes&rdquo;
           on its report.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-line border-y border-line">
           {rows.map((row) => (
             <li key={row.monitorId} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="space-y-1">
                 <Link href={`/monitors/${row.monitorId}`} className="font-medium">
                   {siteName(row.origin)}
                 </Link>
-                <p className="text-sm text-muted">{status(row)}</p>
+                <p className="text-body-sm text-text-2">{status(row)}</p>
               </div>
-              <Button type="button" variant="quiet" onClick={() => forget(row.monitorId)}>
+              <Button type="button" variant="secondary" onClick={() => forget(row.monitorId)}>
                 Remove from this list
               </Button>
             </li>

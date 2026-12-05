@@ -1,62 +1,67 @@
 /**
  * Root layout: the frame around every page.
  *
- * Big picture: sets the page language and title, loads the global styles (tokens +
- * Tailwind), and draws the same header (Adrian wordmark), main column and footer
- * (the "not legal advice" disclaimer) around whatever page is being shown.
+ * Big picture: sets the page language, title and sharing details, loads the global styles
+ * (tokens + Tailwind) and the Inter font, and draws the same header (logo and main places),
+ * main area and footer (the "not legal advice" line) around whatever page is shown. Each
+ * page picks its own reading width inside the main area.
+ *
+ * The favicon, app icons, sharing image and web manifest are files next to this one
+ * (icon.svg, favicon.ico, apple-icon.png, opengraph-image.tsx, manifest.ts); Next.js adds
+ * the right <link> and <meta> tags for them, so none are written by hand here.
  */
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
+import { Inter } from "next/font/google";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 import "@/styles/globals.css";
 
+// Inter for visitors without Apple's system font. next/font downloads it once at build
+// time and serves it from our own site, so visitors make no request to Google (we practise
+// what we sell: no third parties on our own pages).
+const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
+
+// The words are brand-neutral ("website checks") so they still fit when Security arrives;
+// "privacy" stays in the description while it is the only module (ADR-0027).
 export const metadata: Metadata = {
-  title: "Adrian — DPDP website checks",
+  title: { default: "Adrian: website privacy checks for India", template: "%s · Adrian" },
   description:
-    "Adrian scans a public website for gaps against India's Digital Personal Data Protection Act 2023 and DPDP Rules 2025.",
+    "Paste a website address. Adrian reads up to 30 public pages and shows where the site falls short of India's DPDP Act, with proof and fixes.",
+  applicationName: "Adrian",
+  openGraph: { siteName: "Adrian", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="flex min-h-screen flex-col bg-background text-text antialiased">
+    <html lang="en" className={inter.variable}>
+      <body className="flex min-h-screen flex-col bg-bg text-text antialiased">
         {/* Lets keyboard and screen-reader users jump past the header. Hidden until focused. */}
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:rounded-base focus:bg-surface focus:px-3 focus:py-2"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-20 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2"
         >
           Skip to content
         </a>
 
-        <header className="border-b border-border bg-surface">
-          <div className="mx-auto flex max-w-content items-center justify-between px-4 py-4">
-            <Link
-              href="/"
-              className="text-lg font-semibold tracking-tight text-text no-underline hover:text-text"
-            >
-              Adrian
-            </Link>
-            <Link href="/monitors" className="text-sm">
-              Watched sites
-            </Link>
-          </div>
-        </header>
+        <SiteHeader />
 
-        <main id="main" className="mx-auto w-full max-w-content flex-1 px-4 py-10">
+        <main id="main" className="mx-auto w-full max-w-wide flex-1 px-6 pt-12 pb-24 sm:pt-16">
           {children}
         </main>
 
-        <footer className="border-t border-border">
-          <p className="mx-auto max-w-content px-4 py-6 text-sm text-muted">
-            Adrian finds compliance gaps. It is not legal advice.
-          </p>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );

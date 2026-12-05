@@ -2,35 +2,70 @@
  * ReportView component tests (ADR-0025).
  *
  * Big picture: the report is what people read and hand to clients, so these pin down the
- * parts that build trust: the score with its deadline, the incomplete-scan note, the AI
- * draft's "not reviewed by a lawyer" warning, the sections, and Save as PDF.
+ * parts that build trust: the score with its deadline, the incomplete-scan note, the
+ * "couldn't check this site" state, the AI draft's "not reviewed by a lawyer" warning, the
+ * sections, certainty shown apart from severity, and Download PDF with "Prepared by".
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { report, scan } from "@/test/fixtures";
+import { SCANNER_USER_AGENT } from "./BlockedReport";
+import { PREPARED_BY_KEY } from "./ReportToolbar";
 import { ReportView } from "./ReportView";
-import { PREPARED_BY_KEY } from "./SaveAsPdf";
+
+const blocked = {
+  ...report,
+  scan: {
+    ...scan,
+    score: null,
+    pages_found: 0,
+    pages_scanned: 0,
+    error: "We couldn't load any page of this site. It may be down, very slow, or blocking automated visitors.",
+  },
+  findings: [],
+  pages: [],
+  score_deductions: [],
+  notice_draft: null,
+};
 
 describe("ReportView", () => {
-  it("shows the score with the date the duties apply from", () => {
+  it("shows the score with its verdict and the date the duties apply from", () => {
     render(<ReportView report={report} />);
     expect(screen.getByText("22")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Many serious gaps" })).toBeInTheDocument();
     expect(
       screen.getByText(/Most of these duties apply from 14 May 2027\. Fixing them now/),
     ).toBeInTheDocument();
   });
 
-  it("puts the incomplete-scan note at the top when the worker wrote one", () => {
+  it("shows a partial-scan note as a callout above the score", () => {
     const note = "1 page was too slow or failed to load, so this report covers the other 5.";
     render(<ReportView report={{ ...report, scan: { ...scan, error: note } }} />);
-    expect(screen.getByText(note)).toHaveAttribute("role", "note");
+    const callout = screen.getAllByRole("note").find((el) => el.textContent?.includes(note));
+    if (!callout) throw new Error("partial-scan note missing");
+    const score = screen.getByText("22");
+    expect(callout.compareDocumentPosition(score) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("warns that the AI draft was not reviewed by a lawyer, above the copy button", () => {
+  it("shows a calm 'couldn't check' state, the scanner's user agent and Scan again for a blocked site", () => {
+    const scanAgain = vi.fn();
+    render(<ReportView report={blocked} onScanAgain={scanAgain} />);
+    expect(screen.getByRole("heading", { name: "We couldn’t check this site" })).toBeInTheDocument();
+    expect(screen.getByText(/We couldn't load any page of this site/)).toBeInTheDocument();
+    expect(screen.getByText(SCANNER_USER_AGENT)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Copy user agent/ })).toBeInTheDocument();
+    // No score, no empty sections.
+    expect(screen.queryByText("/ 100")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Problems/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    expect(scanAgain).toHaveBeenCalledOnce();
+  });
+
+  it("warns that the AI draft was not reviewed by a lawyer, below the copy button", () => {
     render(<ReportView report={report} />);
     const section = screen.getByRole("region", { name: "Draft privacy notice" });
     const warning = within(section).getByText(/It has not been reviewed by a lawyer/);
-    const copy = within(section).getByRole("button", { name: "Copy the draft" });
+    const copy = within(section).getByRole("button", { name: /Copy the draft/ });
     expect(copy.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -47,21 +82,32 @@ describe("ReportView", () => {
     expect(screen.getByRole("heading", { name: "Passed (1)" })).toBeInTheDocument();
   });
 
-  it("marks pages that couldn't be read", () => {
+  it("tells a certain problem apart from one that needs review", () => {
     render(<ReportView report={report} />);
-    expect(screen.getByText("couldn’t be read")).toBeInTheDocument();
+    const problem = document.getElementById("finding-1");
+    const review = document.getElementById("finding-2");
+    if (!problem || !review) throw new Error("finding cards missing");
+    expect(within(problem).getByText("Problem")).toBeInTheDocument();
+    expect(within(review).getByText("Needs review")).toBeInTheDocument();
+    expect(within(review).getByText("Can children use this form?")).toBeInTheDocument();
   });
 
-  it("saves as PDF through the print dialog, with the 'Prepared by' name remembered", () => {
+  it("marks pages that couldn't be read", () => {
+    render(<ReportView report={report} />);
+    expect(screen.getByText("Couldn’t be read")).toBeInTheDocument();
+  });
+
+  it("downloads a PDF through the print dialog, with the 'Prepared by' name on the cover", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
     render(<ReportView report={report} />);
 
     fireEvent.change(screen.getByLabelText(/Prepared by/), { target: { value: "BrewWeb" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save as PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
 
     expect(print).toHaveBeenCalledOnce();
     expect(window.localStorage.getItem(PREPARED_BY_KEY)).toBe("BrewWeb");
-    expect(screen.getByText("Prepared by BrewWeb")).toBeInTheDocument();
+    // The print cover's title block carries the name.
+    expect(screen.getByText("Prepared by", { selector: "dt" }).nextSibling).toHaveTextContent("BrewWeb");
   });
 
   it("offers 'Watch this site' only when the page passes a handler", () => {
@@ -70,5 +116,11 @@ describe("ReportView", () => {
     rerender(<ReportView report={report} onWatch={() => {}} watchError="Too many requests." />);
     expect(screen.getByRole("button", { name: /Watch this site/ })).toBeEnabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Too many requests.");
+  });
+
+  it("says Security checks are coming later", () => {
+    render(<ReportView report={report} />);
+    const modules = screen.getByRole("list", { name: "Checks in this report" });
+    expect(within(modules).getByText("Coming later")).toBeInTheDocument();
   });
 });
