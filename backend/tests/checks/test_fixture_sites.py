@@ -16,7 +16,7 @@ import pytest
 
 from adrian.checks import run_all
 from adrian.scanner import egress_proxy, net_guard
-from adrian.scanner.crawler import CaptureQueue, crawl_site
+from adrian.scanner.crawler import CaptureQueue, LinkChecker, crawl_site
 from adrian.scanner.evidence import EnrichedSiteEvidence
 from adrian.scanner.page_capture import capture_pages
 
@@ -81,16 +81,25 @@ def scan_fixture_pages(
             "page_timeout_s": 10,
         }
         plan = crawl_site(origin, max_pages=30, polite_delay_s=0, **settings)
-        queue = CaptureQueue(plan, origin, max_pages=30)
-        captured = capture_pages(
+        checker = LinkChecker(
             origin,
-            queue,
-            on_links=queue.add_links,
-            pages_found=plan.pages_found,
-            allow_private=True,
-            polite_delay_s=0,
-            **settings,
+            plan.robots,
+            proxy_url=proxy.url,
+            user_agent="AdrianBot-Test/1.0",
+            page_timeout_s=10,
         )
+        queue = CaptureQueue(plan, origin, max_pages=30, check_link=checker)
+        with checker:
+            captured = capture_pages(
+                origin,
+                queue,
+                on_links=queue.add_links,
+                is_important=queue.is_important,
+                pages_found=plan.pages_found,
+                allow_private=True,
+                polite_delay_s=0,
+                **settings,
+            )
     run = run_all(EnrichedSiteEvidence(evidence=captured.evidence))
     assert run.crashed_checks == []
     problems = Counter(

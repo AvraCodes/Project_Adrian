@@ -16,6 +16,7 @@ from __future__ import annotations
 import heapq
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from typing import Literal
@@ -334,17 +335,33 @@ class CaptureQueue:
     discovery, so a JS-only privacy link found on the home page is captured next. The total
     stays within `max_pages`.
 
+    A new link is checked before the browser opens it (`check_link`, usually a
+    `LinkChecker`): Chromium can't stop a redirect part-way, so a link that redirects to a
+    page robots.txt disallows, or to an error or a file, is dropped here, never requested
+    by the browser (rule 9). Discovery's own pages were already checked this way.
+
     Iterating yields the next URL to capture, most important first, home page first.
     """
 
-    def __init__(self, plan: CrawlPlan, origin: str, max_pages: int) -> None:
+    def __init__(
+        self,
+        plan: CrawlPlan,
+        origin: str,
+        max_pages: int,
+        check_link: Callable[[str], str | None] | None = None,
+    ) -> None:
         self._origin = origin.rstrip("/") + "/"
         self._robots = plan.robots
         self._max_pages = max_pages
+        self._check_link = check_link
         self._seen: set[str] = set(plan.seen) | set(plan.urls)
         self._heap: list[tuple[int, int, str]] = []
         self._order = 0
         self._handed_out = 0
+        # How important each queued page is (`_page_priority`, link words included).
+        self._priorities: dict[str, int] = {}
+        # Links from rendered pages not yet checked by `check_link`.
+        self._unchecked: set[str] = set()
         # Pages found so far: discovery's count plus new links from rendered pages.
         self.pages_found = plan.pages_found
         for index, url in enumerate(plan.urls):
@@ -359,15 +376,38 @@ class CaptureQueue:
         return self
 
     def __next__(self) -> str:
-        if not self._heap or self._handed_out >= self._max_pages:
-            raise StopIteration
-        self._handed_out += 1
-        return heapq.heappop(self._heap)[2]
+        while self._heap and self._handed_out < self._max_pages:
+            url = heapq.heappop(self._heap)[2]
+            if url in self._unchecked and self._check_link is not None:
+                self._unchecked.discard(url)
+                checked = self._check_link(url)
+                # Not a page we may visit (disallowed, error, file, another site): it no
+                # longer counts as found. A redirect to a page we already know is a repeat.
+                if checked is None or (checked != url and checked in self._seen):
+                    self.pages_found -= 1
+                    continue
+                if checked != url:
+                    self._seen.add(checked)
+                    self._priorities[checked] = self._priorities[url]
+                    url = checked
+            self._handed_out += 1
+            return url
+        raise StopIteration
+
+    def is_important(self, url: str) -> bool:
+        """Home, legal, contact or grievance page, judged by its address or its link's words.
+
+        Capture asks this when a site says "slow down": refusing an important page ends the
+        scan (scanner/blocking.SlowDownTracker)."""
+        return is_important_page(url, self._origin) or self._priorities.get(url, 7) <= 2
 
     def add_links(self, links: list[tuple[str, str]]) -> None:
         """Queue new same-site page links (href, link text) found in a rendered page."""
         for href, label in links:
-            url = _without_fragment(href)
+            try:
+                url = _without_fragment(href)
+            except ValueError:
+                continue  # A malformed link (e.g. `https://[`) can't be a page on this site.
             if (
                 url in self._seen
                 or not _same_origin(url, self._origin)
@@ -376,12 +416,84 @@ class CaptureQueue:
             ):
                 continue
             self._seen.add(url)
+            self._unchecked.add(url)
             self.pages_found += 1
             self._push(_page_priority(url, label, False), url)
 
     def _push(self, priority: int, url: str) -> None:
         self._order += 1
+        self._priorities[url] = priority
         heapq.heappush(self._heap, (priority, self._order, url))
+
+
+class LinkChecker:
+    """Checks a link from a rendered page before the browser opens it.
+
+    Asks the site for the page through the checking proxy and reads only the answer's
+    headers (no body). On-site redirects are followed one hop at a time, each hop checked
+    against robots.txt before it is requested, as discovery does. Returns the final URL
+    when it is an HTML page that answered 2xx, else None.
+    """
+
+    def __init__(
+        self,
+        origin: str,
+        robots: tuple[RobotsRule, ...],
+        *,
+        proxy_url: str,
+        user_agent: str,
+        page_timeout_s: float,
+        deadline: float | None = None,
+    ) -> None:
+        self._origin = origin.rstrip("/") + "/"
+        self._robots = robots
+        self._page_timeout_s = page_timeout_s
+        self._deadline = deadline
+        self._client = httpx.Client(
+            proxy=proxy_url,
+            trust_env=False,
+            follow_redirects=False,
+            headers={"User-Agent": user_agent},
+            timeout=httpx.Timeout(page_timeout_s),
+        )
+
+    def __enter__(self) -> LinkChecker:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._client.close()
+
+    def __call__(self, url: str) -> str | None:
+        try:
+            return self._check(url)
+        except ValueError:
+            return None  # A redirect to an address that can't be parsed.
+
+    def _check(self, url: str) -> str | None:
+        for _hop in range(ROBOTS_MAX_REDIRECTS + 1):
+            if (
+                not _same_origin(url, self._origin)
+                or not _robots_allows(self._robots, url)
+                or _deadline_passed(self._deadline)
+            ):
+                return None
+            try:
+                # 0 bytes: only the status line and headers are read.
+                document = _fetch_document(
+                    self._client, url, self._page_timeout_s, self._deadline, 0
+                )
+            except httpx.HTTPError:
+                return None
+            if document.status in REDIRECT_STATUSES:
+                destination = _redirect_target(url, document.location)
+                if destination is None:
+                    return None
+                url = _without_fragment(destination)
+                continue
+            if 200 <= document.status < 300 and _is_html(document):
+                return url
+            return None
+        return None
 
 
 def _fetch_robots(
@@ -520,7 +632,8 @@ def _fetch_document(
     with client.stream("GET", url) as response:
         body = bytearray()
         timed_out = False
-        for chunk in response.iter_bytes():
+        # max_bytes=0 reads only the status line and headers (LinkChecker).
+        for chunk in response.iter_bytes() if max_bytes > 0 else ():
             body.extend(chunk)
             if len(body) >= max_bytes:
                 del body[max_bytes:]

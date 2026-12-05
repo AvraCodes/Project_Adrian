@@ -436,3 +436,90 @@ def test_capture_queue_stays_within_the_page_budget() -> None:
 
     assert len(list(queue)) == 3
     assert queue.pages_found == 12
+
+
+def test_capture_queue_ignores_a_malformed_link() -> None:
+    """CodeRabbit on #49: `https://[` must not raise out of capture and end the scan."""
+    queue = crawler.CaptureQueue(_queue_plan(), "https://shop.example.in", max_pages=10)
+    queue.add_links([("https://[", "broken"), ("https://shop.example.in/privacy", "")])
+
+    assert len(queue) == 3
+
+
+def test_capture_queue_treats_a_link_named_privacy_policy_as_important() -> None:
+    """CodeRabbit on #49: `/p` labelled "Privacy policy" must count as important when the
+    site says "slow down" (scanner/blocking.SlowDownTracker)."""
+    queue = crawler.CaptureQueue(_queue_plan(), "https://shop.example.in", max_pages=10)
+    queue.add_links([("https://shop.example.in/p", "Privacy policy")])
+
+    assert queue.is_important("https://shop.example.in/p")
+    assert queue.is_important("https://shop.example.in/")
+    assert not queue.is_important("https://shop.example.in/about")
+
+
+def test_capture_queue_drops_links_its_checker_refuses_and_follows_redirects() -> None:
+    answers = {
+        "https://shop.example.in/gone": None,
+        "https://shop.example.in/go": "https://shop.example.in/terms",
+        "https://shop.example.in/again": "https://shop.example.in/about",
+    }
+    queue = crawler.CaptureQueue(
+        _queue_plan(), "https://shop.example.in", max_pages=10, check_link=answers.get
+    )
+    queue.add_links([(url, "") for url in answers])
+    assert queue.pages_found == 5
+
+    visited = list(queue)
+
+    # /gone refused, /again is a repeat of /about, /go became /terms; plan pages unchecked.
+    assert visited == [
+        "https://shop.example.in/",
+        "https://shop.example.in/about",
+        "https://shop.example.in/terms",
+    ]
+    assert queue.pages_found == 3
+
+
+def test_link_checker_never_requests_a_redirect_into_a_disallowed_page(serve_routes) -> None:
+    """CodeRabbit on #49: a rendered `/go` that redirects to robots-disallowed `/blocked`
+    is refused before `/blocked` is ever requested (rule 9)."""
+    requested: list[str] = []
+
+    def redirect_to(path: str):
+        def answer(handler) -> None:
+            requested.append(handler.path)
+            handler.send_response(302)
+            handler.send_header("Location", path)
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+
+        return answer
+
+    def page(handler) -> None:
+        requested.append(handler.path)
+        body = b"<html><body>ok</body></html>"
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    routes = {
+        "/go": redirect_to("/blocked"),
+        "/hop": redirect_to("/terms"),
+        "/blocked": page,
+        "/terms": page,
+        "/file": (200, {"Content-Type": "application/pdf"}, b"%PDF"),
+    }
+    robots = (crawler.RobotsRule(allow=False, path="/blocked"),)
+    with serve_routes(routes) as origin, EgressProxy(allow_private=True) as proxy:
+        check = crawler.LinkChecker(
+            origin, robots, proxy_url=proxy.url, user_agent="AdrianBot-Test", page_timeout_s=5
+        )
+        with check:
+            assert check(f"{origin}/go") is None
+            assert check(f"{origin}/hop") == f"{origin}/terms"
+            assert check(f"{origin}/file") is None
+            assert check(f"{origin}/missing") is None
+
+    assert "/blocked" not in requested

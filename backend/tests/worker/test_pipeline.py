@@ -648,7 +648,18 @@ def test_pages_found_in_rendered_links_are_captured_and_counted(
             SiteEvidence(origin=origin, pages_found=pages_found, pages=pages), False
         )
 
+    class AcceptEveryLink:
+        # Stands in for LinkChecker (tested in test_crawler.py): every link is a page.
+        def __init__(self, *_args, **_kwargs) -> None: ...
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc) -> None: ...
+        def __call__(self, url: str) -> str:
+            return url
+
     monkeypatch.setattr(pipeline, "capture_pages", capture)
+    monkeypatch.setattr(pipeline, "LinkChecker", AcceptEveryLink)
     scan = make_scan()
 
     pipeline.run_scan(session, scan.id, renew_lease=lambda: None)
