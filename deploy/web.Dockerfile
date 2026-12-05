@@ -29,6 +29,9 @@ ARG SITE_URL=""
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 SITE_URL=$SITE_URL
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
+# Files served as they are (the line-art scripts in /hairline, app icons). The standalone
+# server doesn't include them, so without this line they answer 404 in production.
+COPY --from=build /app/public ./public
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
