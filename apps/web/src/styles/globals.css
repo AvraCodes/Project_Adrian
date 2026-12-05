@@ -14,15 +14,23 @@
 
 @layer base {
   /* Page defaults: token colours, the system font and the body text style everywhere.
-     color-scheme lets the browser draw scrollbars and form parts to match dark mode. */
+     color-scheme lets the browser draw scrollbars and form parts to match the theme. */
   html {
-    color-scheme: light dark;
+    color-scheme: light;
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 100%;
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    /* Jumping to an anchor (#c04, #finding-3) stops below the sticky header, not under it. */
+    scroll-padding-top: 4.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media screen {
+    html[data-theme="dark"] {
+      color-scheme: dark;
+    }
   }
   body {
     font-size: var(--text-body);
@@ -66,6 +74,96 @@
   ::selection {
     background: var(--color-accent-tint);
   }
+}
+
+/* The sticky header: translucent, with the page blurred and a little more saturated
+   behind it, the way Apple's bars look. Browsers without backdrop blur get a solid bar so
+   text never shows through unreadably. */
+.header-glass {
+  background-color: var(--color-header-solid);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .header-glass {
+    background-color: var(--color-header);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+}
+
+/* A full-width grey band behind a home page section. The section keeps the page's width
+   and gutters; the colour reaches the screen edges through a large shadow, clipped to the
+   band's own height, so nothing ever widens the page or makes it scroll sideways. */
+.band {
+  background-color: var(--color-bg-alt);
+  box-shadow: 0 0 0 100vmax var(--color-bg-alt);
+  clip-path: inset(0 -100vmax);
+}
+
+/* Small replies to the pointer, all 150-200 ms and all off for reduced motion.
+   - .lift: a tile's surface rises 2 px and gains the raised shadow. Only the inner
+     .lift-surface moves, so the tile never slides out from under the pointer. Mouse and
+     trackpad only: on touch screens a hover state sticks after a tap.
+   - .row-hover: a list row gets a faint background. It is drawn on a layer that reaches
+     12 px past the row's sides, so the text stays aligned with the list and the dividers
+     between rows keep their length.
+   - .link-draw: the underline draws in from the left instead of blinking on. */
+@media (hover: hover) and (pointer: fine) {
+  .lift .lift-surface {
+    transition-property: transform, box-shadow, border-color;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out);
+  }
+  .lift:hover .lift-surface {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-raised);
+    border-color: transparent;
+  }
+  .row-hover {
+    position: relative;
+    isolation: isolate;
+  }
+  .row-hover::before {
+    content: "";
+    position: absolute;
+    inset: 0 -0.75rem;
+    z-index: -1;
+    border-radius: var(--radius-control);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .row-hover:hover::before {
+    background-color: var(--color-bg-alt);
+  }
+}
+.link-draw {
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 1px;
+  transition: background-size 200ms var(--ease-out);
+}
+.link-draw:hover,
+.link-draw:focus-visible {
+  background-size: 100% 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lift .lift-surface,
+  .row-hover::before,
+  .link-draw {
+    transition: none;
+  }
+  .lift:hover .lift-surface {
+    transform: none;
+  }
+}
+
+/* The score ring fills once, from empty to the score, when the report appears. The
+   finished length is set on the circle itself, so with reduced motion it is simply there. */
+@keyframes ring-fill {
+  from { stroke-dasharray: 0 100; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .score-ring { animation: ring-fill 1100ms 150ms var(--ease-out) both; }
 }
 
 /* While the crawler is still finding pages there is no total yet: a short segment moves
@@ -149,6 +247,23 @@
   .ticker-row .ticker-tick { animation: mark-draw var(--dur-mid) 120ms var(--ease-out) both; }
 }
 
+/* Home hero: the support line, the form and the sample finding rise once into place.
+   Only transform moves (they are visible from the first frame, never faded in), and the
+   headline doesn't move at all, so it is painted first and stays put. In the sample's
+   picture, the lens glides once from the top of the page to the pre-ticked box. */
+@keyframes rise {
+  from { transform: translateY(12px); }
+}
+@keyframes lens-land {
+  from { transform: translate(150px, -84px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rise { animation: rise 700ms var(--ease-out) both; }
+  .rise-later { animation-delay: 80ms; }
+  .rise-card { animation: rise 900ms 120ms var(--ease-out) both; }
+  .lens-land { animation: lens-land 1.6s 500ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+}
+
 /* Print: "Download PDF" gives a clean report. No site header or buttons, black on white,
    and findings never split across pages. The report adds its own print-only cover. */
 @media print {
@@ -169,4 +284,18 @@
   }
   /* Severity colours, tints and the score bar keep their colour on paper. */
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* The header's theme toggle (components/ThemeToggle.tsx) shows a moon in light mode and a
+   sun in dark mode, picked here from <html data-theme> so the first paint is already right. */
+.theme-icon-sun {
+  display: none;
+}
+@media screen {
+  [data-theme="dark"] .theme-icon-sun {
+    display: block;
+  }
+  [data-theme="dark"] .theme-icon-moon {
+    display: none;
+  }
 }

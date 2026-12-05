@@ -84,34 +84,45 @@ export default function RecentScansPage() {
 
 function RecentRow({ entry, onRemove }: { entry: RecentScan; onRemove: () => void }) {
   const site = siteName(entry.origin);
+  const scored = entry.status === "done" && entry.score !== null;
+  // Every row is the same grid, so scores form one column: right-aligned, tabular figures,
+  // "/ 100" always at the same edge. Phones: site | score, with Remove under the score.
+  // Wider screens: site | score (fixed width) | Remove.
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
+    <li className="row-hover grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 py-4 sm:grid-cols-[minmax(0,1fr)_11rem_auto]">
       <div className="min-w-0 space-y-1">
         <Link href={`/scan/${entry.scanId}`} className="text-title-3 break-words text-text decoration-line-control hover:text-accent">
           {site}
         </Link>
         <p className="text-body-sm text-text-2">Scanned {readableDate(entry.startedAt)}</p>
       </div>
-      <div className="flex items-center gap-4">
-        <span className="tabular-nums">
-          {entry.status === "done" && entry.score !== null ? (
-            <>
+      <div className="text-right tabular-nums">
+        {scored ? (
+          <>
+            <p className="whitespace-nowrap">
               <span className="text-title-3">{entry.score}</span>
               <span className="text-body-sm text-text-2"> / 100</span>
-              {entry.pagesFound !== undefined && entry.pagesScanned !== undefined ? (
-                <span className="block text-right text-label font-normal text-text-2">
-                  based on {pagesRead(entry.pagesScanned, entry.pagesFound)}
-                </span>
-              ) : null}
-            </>
-          ) : (
-            <span className="text-body-sm text-text-2">{recentResult(entry)}</span>
-          )}
-        </span>
-        <Button type="button" variant="quiet" size="sm" onClick={onRemove} aria-label={`Remove ${site} from this list`}>
-          Remove
-        </Button>
+            </p>
+            {entry.pagesFound !== undefined && entry.pagesScanned !== undefined ? (
+              <p className="text-label font-normal whitespace-nowrap text-text-2">
+                based on {pagesRead(entry.pagesScanned, entry.pagesFound)}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-body-sm whitespace-nowrap text-text-2">{recentResult(entry)}</p>
+        )}
       </div>
+      <Button
+        type="button"
+        variant="quiet"
+        size="sm"
+        onClick={onRemove}
+        aria-label={`Remove ${site} from this list`}
+        className="col-start-2 justify-self-end max-sm:-mr-4 sm:col-start-auto"
+      >
+        Remove
+      </Button>
     </li>
   );
 }

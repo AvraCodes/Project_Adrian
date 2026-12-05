@@ -7,7 +7,7 @@
  * `text-text-2`, --text-title-1 → `text-title-1`, --radius-card → `rounded-card`.
  *
  * The look is "Clarity" (ADR-0027): white and true black, near-black ink, one iris accent,
- * hairline edges, and a single soft shadow kept for the one "object" on a page (the score).
+ * hairline edges, a quiet "raised" lift, and one deeper shadow for the one "object" on a page.
  *
  * Light values live in @theme. Dark values override the same variables further down, only
  * on screens whose system setting is dark. Print always uses the light values.
@@ -121,20 +121,29 @@
   --container-wide: 100rem;
 
   /* ---- Corner radius: one per tier ----------------------------------------------------
-   * The bigger the thing, the softer its corner: controls, cards, the score object, the
-   * home page's stage band. */
+   * The bigger the thing, the softer its corner: controls, the home page's address field,
+   * cards, the score object, the home page's stage band. */
   --radius-*: initial;
   --radius-control: 10px;
+  --radius-field: 16px;
   --radius-card: 18px;
   --radius-object: 22px;
   --radius-stage: 26px;
   --radius-full: 9999px;
 
-  /* ---- Elevation: only one shadow -----------------------------------------------------
-   * Hairline borders do the work everywhere else. The shadow belongs to the single hero
-   * object on a page; spreading it to every card would flatten the look. */
+  /* ---- Elevation: two steps -------------------------------------------------------------
+   * Hairline borders do most of the work. "raised" is a quiet lift for small surfaces that
+   * sit on a grey band or answer the pointer (the home page's report fragments, check
+   * tiles on hover). "object" is the one hero object on a page (the score). In dark mode
+   * both gain a 0.5 px light edge along the top, the way light catches a raised panel. */
   --shadow-*: initial;
+  --shadow-raised: 0 1px 2px rgb(16 16 20 / 0.05), 0 6px 18px -8px rgb(16 16 20 / 0.12);
   --shadow-object: 0 1px 1px rgb(16 16 20 / 0.04), 0 18px 50px -18px rgb(16 16 20 / 0.18);
+
+  /* The sticky header: the page shows through it, softly blurred (globals.css). The solid
+   * colour is the fallback for browsers without backdrop blur. */
+  --color-header: rgb(255 255 255 / 0.72);
+  --color-header-solid: #ffffff;
 
   /* ---- Motion ---------------------------------------------------------------------------
    * Calm and short. Everything that moves is behind prefers-reduced-motion in globals.css. */
@@ -145,37 +154,45 @@
 }
 
 /* ---- Dark mode: designed, not inverted ---------------------------------------------------
- * Follows the visitor's system setting (no toggle). True black page, raised surfaces in
- * near-black, the accent and severities switch to lighter versions so they keep their
- * contrast, and the shadow becomes a faint white hairline. Screen only: a PDF printed from
- * a dark-mode browser still comes out on white paper. */
-@media screen and (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #000000;
-    --color-bg-alt: #0f0f11;
-    --color-surface: #161618;
-    --color-text: #f4f4f6;
-    --color-text-2: #a6a7b0;
-    --color-line: #2a2a2e;
-    --color-line-control: #6e6f78;
-    --color-accent: #a5a0ff;
-    --color-accent-hover: #bdb9ff;
-    --color-accent-tint: #1e1c3a;
-    --color-on-accent: #16161a;
-    --color-critical: #ff8a80;
-    --color-critical-tint: #3a1714;
-    --color-high: #fdb27a;
-    --color-high-tint: #3a2210;
-    --color-medium: #f5cf6b;
-    --color-medium-tint: #33290f;
-    --color-low: #aeb7c6;
-    --color-low-tint: #23262c;
-    --color-pass: #6fd8a2;
-    --color-pass-tint: #0f2a1e;
-    --color-info: #8cc0f2;
-    --color-info-tint: #172636;
-    --color-warning: #f5cf6b;
-    --color-warning-tint: #33290f;
-    --shadow-object: 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+ * Follows the visitor's system setting until they press the header toggle; either way the
+ * <head> script writes the theme on <html data-theme> before the page paints (lib/theme.ts).
+ * Near-black page, raised surfaces a step lighter, the accent and severities switch to
+ * lighter versions so they keep their contrast, and the shadow becomes a faint white
+ * hairline. Screen only: a PDF printed from dark mode still comes out on white paper. */
+@media screen {
+  /* Apple-style dark (Avra, 2026-12-04): Apple-like greys, one step darker (#121214 base, #1c1c1f
+     cards, #2e2e32 separators); indigo tuned for dark (#8c88ff, less lavender), #f5f5f7 text and Apple's dark-mode system colours. */
+  :root[data-theme="dark"] {
+    --color-bg: #121214;
+    --color-bg-alt: #0c0c0e;
+    --color-surface: #1c1c1f;
+    --color-text: #f5f5f7;
+    --color-text-2: #98989d;
+    --color-line: #2e2e32;
+    --color-line-control: #6f6f75;
+    --color-accent: #8c88ff;
+    --color-accent-hover: #a3a0ff;
+    --color-accent-tint: #242341;
+    --color-on-accent: #0c0c0e;
+    --color-critical: #ff6961;
+    --color-critical-tint: #361a1a;
+    --color-high: #ff9f0a;
+    --color-high-tint: #362712;
+    --color-medium: #ffd60a;
+    --color-medium-tint: #362f12;
+    --color-low: #98989d;
+    --color-low-tint: #262629;
+    --color-pass: #30d158;
+    --color-pass-tint: #162f1e;
+    --color-info: #5aa9ff;
+    --color-info-tint: #112337;
+    --color-warning: #ffd60a;
+    --color-warning-tint: #362f12;
+    --shadow-raised: inset 0 0.5px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(255 255 255 / 0.06),
+      0 8px 24px -12px rgb(0 0 0 / 0.7);
+    --shadow-object: inset 0 0.5px 0 rgb(255 255 255 / 0.1), 0 0 0 0.5px rgb(255 255 255 / 0.08),
+      0 20px 50px -24px rgb(0 0 0 / 0.6);
+    --color-header: rgb(18 18 20 / 0.72);
+    --color-header-solid: #121214;
   }
 }

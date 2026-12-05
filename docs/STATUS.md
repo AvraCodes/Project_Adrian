@@ -242,6 +242,12 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
   severity; review file names are dated; web env vars live in `apps/web/.env.local`).
 - Architecture review (18 findings weighted; 16 fixed in the plan, 2 designed for later); ADRs 0010–0014 added.
 - Planning pack: CLAUDE.md, PRD, architecture, plan, DPDP checks draft, ADRs 0001–0009, agents, skills.
+- Frontend round 2, new home (`feat/new-home`): proof-led home page (hero with the hairline
+  loupe, what you get, checks grid, FAQ, closing call), Apple-style dark theme with a header
+  light/dark toggle (remembered in the browser, print stays light), hairline figures that
+  keep moving on their own and no longer vanish after navigating, a raised address field,
+  aligned Recent scans scores, SEO metadata (noindex until SITE_URL), and compliance-analyst
+  sign-off on the FAQ, /checks guides and group intros (one VERIFY left on the start date).
 - M9 D (survive 1 GB, `feat/m9-light-capture`): screenshots are a JPEG (quality 60) of the
   top ≤ 5000 px at 1280 px wide; old PNGs are still served with their own type. Chromium is
   replaced every 8 pages and right after a page freezes or crashes (fresh watchdog each time),

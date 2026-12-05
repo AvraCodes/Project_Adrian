@@ -4,8 +4,7 @@
  * Big picture: turns a report into the score, its one-word verdict, the deadline line, the
  * score bar's segments (most costly first) and the three deductions to fix first, each with
  * its severity, certainty and where it was found. When a scan has no score, a plain note
- * says why instead. The report page links each row to its finding card; the home page shows
- * the same block with sample data and no links.
+ * says why instead. Each row links to its finding card.
  */
 import type { ReportOut } from "@/lib/api";
 import {
@@ -30,7 +29,7 @@ function deadline(appliesFrom: string): string {
 }
 
 /** The score object, or a plain note when there is no score to show. */
-export function ReportScore({ report, sample = false }: { report: ReportOut; sample?: boolean }) {
+export function ReportScore({ report }: { report: ReportOut }) {
   const { scan } = report;
   if (scan.score === null) {
     return (
@@ -51,10 +50,9 @@ export function ReportScore({ report, sample = false }: { report: ReportOut; sam
       context={deadline(report.duties_apply_from)}
       basis={`Score based on ${pagesRead(scan.pages_scanned, scan.pages_found)}`}
       segments={segments}
-      headingId={sample ? undefined : "score-heading"}
-      verdictAs={sample ? "p" : "h2"}
+      headingId="score-heading"
     >
-      <FixFirst report={report} linkFindings={!sample} />
+      <FixFirst report={report} />
     </ScoreObject>
   );
 }
@@ -69,7 +67,7 @@ const POINTS_COLOUR: Record<Severity, string> = {
 };
 
 /** The deductions that cost the most, each linked to its card, points in severity colour. */
-function FixFirst({ report, linkFindings }: { report: ReportOut; linkFindings: boolean }) {
+function FixFirst({ report }: { report: ReportOut }) {
   const first = fixFirst(report);
   if (first.length === 0) return null;
   return (
@@ -83,7 +81,7 @@ function FixFirst({ report, linkFindings }: { report: ReportOut; linkFindings: b
           return (
             <li key={`${deduction.check_id}-${deduction.result}`} className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 py-4">
               <span className="font-semibold">
-                {card && linkFindings ? (
+                {card ? (
                   <a href={`#finding-${card.id}`} className="text-text decoration-line-control hover:text-accent hover:decoration-current">
                     {deduction.title}
                   </a>
