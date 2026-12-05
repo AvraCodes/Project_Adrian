@@ -97,6 +97,9 @@ export function ReportView(props: ReportViewProps) {
             onWatch={props.onWatch}
             watching={props.watching}
             watchError={props.watchError}
+            onCheckAgain={props.onScanAgain}
+            checkingAgain={props.scanningAgain}
+            checkAgainMessage={props.scanAgainMessage}
           />
         )}
         <PrintCover

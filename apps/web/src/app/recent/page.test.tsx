@@ -1,11 +1,21 @@
 /**
  * Recent scans page tests (ADR-0025): lists what this browser scanned, removes one entry,
- * clears the list only after a second click, and invites a first scan when empty.
+ * clears the list only after a second click, invites a first scan when empty, and
+ * "Check again" starts a fresh scan of that site (or says why it couldn't).
  */
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import * as api from "@/lib/api";
 import { rememberScan } from "@/lib/recent";
 import RecentScansPage from "./page";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
+  createScan: vi.fn(),
+}));
+const createScan = vi.mocked(api.createScan);
 
 const startedAt = new Date().toISOString();
 
@@ -44,5 +54,22 @@ describe("Recent scans page", () => {
   it("invites a first scan when the list is empty", async () => {
     render(<RecentScansPage />);
     expect(await screen.findByRole("link", { name: "Check a site" })).toHaveAttribute("href", "/");
+  });
+
+  it("checks a site again and opens the new scan", async () => {
+    seed();
+    createScan.mockResolvedValueOnce({ ok: true, status: 201, data: { id: "s9" } as api.ScanOut });
+    render(<RecentScansPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check outbox.vc again" }));
+    expect(createScan).toHaveBeenCalledWith("https://outbox.vc");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/scan/s9"));
+  });
+
+  it("says why a recheck didn't start", async () => {
+    seed();
+    createScan.mockResolvedValueOnce({ ok: false, status: 422, message: "We couldn't reach this website." });
+    render(<RecentScansPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check outbox.vc again" }));
+    expect(await screen.findByText("We couldn't reach this website.")).toBeInTheDocument();
   });
 });

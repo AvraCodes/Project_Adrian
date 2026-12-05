@@ -24,6 +24,10 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- **Check again** (`feat/recheck`, asked for by Avra): the report toolbar and every row on
+  Recent scans can start a fresh scan of the same site and open it. Reuses the API's
+  existing de-duplication (a site checked in the last ~15 min hands back that scan; the
+  report then says when to try). No API change. Web tests 82 pass.
 - `/checks` (`feat/checks-page`, round-2 plan PR 5): every check as look for → what you'll
   see → how to fix, legal basis last (from the API only), grouped "Adrian proves it" /
   "Adrian flags it, you confirm", anchors `#c01`…, hourly revalidation with the built-in

@@ -2,7 +2,8 @@
  * ReportToolbar: the report's actions, together in one place (audit H3).
  *
  * Big picture: "Download PDF" opens the browser's print dialog, which saves to PDF; the
- * print layout (globals.css and the report's print cover) does the rest. "Watch this
+ * print layout (globals.css and the report's print cover) does the rest. "Check again"
+ * starts a fresh scan of the same site (handy after fixing something). "Watch this
  * site" starts monitoring (only shown when the page passes a handler). Agencies hand
  * reports to clients under their own name (ADR-0023), so a small "Prepared by" panel holds
  * an optional name that prints on the PDF cover. The name is kept in this browser only
@@ -35,6 +36,9 @@ type ReportToolbarProps = {
   onWatch?: () => void;
   watching?: boolean;
   watchError?: string | null;
+  onCheckAgain?: () => void;
+  checkingAgain?: boolean;
+  checkAgainMessage?: string | null;
 };
 
 /** The "Prepared by" button and its small panel with the name field. */
@@ -77,7 +81,16 @@ function PreparedBy({ preparedBy, onChange }: { preparedBy: string; onChange: (n
   );
 }
 
-export function ReportToolbar({ preparedBy, onPreparedByChange, onWatch, watching = false, watchError = null }: ReportToolbarProps) {
+export function ReportToolbar({
+  preparedBy,
+  onPreparedByChange,
+  onWatch,
+  watching = false,
+  watchError = null,
+  onCheckAgain,
+  checkingAgain = false,
+  checkAgainMessage = null,
+}: ReportToolbarProps) {
   return (
     <div className="space-y-2 print:hidden">
       <div className="flex flex-wrap items-center gap-2">
@@ -85,6 +98,11 @@ export function ReportToolbar({ preparedBy, onPreparedByChange, onWatch, watchin
         <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
           Download PDF
         </Button>
+        {onCheckAgain ? (
+          <Button type="button" variant="secondary" size="sm" onClick={onCheckAgain} disabled={checkingAgain}>
+            {checkingAgain ? "Starting…" : "Check again"}
+          </Button>
+        ) : null}
         {onWatch ? (
           <Button type="button" size="sm" onClick={onWatch} disabled={watching}>
             {watching ? "Setting up…" : "Watch this site"}
@@ -94,6 +112,12 @@ export function ReportToolbar({ preparedBy, onPreparedByChange, onWatch, watchin
       {watchError ? (
         <p role="alert" className="text-body-sm text-critical">
           {watchError}
+        </p>
+      ) : null}
+      {/* Why a recheck didn't start (checked minutes ago, or the API said no). */}
+      {checkAgainMessage ? (
+        <p role="status" className="text-body-sm text-text-2">
+          {checkAgainMessage}
         </p>
       ) : null}
     </div>
