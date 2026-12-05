@@ -99,7 +99,11 @@ export function ReportView(props: ReportViewProps) {
             watchError={props.watchError}
           />
         )}
-        <PrintCover scannedOn={scannedOn} pages={pagesRead(scan.pages_scanned, scan.pages_found)} preparedBy={preparedBy} />
+        <PrintCover
+          scannedOn={scannedOn}
+          pages={scan.score === null ? null : pagesRead(scan.pages_scanned, scan.pages_found)}
+          preparedBy={preparedBy}
+        />
       </header>
 
       <div className="mt-8">
@@ -199,13 +203,14 @@ function useCurrentSection(ids: string[]): string | null {
   useEffect(() => {
     if (!("IntersectionObserver" in window)) return;
     const elements = key.split(",").flatMap((id) => document.getElementById(id) ?? []);
-    const visible = new Map<string, boolean>();
-    // A thin band a third of the way down the window: the section crossing it is "here".
+    // The observer only says *when* a section crosses the band a third of the way down; on
+    // each crossing we pick, by position, the last section whose top is above that line.
+    // That also covers scrolling back up through a gap between sections.
     const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) visible.set(entry.target.id, entry.isIntersecting);
-        const here = elements.find((el) => visible.get(el.id));
-        if (here) setCurrent(here.id);
+      () => {
+        const line = window.innerHeight / 3;
+        const passed = elements.filter((el) => el.getBoundingClientRect().top <= line);
+        setCurrent(passed.at(-1)?.id ?? null);
       },
       { rootMargin: "-33% 0px -66% 0px" },
     );

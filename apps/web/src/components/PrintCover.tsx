@@ -12,16 +12,17 @@
 
 type PrintCoverProps = {
   scannedOn: string;
-  pages: string;
+  // How many pages the score rests on; null when there is no score (a blocked site).
+  pages: string | null;
   preparedBy: string;
 };
 
 export function PrintCover({ scannedOn, pages, preparedBy }: PrintCoverProps) {
   const cells: [string, string][] = [
     ["Scanned", scannedOn || "Not finished"],
-    ["Score based on", pages],
     ["Standard", "DPDP Act 2023 and Rules 2025"],
   ];
+  if (pages !== null) cells.splice(1, 0, ["Score based on", pages]);
   if (preparedBy.trim()) cells.push(["Prepared by", preparedBy.trim()]);
   return (
     <dl className="mt-6 hidden auto-cols-fr grid-flow-col overflow-hidden rounded-control border border-line print:grid">
