@@ -176,3 +176,21 @@ PRs and posts their reviews; CodeRabbit reviews PRs into `main`.
   an address exists (a launch blocker), and add a "Last updated" line.
 
 **Answer (2026-12-04):** as above (Avra). ADR-0027.
+
+## Q21 — Which day in May 2027 do the duties start? *(round-2 compliance review, 2026-12-05)*
+
+**Context:** The report already on `main` says "Most of these duties apply from 14 May 2027"
+(`backend/src/adrian/api/routes/reports.py`, `DUTIES_APPLY_FROM`). Adopted decision L10 says to
+show the month only until the start dates are verified. Secondary sources (Taxmann, Mondaq) say
+the Act's main sections start **13** May 2027 under the commencement notification (reported as
+G.S.R. 843(E)), which we could not read on an official host (MeitY/PIB pages refuse automated
+fetches). The new home page and FAQ already say "May 2027" with no day.
+**Options:**
+- A) Show "May 2027" everywhere, with no day (matches L10). Small change to the API constant
+  and four tests or fixtures.
+- B) Keep a day, but only after someone opens the notification on eGazette or MeitY in a
+  browser and confirms it.
+**Recommendation:** A now; B later if the exact day matters to buyers.
+**If no answer:** leave the report as is and change nothing in check logic (this is legal
+wording, so it waits for Avra).
+**Answer:** _pending_
