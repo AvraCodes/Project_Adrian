@@ -162,6 +162,16 @@ export function listChecks(): Promise<ApiResult<CheckMetaOut[]>> {
   return call<CheckMetaOut[]>("/api/checks");
 }
 
+/**
+ * Every check, for pages rendered on the server (/checks, the home page). Next.js keeps
+ * the answer for an hour, so the API is asked at most once an hour, not on every visit.
+ * While the site is built the API isn't running: this fails fast (5 s) and the page uses
+ * its built-in list until the next refresh (round-2 plan §7).
+ */
+export function listChecksCached(): Promise<ApiResult<CheckMetaOut[]>> {
+  return call<CheckMetaOut[]>("/api/checks", { cache: undefined, next: { revalidate: 3600 } }, 5000);
+}
+
 /** A screenshot or other media link from the API, as a full URL. */
 export function mediaUrl(path: string): string {
   return `${API_URL}${path}`;

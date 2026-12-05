@@ -24,6 +24,12 @@ AI budget, shared media store and network egress isolation are pre-launch gates 
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A (trust the evidence) in review; design phase 2 being built | |
 
 ## Done
+- `/checks` (`feat/checks-page`, round-2 plan PR 5): every check as look for → what you'll
+  see → how to fix, legal basis last (from the API only), grouped "Adrian proves it" /
+  "Adrian flags it, you confirm", anchors `#c01`…, hourly revalidation with the built-in
+  list as fallback. **The "what you'll see" and "how to fix" wording in
+  `lib/check-guides.ts` is a DRAFT awaiting compliance-analyst sign-off.** First Load JS
+  102 kB.
 - Live scan view (`feat/live-scan`, round-2 plan PR 4): site name, stage line derived on
   the client ("Finding pages → Reading pages 7 of 18 → Checking → Scoring"), progress bar,
   five fixed ticker rows of the last pages read (`recent_pages`, optional until the API PR
