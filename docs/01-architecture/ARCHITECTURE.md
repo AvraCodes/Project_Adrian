@@ -71,6 +71,7 @@ backend/
 │   │   ├── net_guard.py            # blocks private/internal addresses (SSRF protection)
 │   │   ├── urls.py                 # URL validation + canonical origin
 │   │   ├── crawler.py              # page discovery, robots.txt, limits
+│   │   ├── sitemaps.py             # legal pages listed in sitemaps (M9 B2)
 │   │   ├── page_capture.py         # forms, cookies, requests-before-consent, screenshot
 │   │   ├── evidence.py             # Pydantic models for evidence (PageEvidence etc.)
 │   │   └── trackers.py             # known tracker domains list + matcher
