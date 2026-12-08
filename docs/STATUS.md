@@ -22,9 +22,20 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M6 Monitoring + diff | Done — merged | #17 |
 | M7 Hardening | In progress: 7.3, 7.4, 7.6 and measurements done; 7.1–7.2 wait for Q5 | |
 | M8 Demo + launch prep | Not started | |
-| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 in review (#49); B2–B4 (discovery), C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
+| M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 merged (#49); B2–B5 in review; C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **M9 B2–B5, spend the page budget well** (`feat/m9-discovery-2`): discovery reads at most
+  4 sitemaps (robots.txt `Sitemap:` lines, else `/sitemap.xml`; one index level; `.gz`
+  capped at 5 MB unpacked; regex over `<loc>`) and adds up to 8 legal/contact pages they
+  list (`scanner/sitemaps.py`). One shared dedupe rule (`page_key`): host without `www.`,
+  path without trailing slash, and only `p`, `page_id`, `lang`, `hl` from the query (whole
+  query on `/` and `.php`-style pages; contact/legal pages keep up to 3 query versions). At
+  most 3 captured pages per template bucket (first path segment, locale skipped; legal
+  pages exempt); `/account`, `/cart`, `/checkout`, `/login`, `/wishlist` rank last. When
+  nothing named a notice, `/privacy-policy`, `/privacy`, `/policies/privacy-policy`,
+  `/pages/privacy-policy` are tried (page must mention privacy, so an SPA shell doesn't
+  count); a probe's 404 is never a broken link. No check logic changed, no ruleset bump.
 - **Line art missing in production** (`fix/web-public-files`): the web image never copied
   `apps/web/public`, so `/hairline/*.js` and the app icons answered 404 on the pilot (the
   figures stayed blank). One `COPY` line in `deploy/web.Dockerfile`; checked by building the
@@ -305,6 +316,13 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- M9 B5 asked C01 to say "your notice exists but nothing links to it" for a probed notice.
+  Today C01 gives its usual per-page "no link to your privacy notice" tips instead. A
+  dedicated wording needs a check change, a ruleset bump and compliance sign-off: next PR.
+- Discovery reads link words only from `aria-label`, not the link's text, so a notice at
+  `/legal` linked as "Privacy policy" is ranked as legal, not notice (and B5 probes run).
+- A 429 on a sitemap download is ignored (the sitemap is skipped), not fed to the
+  slow-down tracker.
 - The scanner's user agent still points at a placeholder page (`+https://adrian.example/bot`).
   Once a domain exists, publish a short "About AdrianBot" page there and use its address.
 - **First real scans from the pilot (2026-12-04):**
