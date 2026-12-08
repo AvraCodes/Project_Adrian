@@ -25,6 +25,11 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 merged (#49); B2–B5 in review; C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **Automation report** (`docs/automation-report`): `docs/06-process/AUTOMATION_REPORT.md`
+  walks through how the project is automated: prompting, agents and sub-agents, skills, PRs,
+  CI, code review and resolving comments, labels, Dependabot, merging, deploying, the paper
+  trail, and what works and what doesn't. Notes that the in-CI AI review checks pass without
+  reviewing (Q8).
 - **M9 B2–B5, spend the page budget well** (`feat/m9-discovery-2`): discovery reads at most
   4 sitemaps (robots.txt `Sitemap:` lines, else `/sitemap.xml`; one index level; `.gz`
   capped at 5 MB unpacked; regex over `<loc>`) and adds up to 8 legal/contact pages they
