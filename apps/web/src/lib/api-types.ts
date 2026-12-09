@@ -431,6 +431,30 @@ export interface components {
             recent_scans: components["schemas"]["ScanOut"][];
         };
         /**
+         * PageNote
+         * @description What we saw on one page while the scan runs (observations, not verdicts).
+         */
+        PageNote: {
+            /** Path */
+            path: string;
+            /** Title */
+            title: string | null;
+            /** Forms */
+            forms: number;
+            /** Fields */
+            fields: number;
+            /** Trackers */
+            trackers: string[];
+            /** Cookies */
+            cookies: number;
+            /** Cookie Banner */
+            cookie_banner: boolean;
+            /** Notice Link */
+            notice_link: boolean;
+            /** Blocked */
+            blocked: boolean;
+        };
+        /**
          * PageOut
          * @description A page we scanned, with a link to its screenshot when we have one.
          */
@@ -534,6 +558,11 @@ export interface components {
              * @default []
              */
             recent_pages: string[];
+            /**
+             * Page Notes
+             * @default []
+             */
+            page_notes: components["schemas"]["PageNote"][];
         };
         /**
          * SiteOut
