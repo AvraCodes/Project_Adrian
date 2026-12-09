@@ -12,7 +12,7 @@
 import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { ReportView } from "@/components/ReportView";
-import { ScanFailed, ScanProgress } from "@/components/ScanProgress";
+import { ScanFailed, ScanMissing, ScanProgress } from "@/components/ScanProgress";
 import { createMonitor, createScan, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
 import { recentScanMessage, recordScan } from "@/lib/recent";
 
@@ -25,7 +25,9 @@ type View =
   | { kind: "loading" }
   | { kind: "scanning"; scan: ScanOut }
   | { kind: "report"; report: ReportOut }
-  | { kind: "failed"; message: string; origin: string | null };
+  | { kind: "failed"; message: string; origin: string | null }
+  // The API has no such scan: the link is incomplete, or the report expired (90 days).
+  | { kind: "missing" };
 
 export default function ScanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -43,7 +45,11 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       if (!active) return;
       if (!result.ok) {
         failedPolls += 1;
-        if (result.status === 404 || failedPolls >= MAX_FAILED_POLLS) {
+        if (result.status === 404) {
+          setView({ kind: "missing" });
+          return;
+        }
+        if (failedPolls >= MAX_FAILED_POLLS) {
           setView({ kind: "failed", message: result.message, origin: null });
         } else {
           timer = setTimeout(poll, POLL_MS);
@@ -134,6 +140,7 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       />
     );
   }
+  if (view.kind === "missing") return <ScanMissing />;
   if (view.kind === "failed") {
     const { origin } = view;
     return (

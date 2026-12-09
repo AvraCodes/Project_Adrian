@@ -88,6 +88,15 @@ describe("ScanPage while scanning", () => {
     expect(within(current).getByText("Reading pages")).toBeInTheDocument();
   });
 
+  it("says an unknown or expired report link is no longer available", async () => {
+    getScan.mockResolvedValue({ ok: false, message: "Scan not found.", status: 404 });
+    await renderPage();
+
+    expect(screen.getByRole("heading", { name: "This report is no longer available." })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Check a site" })).toHaveAttribute("href", "/");
+    expect(getScan).toHaveBeenCalledTimes(1);
+  });
+
   it("says it is waiting when the scan is queued", async () => {
     getScan.mockResolvedValue({ ok: true, data: { ...running, status: "queued", pages_found: 0, pages_scanned: 0 }, status: 200 });
     await renderPage();

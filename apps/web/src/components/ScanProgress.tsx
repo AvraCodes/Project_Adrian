@@ -204,3 +204,19 @@ export function ScanFailed({ message, onTryAgain, tryingAgain = false, tryAgainM
     </section>
   );
 }
+
+/** A link to a scan the API doesn't know: incomplete, or the report expired after 90 days. */
+export function ScanMissing() {
+  return (
+    <section aria-labelledby="missing-heading" className="mx-auto max-w-content space-y-6">
+      <h1 id="missing-heading" className="text-title-1">
+        This report is no longer available.
+      </h1>
+      <p className="text-text-2">
+        Reports are kept for 90 days, or the link may be incomplete. Check the site again for a
+        fresh report.
+      </p>
+      <ButtonLink href="/">Check a site</ButtonLink>
+    </section>
+  );
+}
