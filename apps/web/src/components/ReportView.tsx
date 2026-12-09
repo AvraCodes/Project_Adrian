@@ -182,9 +182,9 @@ function ReportBody({ report }: { report: ReportOut }) {
           <ReportScore report={report} />
           {report.checks_not_run.length > 0 ? (
             <Callout tone="warning">
-              These checks didn&rsquo;t run on this scan, so the score leaves them out:{" "}
-              {report.checks_not_run.map(checkTitle).join("; ")}. Check the site again to
-              include them.
+              These checks didn&rsquo;t run on this scan, so there is no score this time:{" "}
+              {report.checks_not_run.map(checkTitle).join("; ")}. Check the site again to get a
+              score.
             </Callout>
           ) : null}
         </section>
@@ -197,7 +197,7 @@ function ReportBody({ report }: { report: ReportOut }) {
             ? "No certain problems found. Check the items that need your review below."
             : "No certain problems found."} />
         <FindingSection id="review" title="Needs your review" findings={groups.needs_review}
-          intro="We can't be sure about these from outside your site. Each one asks a yes/no question: if the answer is no, follow the fix."
+          intro="We can't be sure about these from outside your site. Each one asks you a question; the card says what to do with your answer."
           empty="Nothing needs your review." />
         {groups.tip.length > 0 ? (
           <FindingSection id="tips" title="Tips" findings={groups.tip}
@@ -387,8 +387,7 @@ function DraftSection({ draft }: { draft: string | null }) {
         </>
       ) : (
         <EmptyState>
-          No draft notice for this scan. The rest of the report is complete; check the site
-          again later to get a draft.
+          No draft notice for this scan. Check the site again later to get a draft.
         </EmptyState>
       )}
     </section>

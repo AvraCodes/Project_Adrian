@@ -138,6 +138,7 @@ describe("MonitorPage", () => {
   it("starts only one scan on a double click", async () => {
     const verified = { ...monitor, verified: true, verified_at: "2026-11-20T10:00:00Z" };
     getMonitor.mockResolvedValue({ ok: true, data: verified, status: 200 });
+    getDiff.mockResolvedValue({ ok: false, message: "Need two scans.", status: 409 });
     scanMonitorNow.mockReturnValue(new Promise(() => {}));
 
     await renderPage();
