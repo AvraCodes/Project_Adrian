@@ -25,6 +25,11 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 merged (#49); B2–B5 in review; C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **Live page notes** (`feat/live-page-notes`): while a scan runs, `GET /api/scans/{id}`
+  returns `page_notes`, one "what we saw" note per page read (forms, fields, tracker
+  companies, cookies, banner, notice link, blocked), oldest first, at most 30. The worker
+  computes it once per page (`reporting/glance.py`) into the new `pages.glance` column, so
+  polls never read the evidence column. Titles are masked like paths.
 - **Automation report** (`docs/automation-report`): `docs/06-process/AUTOMATION_REPORT.md`
   walks through how the project is automated: prompting, agents and sub-agents, skills, PRs,
   CI, code review and resolving comments, labels, Dependabot, merging, deploying, the paper

@@ -28,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from adrian.api.rate_limit import scan_rate_limiter
-from adrian.api.schemas import ScanCreate, ScanOut
+from adrian.api.schemas import PageNote, ScanCreate, ScanOut
 from adrian.config import get_settings
 from adrian.db.models import JobKind, Page, Scan, ScanStatus, ScanTrigger, Site
 from adrian.db.session import get_session
@@ -98,8 +98,46 @@ def recent_pages(session: Session, scan: Scan) -> list[str]:
     return [progress_path(url) for url in urls]
 
 
+# The live feed lists every page read so far; a scan reads at most 30.
+PAGE_NOTES_SHOWN = 30
+
+
+def page_title(title: str | None) -> str | None:
+    """A page title as the scan view shows it: words that look personal masked, 80 chars max."""
+    words = ["…" if _looks_personal(word) else word for word in (title or "").split()]
+    shown = " ".join(words)
+    if len(shown) > RECENT_PATH_MAX_CHARS:
+        shown = shown[: RECENT_PATH_MAX_CHARS - 1] + "…"
+    return shown or None
+
+
+def page_notes(session: Session, scan: Scan) -> list[PageNote]:
+    """One "what we saw" note per page a running scan read, oldest first. Empty outside a run.
+
+    Like recent_pages, only small columns are read (the worker's precomputed `glance`,
+    never the evidence). Rows saved before `glance` existed (NULL) are skipped: we'd rather
+    show no note than a note claiming "0 forms" we never counted.
+    """
+    if scan.status != ScanStatus.RUNNING:
+        return []
+    rows = session.execute(
+        select(Page.url, Page.title, Page.glance)
+        .where(Page.scan_id == scan.id, Page.glance.is_not(None))
+        .order_by(Page.id)
+        .limit(PAGE_NOTES_SHOWN)
+    ).all()
+    return [
+        PageNote(path=progress_path(url), title=page_title(title), **glance)
+        for url, title, glance in rows
+    ]
+
+
 def to_scan_out(
-    scan: Scan, origin: str, reused: bool = False, recent: list[str] | None = None
+    scan: Scan,
+    origin: str,
+    reused: bool = False,
+    recent: list[str] | None = None,
+    notes: list[PageNote] | None = None,
 ) -> ScanOut:
     """Database row → API shape (the origin lives on the site row, so it's passed in)."""
     return ScanOut(
@@ -118,6 +156,7 @@ def to_scan_out(
         finished_at=scan.finished_at,
         reused=reused,
         recent_pages=recent or [],
+        page_notes=notes or [],
     )
 
 
@@ -265,4 +304,6 @@ def get_scan(scan_id: uuid.UUID, session: DbSession) -> ScanOut:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Scan not found.")
     scan, origin = row
-    return to_scan_out(scan, origin, recent=recent_pages(session, scan))
+    return to_scan_out(
+        scan, origin, recent=recent_pages(session, scan), notes=page_notes(session, scan)
+    )

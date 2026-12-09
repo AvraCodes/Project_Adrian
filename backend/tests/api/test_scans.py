@@ -307,3 +307,58 @@ def test_recent_pages_is_empty_outside_a_run(
     session.commit()
 
     assert client.get(f"/api/scans/{scan.id}").json()["recent_pages"] == []
+
+
+# --- page_notes: one "what we saw" note per page, for the live scan view -------------------
+
+GLANCE = {
+    "forms": 1,
+    "fields": 3,
+    "trackers": ["Meta"],
+    "cookies": 2,
+    "cookie_banner": False,
+    "notice_link": True,
+    "blocked": False,
+}
+
+
+def test_a_running_scan_lists_page_notes_oldest_first_capped_at_30(
+    client: TestClient, session: Session, make_scan: Callable[..., Scan]
+) -> None:
+    scan = make_scan(status=ScanStatus.RUNNING)
+    # A row saved before glance existed (NULL) is skipped, not shown as "0 forms".
+    session.add(Page(scan_id=scan.id, url="https://x.example.in/old"))
+    for number in range(1, 33):
+        session.add(
+            Page(
+                scan_id=scan.id,
+                url=f"https://x.example.in/p{number}?q=secret",
+                title=f"Page {number}",
+                glance=GLANCE,
+            )
+        )
+    session.commit()
+
+    notes = client.get(f"/api/scans/{scan.id}").json()["page_notes"]
+
+    assert [note["path"] for note in notes] == [f"/p{number}" for number in range(1, 31)]
+    assert notes[0] == {"path": "/p1", "title": "Page 1", **GLANCE}
+
+
+def test_page_note_titles_are_masked_and_trimmed() -> None:
+    assert scans_route.page_title("Welcome back a@b.com | Shop") == "Welcome back … | Shop"
+    assert scans_route.page_title("   ") is None
+    assert scans_route.page_title(None) is None
+    long_title = scans_route.page_title("word " * 40)
+    assert long_title is not None and len(long_title) == 80 and long_title.endswith("…")
+
+
+@pytest.mark.parametrize("state", [ScanStatus.QUEUED, ScanStatus.DONE])
+def test_page_notes_is_empty_outside_a_run(
+    client: TestClient, session: Session, make_scan: Callable[..., Scan], state: ScanStatus
+) -> None:
+    scan = make_scan(status=state)
+    session.add(Page(scan_id=scan.id, url="https://x.example.in/privacy", glance=GLANCE))
+    session.commit()
+
+    assert client.get(f"/api/scans/{scan.id}").json()["page_notes"] == []

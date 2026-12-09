@@ -21,6 +21,7 @@ export const scan: ScanOut = {
   finished_at: "2026-12-04T09:01:02Z",
   reused: false,
   recent_pages: [],
+  page_notes: [],
 };
 
 export function finding(overrides: Partial<FindingOut> = {}): FindingOut {

@@ -218,6 +218,9 @@ class Page(Base):
     evidence: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # A small "what we saw" note for the live scan view (reporting/glance.py), so polling
+    # never reads the large evidence column. NULL on rows saved before it existed.
+    glance: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = created_at_column()
 
 
