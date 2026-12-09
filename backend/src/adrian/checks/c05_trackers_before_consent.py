@@ -54,6 +54,10 @@ class TrackersBeforeConsent:
         seen: dict[str, tuple[TrackerInfo, str, str]] = {}
         for page in checked_pages(site):
             for request in page.requests:
+                # Only requests made while the page loaded: one fired by our scrolling is
+                # not "before consent" in the sense this check reports (M9 C1).
+                if request.phase != "load":
+                    continue
                 tracker = match_tracker(request.url)
                 if tracker and tracker.company not in seen:
                     seen[tracker.company] = (tracker, page.url, request.url)

@@ -62,7 +62,8 @@ class TrackingExplained:
                 tracker.company
                 for page in pages
                 for request in page.requests
-                if (tracker := match_tracker(request.url))
+                # Same requests as C05: made while the page loaded, not after our scroll.
+                if request.phase == "load" and (tracker := match_tracker(request.url))
             }
         )
         if not companies:

@@ -68,6 +68,11 @@ class RequestRecord(EvidenceModel):
     resource_type: str
     status_code: int | None = None
     failure: str | None = None
+    # "load": made while the page loaded, before anyone touched it. "after_scroll": made
+    # once capture scrolled the page down to wake lazy footers (M9 C1). Trackers-before-
+    # consent checks (C05, C12) read only "load" requests; old evidence has no field and
+    # reads as "load".
+    phase: Literal["load", "after_scroll"] = "load"
 
 
 class CookieRecord(EvidenceModel):
