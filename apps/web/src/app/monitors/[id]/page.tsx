@@ -10,11 +10,12 @@
 "use client";
 
 import Link from "next/link";
-import { use, useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/Button";
+import { use, useCallback, useEffect, useRef, useState } from "react";
+import { Button, ButtonLink } from "@/components/Button";
 import { CopyButton } from "@/components/CopyButton";
 import { EmptyState } from "@/components/EmptyState";
 import { FindingItem } from "@/components/FindingItem";
+import { Skeleton } from "@/components/Skeleton";
 import {
   type DiffOut,
   getDiff,
@@ -37,11 +38,19 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   const [problem, setProblem] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // "Scan now" always starts a fresh scan, so a double click must not queue two.
+  const [startingScan, setStartingScan] = useState(false);
+  const startingScanRef = useRef(false);
+  const [notFound, setNotFound] = useState(false);
 
   const load = useCallback(async () => {
     const result = await getMonitor(id);
-    if (!result.ok) return setProblem(result.message);
+    if (!result.ok) {
+      setNotFound(result.status === 404);
+      return setProblem(result.message);
+    }
     setMonitor(result.data);
+    document.title = `Watching ${siteName(result.data.origin)} · Adrian`;
     // Every monitor this browser opens joins the "Watched sites" list (ADR-0023).
     rememberWatched({ monitorId: result.data.id, origin: result.data.origin });
     const changes = await getDiff(id);
@@ -65,22 +74,35 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   // "Scan now" always asks for a fresh scan (never a result from a few minutes ago), so an
   // owner who just fixed something sees it; then we follow the scan's progress page.
   async function scanNow() {
+    if (startingScanRef.current) return;
+    startingScanRef.current = true;
+    setStartingScan(true);
     const result = await scanMonitorNow(id);
     // The scan page adds it to Recent scans on its first answer (the one place that writes).
-    if (result.ok) router.push(`/scan/${result.data.id}`);
-    else setMessage(result.message);
+    if (result.ok) return router.push(`/scan/${result.data.id}`);
+    startingScanRef.current = false;
+    setStartingScan(false);
+    setMessage(result.message);
   }
 
   if (problem) {
     return (
-      <section className="mx-auto max-w-content space-y-3">
-        <h1 className="text-title-1">We couldn&rsquo;t open this monitor</h1>
-        <p>{problem}</p>
-        <Link href="/">Start a new scan</Link>
+      <section className="mx-auto max-w-content space-y-6">
+        <h1 className="text-title-1">
+          {notFound ? "We couldn’t find this watched site" : "We couldn’t open this watched site"}
+        </h1>
+        <p className="text-text-2">{notFound ? "The link may be incomplete." : problem}</p>
+        <ButtonLink href="/">Check a site</ButtonLink>
       </section>
     );
   }
-  if (!monitor) return <p className="mx-auto max-w-content text-text-2">Loading the monitor.</p>;
+  if (!monitor) {
+    return (
+      <div className="mx-auto max-w-content">
+        <Skeleton label="Loading this watched site" lines={4} />
+      </div>
+    );
+  }
 
   const site = siteName(monitor.origin);
   const days = Math.round(monitor.rescan_every_hours / 24);
@@ -159,15 +181,15 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
           </div>
           <div className="space-y-2" aria-live="polite">
             <Button type="button" onClick={checkNow} disabled={checking}>
-              {checking ? "Checking" : "Check now"}
+              {checking ? "Verifying…" : "Verify now"}
             </Button>
             {message ? <p>{message}</p> : null}
           </div>
         </section>
       ) : (
         <section className="space-y-2" aria-live="polite">
-          <Button type="button" variant="secondary" onClick={scanNow}>
-            Scan now
+          <Button type="button" variant="secondary" onClick={scanNow} disabled={startingScan}>
+            {startingScan ? "Starting…" : "Scan now"}
           </Button>
           {message ? <p>{message}</p> : null}
         </section>

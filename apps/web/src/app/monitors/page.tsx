@@ -9,8 +9,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/Button";
+import { Button, ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/Skeleton";
 import { getMonitor, type MonitorOut } from "@/lib/api";
 import { pagesRead, siteName } from "@/lib/report";
 import { forgetWatched, watchedSites, type WatchedSite } from "@/lib/watched";
@@ -45,15 +46,15 @@ export default function WatchedSitesPage() {
         <h1 className="text-title-1">Watched sites</h1>
         <p className="text-text-2">
           Every site you&rsquo;ve set up watching in this browser. The list is saved in this
-          browser only: on another device, open each site&rsquo;s monitor link once.
+          browser only: on another device, open each site&rsquo;s watch page link once.
         </p>
       </header>
       {rows === null ? (
-        <p className="text-text-2">Loading your watched sites.</p>
+        <Skeleton label="Loading your watched sites" lines={4} />
       ) : rows.length === 0 ? (
-        <EmptyState>
-          No watched sites yet. Scan a site, then choose &ldquo;Watch this site for changes&rdquo;
-          on its report.
+        <EmptyState action={<ButtonLink href="/">Check a site</ButtonLink>}>
+          No watched sites yet. Check a site, then choose &ldquo;Watch this site&rdquo; on its
+          report.
         </EmptyState>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
@@ -78,7 +79,7 @@ export default function WatchedSitesPage() {
 
 /** One plain line per site: verification state and the latest finished score. */
 function status(row: Row): string {
-  if (!row.monitor) return row.problem ?? "Couldn't load this monitor.";
+  if (!row.monitor) return row.problem ?? "Couldn't load this watched site.";
   const latest = row.monitor.recent_scans.find((scan) => scan.status === "done");
   const score =
     latest?.score != null

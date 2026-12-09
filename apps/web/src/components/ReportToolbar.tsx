@@ -1,7 +1,7 @@
 /**
  * ReportToolbar: the report's actions, together in one place (audit H3).
  *
- * Big picture: "Download PDF" opens the browser's print dialog, which saves to PDF; the
+ * Big picture: "Save as PDF" opens the browser's print dialog, which saves to PDF; the
  * print layout (globals.css and the report's print cover) does the rest. "Check again"
  * starts a fresh scan of the same site (handy after fixing something). "Watch this
  * site" starts monitoring (only shown when the page passes a handler). Agencies hand
@@ -61,7 +61,7 @@ function PreparedBy({ preparedBy, onChange }: { preparedBy: string; onChange: (n
   return (
     <details ref={panel} className="relative">
       <summary className="relative inline-flex min-h-9 cursor-pointer list-none items-center rounded-control px-3 text-body-sm font-semibold text-accent hover:bg-accent-tint before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] [&::-webkit-details-marker]:hidden">
-        {name ? `Prepared by ${name}` : "Add your name"}
+        {name ? `Prepared by ${name}` : "Add your name to the PDF"}
       </summary>
       <div className="absolute right-0 z-10 mt-2 w-72 space-y-2 rounded-card border border-line bg-surface p-4 shadow-object">
         <label htmlFor={inputId} className="block text-body-sm font-semibold">
@@ -96,7 +96,7 @@ export function ReportToolbar({
       <div className="flex flex-wrap items-center gap-2">
         <PreparedBy preparedBy={preparedBy} onChange={onPreparedByChange} />
         <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
-          Download PDF
+          Save as PDF
         </Button>
         {onCheckAgain ? (
           <Button type="button" variant="secondary" size="sm" onClick={onCheckAgain} disabled={checkingAgain}>

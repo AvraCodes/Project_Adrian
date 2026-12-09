@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ReportOut } from "@/lib/api";
 import { mediaUrl } from "@/lib/api";
+import { FALLBACK_CHECKS } from "@/lib/checks";
 import {
   groupFindings,
   isBlocked,
@@ -54,6 +55,11 @@ type ReportViewProps = {
   scanAgainMessage?: string | null;
 };
 
+/** A check's title for people ("C05" → "No trackers before consent"); the ID if unknown. */
+function checkTitle(id: string): string {
+  return FALLBACK_CHECKS.find((check) => check.id === id)?.title ?? id;
+}
+
 export function ReportView(props: ReportViewProps) {
   const { report } = props;
   const { scan } = report;
@@ -63,13 +69,19 @@ export function ReportView(props: ReportViewProps) {
   const pages = pagesChecked(scan.pages_scanned, scan.pages_found);
   const blocked = isBlocked(scan);
 
+  // Each report gets its own tab title, which browsers also use as the saved PDF's name.
+  useEffect(() => {
+    document.title = `${site} privacy report${scannedOn ? `, ${scannedOn}` : ""} · Adrian`;
+  }, [site, scannedOn]);
+
   return (
     <div className="mx-auto max-w-content min-[1100px]:max-w-none">
-      {/* Where this report sits: under Recent scans, where people find it again. */}
+      {/* Where this report sits. The start page, not Recent scans: a client opening a
+          shared link has no recent scans of their own. */}
       <nav aria-label="Breadcrumb" className="mb-4 text-body-sm print:hidden">
         <ol className="flex flex-wrap items-center gap-2 text-text-2">
           <li>
-            <Link href="/recent">Recent scans</Link>
+            <Link href="/">Adrian</Link>
           </li>
           <li aria-hidden="true">/</li>
           <li aria-current="page" className="break-all">{site}</li>
@@ -148,7 +160,7 @@ function ReportBody({ report }: { report: ReportOut }) {
     { id: "review", label: "Needs your review", count: groups.needs_review.length },
     ...(groups.tip.length ? [{ id: "tips", label: "Tips", count: groups.tip.length }] : []),
     ...(groups.pass.length ? [{ id: "passed", label: "Passed", count: groups.pass.length }] : []),
-    { id: "draft", label: "Draft notice" },
+    { id: "draft", label: "Draft privacy notice" },
     { id: "pages", label: "Pages we checked", count: report.pages.length },
   ];
 
@@ -170,8 +182,9 @@ function ReportBody({ report }: { report: ReportOut }) {
           <ReportScore report={report} />
           {report.checks_not_run.length > 0 ? (
             <Callout tone="warning">
-              These checks didn&rsquo;t run on this scan: {report.checks_not_run.join(", ")}. Run
-              the scan again; if it keeps happening, tell us.
+              These checks didn&rsquo;t run on this scan, so there is no score this time:{" "}
+              {report.checks_not_run.map(checkTitle).join("; ")}. Check the site again to get a
+              score.
             </Callout>
           ) : null}
         </section>
@@ -180,9 +193,11 @@ function ReportBody({ report }: { report: ReportOut }) {
 
       <div className="min-w-0 space-y-20 print:mt-16 print:space-y-16">
         <FindingSection id="problems" title="Problems" findings={groups.fail}
-          empty="No certain problems found. Check the items that need your review below." />
+          empty={groups.needs_review.length > 0
+            ? "No certain problems found. Check the items that need your review below."
+            : "No certain problems found."} />
         <FindingSection id="review" title="Needs your review" findings={groups.needs_review}
-          intro="We can't be sure about these from the outside. Answer the question on each one."
+          intro="We can't be sure about these from outside your site. Each one asks you a question; the card says what to do with your answer."
           empty="Nothing needs your review." />
         {groups.tip.length > 0 ? (
           <FindingSection id="tips" title="Tips" findings={groups.tip}
@@ -372,8 +387,7 @@ function DraftSection({ draft }: { draft: string | null }) {
         </>
       ) : (
         <EmptyState>
-          No draft this time. Drafts are written by Adrian&rsquo;s AI assistant, which was off or
-          unavailable for this scan.
+          No draft notice for this scan. Check the site again later to get a draft.
         </EmptyState>
       )}
     </section>
@@ -398,7 +412,7 @@ function PagesSection({ pages }: { pages: ReportOut["pages"] }) {
                 Couldn&rsquo;t be read
               </span>
             ) : page.screenshot_url ? (
-              <a href={mediaUrl(page.screenshot_url)} className={`${buttonClasses("quiet", "sm")} no-print`}>
+              <a href={mediaUrl(page.screenshot_url)} target="_blank" rel="noopener" className={`${buttonClasses("quiet", "sm")} no-print`}>
                 Screenshot
               </a>
             ) : null}
