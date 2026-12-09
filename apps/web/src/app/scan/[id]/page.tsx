@@ -4,8 +4,8 @@
  * Big picture: the home page sends people here right after starting a scan. We ask the
  * API for the scan's status every 2 seconds (one request at a time: the next is timed
  * only after the last answer) until it is done or failed. Each answer redraws the stage
- * line and the last pages read (ScanProgress). When done, we load the full report once
- * and stop polling. This page is also the one place that adds scans to Recent scans.
+ * line, the site map and the notes on what we saw (ScanProgress). When done, we load the
+ * full report once and stop polling. This page is also the one place that adds scans to Recent scans.
  */
 "use client";
 

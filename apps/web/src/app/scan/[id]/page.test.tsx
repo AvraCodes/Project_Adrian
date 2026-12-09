@@ -5,7 +5,8 @@
  * step through two answers and check what a visitor sees after each: the stage line, the
  * last five pages read (always five rows, so nothing jumps), and that each 2-second tick
  * makes exactly one request. We also check what is and isn't read out to screen readers:
- * the stage is announced politely; the list of pages is not a live region.
+ * the stage is announced politely; the list of pages is not a live region. With page notes,
+ * the map and the plain-words feed replace the list; without them (older API) it stays.
  */
 import { act, render, screen, within } from "@testing-library/react";
 import { Suspense } from "react";
@@ -92,6 +93,42 @@ describe("ScanPage while scanning", () => {
     await renderPage();
     expect(screen.getAllByText("Waiting for another scan to finish.").length).toBeGreaterThan(0);
     expect(screen.queryByRole("list", { name: "Pages just read, newest first" })).not.toBeInTheDocument();
+  });
+
+  it("draws the map and says what it noticed when the API sends page notes", async () => {
+    const page_notes = [
+      { path: "/", title: "Home", forms: 0, fields: 0, trackers: ["Meta Pixel"], cookies: 3, cookie_banner: true, notice_link: false, blocked: false },
+      { path: "/register", title: "Sign up", forms: 1, fields: 4, trackers: [], cookies: 0, cookie_banner: false, notice_link: true, blocked: false },
+    ];
+    getScan.mockResolvedValue({ ok: true, data: { ...secondAnswer, page_notes } as typeof running, status: 200 });
+    await renderPage();
+
+    const feed = screen.getByRole("list", { name: "What we noticed, newest first" });
+    expect(feed.closest("[aria-live]")).toBeNull();
+    expect(within(feed).getByText(/a form asking for 4 things/)).toBeInTheDocument();
+    expect(within(feed).getByText(/Meta Pixel loaded before any click on/)).toBeInTheDocument();
+    // Each page on the map carries its note for screen readers.
+    expect(screen.getByRole("img", { name: "/register: A form asking for 4 things. Links to the privacy notice." })).toBeInTheDocument();
+    expect(screen.getByText("tracker before a click").nextSibling).toHaveTextContent("1");
+    // The notes replace the old list of pages and the line drawing.
+    expect(screen.queryByRole("list", { name: "Pages just read, newest first" })).not.toBeInTheDocument();
+  });
+
+  it("waits calmly before the first page, then sweeps the map while checking", async () => {
+    const finding = { ...running, pages_found: 0, pages_scanned: 0, page_notes: [] };
+    getScan.mockResolvedValueOnce({ ok: true, data: finding as typeof running, status: 200 });
+    const notes = [{ path: "/", title: null, forms: 0, fields: 0, trackers: [], cookies: 0, cookie_banner: false, notice_link: false, blocked: false }];
+    const checking = { ...running, pages_found: 1, pages_scanned: 1, page_notes: notes };
+    getScan.mockResolvedValue({ ok: true, data: checking as typeof running, status: 200 });
+
+    await renderPage();
+    expect(screen.getByText("Starting from the home page.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "What we noticed, newest first" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByText("Checking what we read against 13 rules.")).toBeInTheDocument();
   });
 
   it("works with an API that doesn't send the last pages yet", async () => {

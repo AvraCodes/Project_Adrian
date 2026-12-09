@@ -247,6 +247,105 @@
   .ticker-row .ticker-tick { animation: mark-draw var(--dur-mid) 120ms var(--ease-out) both; }
 }
 
+/* Scan page: site map (components/SiteMap.tsx).
+   - Always: the focus ring and the hover note show for the page in focus; the sweep
+     outline is hidden until the checks run.
+   - A new page draws its outline on, grows from a little smaller into place, then shows
+     its marks; pages further from home come a moment later (--enter-delay). New branches
+     draw themselves from home outwards.
+   - When the layout shifts to make room, pages glide to their new places.
+   - The page just read wears a halo that breathes; while waiting for the first page, two
+     rings spread from home and seeds blink (a queued scan holds still).
+   - While the checks run, an accent outline passes round the map, page by page.
+   Reduced motion: none of it moves; the drawing is complete and still. */
+.map-focus,
+.map-sweep {
+  opacity: 0;
+}
+.map-node {
+  outline: none;
+}
+.map-node:focus-visible .map-focus {
+  opacity: 1;
+}
+@keyframes map-grow {
+  from { transform: scale(0.6); }
+}
+@keyframes map-marks-in {
+  from { opacity: 0; }
+}
+@keyframes map-halo {
+  50% { opacity: 0.25; transform: scale(1.12); }
+}
+@keyframes map-pulse {
+  from { opacity: 0.45; transform: scale(1); }
+  to { opacity: 0; transform: scale(5.5); }
+}
+@keyframes map-seed {
+  0%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+@keyframes map-sweep {
+  0%, 18%, 100% { opacity: 0; }
+  6% { opacity: 1; }
+}
+.map-halo,
+.map-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.map-halo {
+  opacity: 0.6;
+}
+.map-pulse {
+  opacity: 0;
+}
+.map-seed {
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-node {
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .map-edge {
+    transition: d var(--dur-slow) var(--ease-out);
+    animation: mark-draw 700ms var(--ease-out) both;
+  }
+  .map-enter {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: map-grow 600ms var(--enter-delay, 0ms) var(--ease-out) both;
+  }
+  /* Dashed outlines (pages we couldn't read) skip the draw, which would make them solid. */
+  .map-enter .map-outline:not([stroke-dasharray]) {
+    animation: mark-draw 600ms var(--enter-delay, 0ms) var(--ease-out) both;
+  }
+  .map-enter .map-marks {
+    animation: map-marks-in var(--dur-mid) calc(var(--enter-delay, 0ms) + 450ms) var(--ease-out) both;
+  }
+  .map-halo {
+    animation: map-halo 2.4s ease-in-out infinite;
+  }
+  .map-idle-moving .map-pulse {
+    animation: map-pulse 3.2s var(--ease-out) infinite;
+  }
+  .map-idle-moving .map-pulse-late {
+    animation-delay: 1.6s;
+  }
+  .map-idle-moving .map-seed {
+    animation: map-seed 3.3s ease-in-out infinite;
+  }
+  .map-checking .map-sweep {
+    animation: map-sweep 3.2s var(--sweep-delay, 0s) ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still, but the page just read keeps its (unmoving) ring, and home keeps one ring. */
+  .map-pulse:not(.map-pulse-late) {
+    opacity: 0.35;
+  }
+}
+
 /* Home hero: the support line, the form and the sample finding rise once into place.
    Only transform moves (they are visible from the first frame, never faded in), and the
    headline doesn't move at all, so it is painted first and stays put. In the sample's
