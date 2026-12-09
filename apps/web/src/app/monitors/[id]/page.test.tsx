@@ -117,12 +117,35 @@ describe("MonitorPage", () => {
     expect(screen.getByText(monitor.verification.meta_tag)).toBeInTheDocument();
   });
 
-  it("explains when the monitor can't be opened", async () => {
+  it("says plainly when the watched site doesn't exist", async () => {
     getMonitor.mockResolvedValue({ ok: false, message: "Monitor not found.", status: 404 });
 
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: /couldn’t open this monitor/ })).toBeInTheDocument();
-    expect(screen.getByText("Monitor not found.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /couldn’t find this watched site/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Check a site" })).toHaveAttribute("href", "/");
+  });
+
+  it("shows the API's reason when the watched site can't be opened", async () => {
+    getMonitor.mockResolvedValue({ ok: false, message: "The API is not answering.", status: 0 });
+
+    await renderPage();
+
+    expect(screen.getByRole("heading", { name: /couldn’t open this watched site/ })).toBeInTheDocument();
+    expect(screen.getByText("The API is not answering.")).toBeInTheDocument();
+  });
+
+  it("starts only one scan on a double click", async () => {
+    const verified = { ...monitor, verified: true, verified_at: "2026-11-20T10:00:00Z" };
+    getMonitor.mockResolvedValue({ ok: true, data: verified, status: 200 });
+    scanMonitorNow.mockReturnValue(new Promise(() => {}));
+
+    await renderPage();
+    const button = await screen.findByRole("button", { name: "Scan now" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(scanMonitorNow).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "Starting…" })).toBeDisabled();
   });
 });
