@@ -221,6 +221,10 @@ visitors. If you rely on consent for them, they should not start before the visi
   provision. Whether tracker IDs or IP addresses are "personal data" here, and whether any
   s.7 legitimate use covers analytics, are open questions (L4). On child-directed pages,
   advertising trackers touch s.9(3) directly. A possible future sub-check is listed in L4.
+- *Detection note (M9 C1):* capture scrolls some pages to wake lazy footers. Requests made
+  after that scroll are stored with `phase: "after_scroll"`; C05 and C12 read only
+  `phase: "load"` requests, so "before consent" means what it meant before scrolling was
+  added. Whether scroll-triggered trackers should also count is an open legal question.
 
 ### C06: Saying no is as easy as saying yes
 
@@ -550,3 +554,4 @@ If no answer: Keep medium in code until the CheckMeta PR. Drop "named" from the 
 | 2026-12-04 | M9 A1: pages that are not the real site (HTTP 401/403/429/5xx, bot-check pages, Chromium error pages, empty shells) are recorded with `capture_error` and skipped by every check; a site whose home page or most pages are walled off gets no score. C01's broken-link rule counts only 404/410; a notice we couldn't open (403/429/5xx) is a low tip, not a pass. RULESET_VERSION 2026.12.9 (same unmerged PR). | Claude (tech lead) |
 | 2026-12-04 | M9 E3 (QA B4, B11, B12): consent wording matches "share"/"sharing" as whole words only (not "SharePoint", "shareholder"); a form whose only personal field is a pincode is not collecting personal data (delivery checks); C09 ignores adult contexts (franchise, dealer, career forms) and judges a form repeated across most pages by the form, not one product page's title ("pre-teen"). RULESET_VERSION 2026.12.10. | Claude (tech lead) |
 | 2026-12-04 | M9 E1, B14, B17: C03 and C09 report a form repeated across the site once, listing up to 10 of its pages and counting the rest, instead of once per page (forms are matched by where they send data plus their field names; an action that is just the page itself is ignored). The score is unchanged. The tracker list adds Quora, X/Twitter ads, Bing UET, Pinterest, Reddit, CleverTap's regional hosts, Branch, Trackier, EasyInsights, Ahrefs and Jetpack stats, by their tracking hosts only. Summaries name a field by its label, then its placeholder, then its code name. RULESET_VERSION 2026.12.11. | Claude (tech lead) |
+| 2026-12-09 | M9 C1, E4: capture scrolls the home page and pages whose footer shows no privacy link (lazy footers); C05 and C12 ignore requests made after that scroll. Pages ranked as privacy notices keep up to 60 000 characters of text (others 12 000), so late withdrawal and rights sections are read. Inputs outside a `<form>` that sit with a submit-like button count as a form (search boxes excluded). Footer links also come from elements whose id or class contains "footer". No legal basis or severity changed. RULESET_VERSION 2026.12.12. | Claude (tech lead) |

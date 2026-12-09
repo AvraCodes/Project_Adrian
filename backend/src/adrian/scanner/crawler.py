@@ -633,6 +633,11 @@ class CaptureQueue:
         scan (scanner/blocking.SlowDownTracker)."""
         return is_important_page(url, self._origin) or self._priorities.get(url, 7) <= 2
 
+    def is_notice(self, url: str) -> bool:
+        """True when the page was ranked as a privacy notice (priority 0), by address or link
+        words. Capture then keeps more of its text, so late sections are read (M9 E4)."""
+        return self._priorities.get(url) == 0
+
     def add_links(self, links: list[tuple[str, str]]) -> None:
         """Queue new same-site page links (href, link text) found in a rendered page."""
         for href, label in links:

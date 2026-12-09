@@ -74,6 +74,9 @@ from adrian.scanner.evidence import (
 logger = logging.getLogger(__name__)
 
 VISIBLE_TEXT_LIMIT = 12_000
+# Privacy notices are long; withdrawal and rights sections often sit past 12 000 characters,
+# so pages ranked as notices keep more of their text (M9 E4).
+NOTICE_TEXT_LIMIT = 60_000
 # Links read from each rendered page to find more pages (M9 B1); the page script uses 300.
 MAX_PAGE_LINKS = 300
 NETWORK_IDLE_CAP_MS = 3_000
@@ -99,6 +102,35 @@ CHROMIUM_ARGS = [*WEBRTC_PROXY_ARGS, "--disable-gpu", "--renderer-process-limit=
 # The failure reason stored for video and audio requests, which we refuse to download.
 MEDIA_BLOCKED = "blocked by Adrian"
 
+
+# Scrolling (M9 C1): footers that load only when scrolled into view hold the privacy link.
+# One viewport per step, within these limits, then a short wait for the network to settle.
+SCROLL_MAX_STEPS = 8
+SCROLL_MAX_PX = 15_000
+SCROLL_MAX_S = 3.0
+SCROLL_SETTLE_MAX_S = 1.5
+# The settle wait ends once no new request has started for this long.
+SCROLL_QUIET_S = 0.5
+# A pause after each step so lazy content (IntersectionObserver) gets a chance to load.
+SCROLL_STEP_PAUSE_MS = 200
+# Total scrolling time per scan (CTO time budget), so 20 pages stay under the scan limit.
+SCROLL_BUDGET_PER_SCAN_S = 30.0
+
+# When a request was made: while the page loaded, or after we scrolled it (M9 C1).
+RequestPhase = Literal["load", "after_scroll"]
+# What `_extract_page` reads: title, visible text, forms, footer links, header links, the
+# consent banner, page links, the count of usable elements and the page height.
+type _Extracted = tuple[
+    str | None,
+    str,
+    list[FormEvidence],
+    list[str],
+    list[str],
+    BannerEvidence,
+    list[tuple[str, str]],
+    int,
+    int,
+]
 
 # After this many pages in a row turn us away, capture stops visiting the site.
 WALLS_IN_A_ROW_TO_STOP = 2
@@ -150,6 +182,7 @@ def capture_pages(
     is_important: Callable[[str], bool] = lambda _url: False,
     launch_browser: Callable[[Playwright, str], Browser] | None = None,
     on_links: Callable[[list[tuple[str, str]]], None] | None = None,
+    is_notice: Callable[[str], bool] = lambda _url: False,
 ) -> CaptureResult:
     """Capture selected pages with a new context for each page and a fresh browser every
     `PAGES_PER_BROWSER` pages (or after a crash).
@@ -157,6 +190,8 @@ def capture_pages(
     `launch_browser(playwright, proxy_url)` starts one Chromium; tests swap it for a fake.
     `urls` may grow while we visit it (crawler.CaptureQueue): after each real page,
     `on_links` gets that page's rendered links so JS-built pages can join the queue.
+    `is_notice(url)` says whether the crawler ranked a page as a privacy notice, so its text
+    is kept up to NOTICE_TEXT_LIMIT characters instead of VISIBLE_TEXT_LIMIT (M9 E4).
     """
     pages: list[PageEvidence] = []
     partial = initially_partial
@@ -175,6 +210,8 @@ def capture_pages(
     if slow_down.waited:
         polite_delay_s = max(polite_delay_s, SLOWED_DOWN_DELAY_SECONDS)
     launch = launch_browser or _launch_chromium
+    # Scrolling time shared by every page of this scan (M9 C1).
+    scroll_budget = _ScrollBudget(SCROLL_BUDGET_PER_SCAN_S)
     with sync_playwright() as playwright:
         # One Chromium at a time, started when a page needs it and replaced as it wears out.
         browsers = _RecyclingBrowser(lambda: launch(playwright, proxy_url), deadline)
@@ -199,7 +236,15 @@ def capture_pages(
             crash_seen: list[bool] = []
             try:
                 captured = _capture_one_page(
-                    browser, origin, url, user_agent, allow_private, page_deadline, crash_seen
+                    browser,
+                    origin,
+                    url,
+                    user_agent,
+                    allow_private,
+                    page_deadline,
+                    crash_seen,
+                    text_limit=NOTICE_TEXT_LIMIT if is_notice(url) else VISIBLE_TEXT_LIMIT,
+                    scroll_budget=scroll_budget,
                 )
             except Exception as error:  # noqa: BLE001 - one bad page must not end the scan
                 if browsers.deadline_hit.is_set():
@@ -273,6 +318,13 @@ def capture_pages(
         rate_limited=rate_limited,
         stopped_by_walls=stopped_by_walls,
     )
+
+
+@dataclass(slots=True)
+class _ScrollBudget:
+    """Seconds of scrolling left for the whole scan; each scrolled page spends some."""
+
+    seconds_left: float
 
 
 def _is_rate_limited(captured: object) -> TypeGuard[_CapturedPage]:
@@ -405,12 +457,16 @@ def _capture_one_page(
     allow_private: bool,
     page_deadline: float,
     crashed: list[bool] | None = None,
+    *,
+    text_limit: int = VISIBLE_TEXT_LIMIT,
+    scroll_budget: _ScrollBudget | None = None,
 ) -> _CapturedPage | None:
     """Open one no-cookie context, collect events, then extract facts without clicking.
 
     Returns None when the page redirected off the site, so nothing about it is stored.
     `crashed` gets True appended if the renderer crashes (the caller's list, so the crash is
-    known even when this function raises).
+    known even when this function raises). `text_limit` caps the stored visible text;
+    `scroll_budget` (None = never scroll) is the scan's scrolling time left (M9 C1).
     """
     context = browser.new_context(
         user_agent=user_agent,
@@ -424,7 +480,9 @@ def _capture_one_page(
     try:
         page = context.new_page()
         page.on("crash", lambda _page: crashed.append(True))
-        request_records = _record_requests(page)
+        # Requests are tagged "load" until we start scrolling, then "after_scroll".
+        phase: list[RequestPhase] = ["load"]
+        request_records = _record_requests(page, phase)
         context.route(
             "**/*",
             lambda route: _guard_route(route, page, origin, allow_private),
@@ -442,7 +500,18 @@ def _capture_one_page(
         )
         final_url = page.url
         extracted = _extract_page(page, _ms_left(page_deadline))
+        # Cookies and the consent banner are read BEFORE we scroll, so they show the page
+        # exactly as a first-time visitor who touched nothing sees it.
         cookies = [_cookie_record(cookie) for cookie in context.cookies()]
+        if (
+            extracted is not None
+            and scroll_budget is not None
+            and scroll_budget.seconds_left > 0
+            and _needs_scroll(url, extracted[3])
+        ):
+            extracted = _scroll_and_reread(
+                page, page_deadline, scroll_budget, phase, request_records, extracted
+            )
         # Is this the real site? (scanner/blocking.py) A page that isn't (an error status, a
         # bot check, Chromium's error page, an empty shell) gets no screenshot: we store as
         # little of it as we can (CLAUDE.md rule 13), and nothing in it is the owner's page.
@@ -505,7 +574,7 @@ def _capture_one_page(
             http_status=status_code,
             title=title,
             consent_state="none",
-            visible_text=visible_text,
+            visible_text=visible_text[:text_limit],
             forms=forms,
             requests=request_records,
             cookies=cookies,
@@ -538,8 +607,94 @@ def _take_screenshot(page: Page, page_deadline: float, page_height: int) -> byte
         return b""
 
 
-def _record_requests(page: Page) -> list[RequestRecord]:
-    """Attach listeners that log every request the page makes, in the order it makes them."""
+def _needs_scroll(url: str, footer_links: list[str]) -> bool:
+    """Scroll the home page, and any page whose footer shows no privacy link yet: a lazy
+    footer may hold it. Other pages are read as loaded, to keep the scan fast."""
+    if urlsplit(url).path in ("", "/"):
+        return True
+    return not any("privacy" in link.lower() for link in footer_links)
+
+
+def _scroll_and_reread(
+    page: Page,
+    page_deadline: float,
+    budget: _ScrollBudget,
+    phase: list[RequestPhase],
+    request_records: list[RequestRecord],
+    before: _Extracted,
+) -> _Extracted:
+    """Scroll down the page, let it settle, and read it again (M9 C1).
+
+    The consent banner stays as read before scrolling. If the page stops answering, the
+    first reading is kept, so scrolling can only add to what we saw.
+    """
+    started = time.monotonic()
+    phase[0] = "after_scroll"
+    scroll_until = started + min(SCROLL_MAX_S, budget.seconds_left)
+    _scroll_down(page, min(scroll_until, page_deadline))
+    settle_until = time.monotonic() + SCROLL_SETTLE_MAX_S
+    _wait_for_quiet_network(page, request_records, min(settle_until, page_deadline))
+    budget.seconds_left -= time.monotonic() - started
+    after = _extract_page(page, _ms_left(page_deadline))
+    if after is None:
+        return before
+    title, visible_text, forms, footer_links, header_links, _banner, *rest = after
+    return (title, visible_text, forms, footer_links, header_links, before[5], *rest)
+
+
+def _scroll_down(page: Page, scroll_until: float) -> None:
+    """Scroll one screen at a time until the bottom, or SCROLL_MAX_STEPS / SCROLL_MAX_PX.
+
+    Each step runs inside `wait_for_function`, which has a time limit, so a page stuck in a
+    script loop can't stall us here (a plain `evaluate` would wait forever).
+    """
+    for _step in range(min(SCROLL_MAX_STEPS, SCROLL_MAX_PX // VIEWPORT_HEIGHT)):
+        ms_left = int((scroll_until - time.monotonic()) * 1000)
+        if ms_left <= 0:
+            return
+        try:
+            # Returns "bottom" (truthy) when there is nothing left to scroll.
+            handle = page.wait_for_function(
+                """(step) => {
+                  const height = document.documentElement.scrollHeight;
+                  if (window.scrollY + window.innerHeight >= height - 2) return 'bottom';
+                  window.scrollBy(0, step);
+                  return 'scrolled';
+                }""",
+                arg=VIEWPORT_HEIGHT,
+                timeout=ms_left,
+            )
+            if handle.json_value() == "bottom":
+                return
+            # A short pause so content that appears when scrolled into view can load.
+            page.wait_for_timeout(min(SCROLL_STEP_PAUSE_MS, ms_left))
+        except PlaywrightError:
+            return
+
+
+def _wait_for_quiet_network(
+    page: Page, request_records: list[RequestRecord], settle_until: float
+) -> None:
+    """Wait until no new request has started for SCROLL_QUIET_S, or until `settle_until`.
+
+    Playwright's own "networkidle" already fired at load, so we watch our request log.
+    `wait_for_timeout` (not `time.sleep`) lets Playwright deliver request events meanwhile.
+    """
+    count, quiet_since = len(request_records), time.monotonic()
+    with suppress(PlaywrightError):
+        while (now := time.monotonic()) < settle_until and now - quiet_since < SCROLL_QUIET_S:
+            page.wait_for_timeout(100)
+            if len(request_records) != count:
+                count, quiet_since = len(request_records), time.monotonic()
+
+
+def _record_requests(page: Page, phase: list[RequestPhase] | None = None) -> list[RequestRecord]:
+    """Attach listeners that log every request the page makes, in the order it makes them.
+
+    `phase[0]` is read when each request starts, so requests made after we begin scrolling
+    are tagged "after_scroll" (M9 C1).
+    """
+    phase = phase if phase is not None else ["load"]
     request_records: list[RequestRecord] = []
     records_by_request_id: dict[int, RequestRecord] = {}
 
@@ -549,6 +704,7 @@ def _record_requests(page: Page) -> list[RequestRecord]:
             url=redact_url(request.url),  # no query values: they can carry tokens or emails
             method=request.method,
             resource_type=request.resource_type,
+            phase=phase[0],
         )
         request_records.append(record)
         records_by_request_id[id(request)] = record
@@ -612,22 +768,7 @@ def _wait_for_network_idle(page: Page, timeout_ms: int) -> None:
         page.wait_for_load_state("networkidle", timeout=idle_timeout_ms)
 
 
-def _extract_page(
-    page: Page, timeout_ms: int
-) -> (
-    tuple[
-        str | None,
-        str,
-        list[FormEvidence],
-        list[str],
-        list[str],
-        BannerEvidence,
-        list[tuple[str, str]],
-        int,
-        int,
-    ]
-    | None
-):
+def _extract_page(page: Page, timeout_ms: int) -> _Extracted | None:
     """Read only public labels and default states; never inspect typed field values.
 
     Before the last two values come the page's links as (address, link text), at most
@@ -705,9 +846,12 @@ def _extract_page(
                 // text and links of its nearest container, unless that is the whole page.
                 ...formContext(form),
               }));
-              const footer_links = Array.from(document.querySelectorAll(
-                'footer a[href], [role="contentinfo"] a[href]'
-              )).map((link) => link.href);
+              // Many footers are a plain <div class="site-footer">, so an id or class that
+              // says "footer" counts too (M9 E4). A Set drops links seen twice when nested.
+              const footer_links = [...new Set(Array.from(document.querySelectorAll(
+                'footer a[href], [role="contentinfo"] a[href], [id*="footer" i] a[href], '
+                + '[class*="footer" i] a[href]'
+              )).map((link) => link.href))];
               const header_links = Array.from(document.querySelectorAll(
                 'header a[href], nav a[href], [role="banner"] a[href]'
               )).map((link) => link.href);
@@ -754,6 +898,49 @@ def _extract_page(
                 accept.test(label));
               const rejectButtons = containedButtons.map(buttonLabel).filter((label) =>
                 reject.test(label));
+              // Inputs outside any <form> (React-style forms, M9 E4): group them by their
+              // nearest section, and treat a group as a form only when it has a submit-like
+              // button. Search boxes are left out: they collect no personal data.
+              const submitWords = new RegExp('submit|send|sign ?up|subscribe|register|log ?in'
+                + '|sign ?in|continue|otp|enquire|request|book|apply|join|notify|get started', 'i');
+              const isSubmit = (button) => !button.closest('form') && (
+                (button.getAttribute('type') || '').toLowerCase() === 'submit'
+                || submitWords.test(buttonLabel(button)));
+              const hasSubmit = (root) => find(root, buttonSelector).filter(visible).some(isSubmit);
+              const isSearch = (element) =>
+                (element.getAttribute('type') || '').toLowerCase() === 'search'
+                || Boolean(element.closest('[role="search"]'))
+                || /search/i.test([element.getAttribute('name'), element.id,
+                  element.getAttribute('placeholder'), element.getAttribute('aria-label')]
+                  .join(' '));
+              const groupSelector = 'section, article, aside, fieldset, footer, header, dialog, '
+                + '[role="region"], [role="dialog"], main';
+              const groups = new Map();
+              for (const element of document.querySelectorAll('input, select, textarea')) {
+                const type = (element.getAttribute('type') || '').toLowerCase();
+                if (element.form || element.closest('form') || isSearch(element)
+                  || ['hidden', 'submit', 'button', 'reset', 'image'].includes(type)) continue;
+                const scope = element.closest(groupSelector) || document.body;
+                if (!groups.has(scope)) groups.set(scope, []);
+                groups.get(scope).push(element);
+              }
+              groups.forEach((fields, scope) => {
+                if (!hasSubmit(scope)) return;
+                // The smallest box holding all the fields and a submit button stands in for
+                // the <form>, so notice links are read from the form itself, not the page.
+                let box = fields[0].parentElement;
+                while (box !== scope && !(fields.every((field) => box.contains(field))
+                  && hasSubmit(box))) box = box.parentElement;
+                // A box that is the whole page has no "own" links or text to read.
+                const wholePage = ['BODY', 'MAIN', 'HTML'].includes(box.tagName);
+                forms.push({
+                  action: location.href,
+                  method: 'POST',
+                  fields: fields.map(fieldInfo),
+                  notice_links: wholePage ? [] : find(box, 'a[href]').map((link) => link.href),
+                  ...(wholePage ? { context_text: '', context_links: [] } : formContext(box)),
+                });
+              });
               const banner = {
                 detected: acceptButtons.length > 0,
                 text: acceptButtons.length ? clean(container.innerText).slice(0, 2000) : '',
@@ -763,7 +950,8 @@ def _extract_page(
               // A JSON string, so Python receives a plain value without another page call.
               return JSON.stringify({
                 title: document.title,
-                visible_text: clean(document.body?.innerText).slice(0, 12000),
+                // NOTICE_TEXT_LIMIT; capture cuts other pages to VISIBLE_TEXT_LIMIT.
+                visible_text: clean(document.body?.innerText).slice(0, 60000),
                 forms,
                 footer_links,
                 header_links,
@@ -796,7 +984,7 @@ def _extract_page(
     ]
     return (
         extracted["title"],
-        extracted["visible_text"][:VISIBLE_TEXT_LIMIT],
+        extracted["visible_text"][:NOTICE_TEXT_LIMIT],
         forms,
         extracted["footer_links"],
         extracted["header_links"],

@@ -387,7 +387,7 @@ def _capture_with_fake_browsers(
         launched.append(_FakeBrowser())
         return launched[-1]
 
-    def fake_capture_one_page(browser, _origin, url, *args):
+    def fake_capture_one_page(browser, _origin, url, *args, **_kwargs):
         assert not browser.closed, "a page must never be given a closed browser"
         used_by_page.append(browser)
         outcome = outcomes.get(url.rsplit("/", 1)[-1])
@@ -577,7 +577,7 @@ def test_a_browser_that_fails_to_relaunch_keeps_the_pages_already_read(
         launches.append(_FakeBrowser())
         return launches[-1]
 
-    def fake_capture_one_page(_browser, _origin, url, *_args):
+    def fake_capture_one_page(_browser, _origin, url, *_args, **_kwargs):
         return page_capture._CapturedPage(PageEvidence(url=url), b"")
 
     monkeypatch.setattr(page_capture, "sync_playwright", contextlib.nullcontext)

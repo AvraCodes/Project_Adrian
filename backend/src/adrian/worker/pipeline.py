@@ -371,6 +371,8 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
                 slow_down=slow_down,
                 # Address or link words: a "Privacy policy" link at /p is important too.
                 is_important=capture_queue.is_important,
+                # Notice pages keep up to 60 000 characters of text, others 12 000 (M9 E4).
+                is_notice=capture_queue.is_notice,
                 on_links=capture_queue.add_links,
             )
         # From here on, "pages found" includes the pages the rendered links led to.

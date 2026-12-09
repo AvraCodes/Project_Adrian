@@ -25,6 +25,16 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 merged (#49); B2–B5 in review; C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **M9 C1 + E4: scroll lazy footers, read whole notices and form-less forms**
+  (`feat/m9-scroll`): capture scrolls the home page and pages whose footer shows no privacy
+  link (one screen per step, at most 8 steps / 15 000 px / 3 s, then up to 1.5 s for the
+  network to settle; 30 s of scrolling per scan; every step inside `wait_for_function`).
+  Cookies and the banner are read before scrolling. `RequestRecord.phase` is `"load"` or
+  `"after_scroll"`; C05 and C12 read only `"load"`. Pages the crawler ranked as notices
+  (`CaptureQueue.is_notice`, priority 0) keep 60 000 characters of text, others 12 000.
+  Inputs outside a `<form>` grouped by nearest section count as a form when the group has a
+  submit-like button (search boxes excluded). Footer links also come from `[id|class*=footer]`.
+  RULESET_VERSION 2026.12.12. Tests: `tests/scanner/test_scroll_and_reading.py`.
 - **Automation report** (`docs/automation-report`): `docs/06-process/AUTOMATION_REPORT.md`
   walks through how the project is automated: prompting, agents and sub-agents, skills, PRs,
   CI, code review and resolving comments, labels, Dependabot, merging, deploying, the paper
@@ -321,6 +331,11 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 - Q5 (real-site list) needed by M7.
 
 ## Noticed, not fixed
+- The shared `adrian_test` database can be migrated ahead of `main` by another worktree's
+  branch (revision `f6a7b8c9d0e1`), which makes every DB test on `main` error with
+  "No such revision". Parallel agents need their own test database name.
+- Form-less input groups (M9 E4) whose nearest section is `main` or the whole page give
+  no notice links or context to C03, so such a form reads as "no notice nearby".
 - M9 B5 asked C01 to say "your notice exists but nothing links to it" for a probed notice.
   Today C01 gives its usual per-page "no link to your privacy notice" tips instead. A
   dedicated wording needs a check change, a ruleset bump and compliance sign-off: next PR.
