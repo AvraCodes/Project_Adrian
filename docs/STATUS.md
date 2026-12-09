@@ -309,6 +309,8 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
   MB, ~51 s, no OOM. Still to prove on the VM: the 4 real sites and screenshot size targets.
 
 ## In progress
+- PR #56 (`docs/handoff`): cross-laptop handoff guide, M9 compliance wording draft, and a
+  real-site evaluation script are ready for review.
 - M0–M2 and the Q9 hardening are merged into `main` (PRs #1–#9). Open: the M3 checks-engine PR.
 
 ## Next
