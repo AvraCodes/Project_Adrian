@@ -35,6 +35,20 @@ class ScanCreate(BaseModel):
     url: str = Field(min_length=1, max_length=2048, examples=["example.com"])
 
 
+class PageNote(BaseModel):
+    """What we saw on one page while the scan runs (observations, not verdicts)."""
+
+    path: str  # short path, masked exactly like recent_pages
+    title: str | None  # the page's <title>, masked and trimmed to 80 chars; None if empty
+    forms: int  # forms that ask for something (at least one input field)
+    fields: int  # input fields across those forms
+    trackers: list[str]  # distinct tracking companies loaded before any click, at most 5
+    cookies: int  # cookies present before any click
+    cookie_banner: bool  # a cookie/consent banner was detected
+    notice_link: bool  # the page links to something that looks like a privacy notice
+    blocked: bool  # the page was walled or unreadable
+
+
 class ScanOut(BaseModel):
     """One scan: where it stands (status, progress) and, once done, its score."""
 
@@ -57,6 +71,9 @@ class ScanOut(BaseModel):
     # While the scan runs: the last pages it read, newest first, as short paths with
     # anything personal masked (e.g. ["/privacy", "/contact"]). Empty at any other time.
     recent_pages: list[str] = []
+    # While the scan runs: one note per page read so far, oldest first, at most 30. Empty at
+    # any other time.
+    page_notes: list[PageNote] = []
 
 
 class SiteOut(BaseModel):

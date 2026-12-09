@@ -21,6 +21,8 @@ docs {
   Status and progress of one scan (`queued` → `running` → `done` or `failed`), with
   `pages_scanned` / `pages_found` for a progress bar and `score` once done. While running,
   `recent_pages` lists the last 5 pages read as short paths (no host, query or fragment;
-  emails and tokens masked as `…`); it is `[]` at any other time. Run "Create scan" first;
+  emails and tokens masked as `…`), and `page_notes` has one note per page
+  read so far, oldest first (path, title, forms, fields, trackers, cookies, cookie_banner,
+  notice_link, blocked). Both are `[]` at any other time. Run "Create scan" first;
   it sets `scanId`.
 }

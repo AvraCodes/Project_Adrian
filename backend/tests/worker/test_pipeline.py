@@ -131,6 +131,8 @@ def test_screenshot_bytes_are_saved_through_the_media_store(
     page = session.execute(select(Page).where(Page.scan_id == scan.id)).scalar_one()
     # M9 D1: screenshots are JPEGs with a `.jpg` key, and the scan records their size.
     assert page.screenshot_key == f"scans/{scan.id}/pages/1.jpg"
+    # The live view's note is computed once, when the page is saved.
+    assert page.glance is not None and page.glance["blocked"] is False
     saved = LocalMediaStore(media_dir).path_for(page.screenshot_key)
     assert saved.read_bytes() == JPEG_BYTES
     session.expire_all()

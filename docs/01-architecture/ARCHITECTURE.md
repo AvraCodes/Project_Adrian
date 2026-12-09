@@ -163,7 +163,8 @@ scans      id (uuid) · site_id → sites · monitor_id → monitors (null for o
 
 pages      id · scan_id → scans · url · http_status · title
            screenshot_key (media-store key, not a file path) · evidence (JSONB = PageEvidence)
-           created_at
+           glance (JSONB, null on old rows: small "what we saw" counts for the live scan
+           view, computed once by the worker in reporting/glance.py) · created_at
 
 findings   id · scan_id → scans · check_id (e.g. "C05") · result: fail|needs_review|tip|pass
            severity: critical|high|medium|low · title · summary (plain language)
@@ -237,7 +238,7 @@ actually stops trackers.
 | --- | --- | --- | --- |
 | GET | `/api/health` | – | `{status, db}` |
 | POST | `/api/scans` | `{url}` | `ScanOut` |
-| GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score, `recent_pages`: the last 5 paths a running scan read, emails, phone numbers and tokens masked; empty outside a run) |
+| GET | `/api/scans/{id}` | – | `ScanOut` (status, progress, score, `recent_pages`: the last 5 paths a running scan read, emails, phone numbers and tokens masked; `page_notes`: one `PageNote` per page read so far, oldest first, max 30: masked path and title, forms/fields asked for, tracker companies and cookies seen before any click, cookie banner, privacy-notice link, blocked; read from `pages.glance`, never the evidence. Both empty outside a run) |
 | GET | `/api/scans/{id}/report` | – | `ReportOut` (scan + findings, problems first, each with `review_question`, `legal_basis`, `fix_group`, `screenshot_url` (ADR-0021) + pages with screenshot URLs + score deductions + notice draft + `duties_apply_from` + disclaimer); 409 until the scan is `done` |
 | GET | `/api/checks` | – | list of `CheckMetaOut` (id, title, what it checks, certainty, default severity) — feeds the home page |
 | GET | `/api/sites/{id}` | – | `SiteOut` |

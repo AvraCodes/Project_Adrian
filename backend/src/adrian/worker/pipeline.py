@@ -40,6 +40,7 @@ from adrian.config import get_settings
 from adrian.db.models import Finding, Job, JobKind, JobStatus, Page, Scan, ScanStatus, Site
 from adrian.logs import set_log_field
 from adrian.reporting.fingerprint import fingerprint
+from adrian.reporting.glance import page_glance
 from adrian.reporting.score import score
 from adrian.rules.links import path_of
 from adrian.scanner.blocking import BOT_WALL_REASONS, SlowDownTracker, classify_unreadable_page
@@ -335,6 +336,7 @@ def run_scan(session: Session, scan_id: uuid.UUID, renew_lease: Callable[[], Non
                     title=evidence.title,
                     screenshot_key=key,
                     evidence=evidence.model_dump(mode="json"),
+                    glance=page_glance(evidence),
                 )
             )
             scanned += 1
