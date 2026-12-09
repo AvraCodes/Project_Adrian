@@ -16,9 +16,14 @@ export function SiteFooter() {
           <Mark className="size-5 shrink-0 text-text" title="" />
           Adrian finds gaps. It is not legal advice.
         </p>
-        <Link href="/privacy" className="text-text-2 hover:text-text">
-          How Adrian handles data
-        </Link>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
+          <Link href="/checks" className="text-text-2 hover:text-text">
+            What Adrian checks
+          </Link>
+          <Link href="/privacy" className="text-text-2 hover:text-text">
+            How Adrian handles data
+          </Link>
+        </nav>
       </div>
     </footer>
   );

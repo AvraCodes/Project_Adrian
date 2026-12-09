@@ -22,8 +22,8 @@ export function AboutThisReport({ disclaimer, appliesFrom }: AboutThisReportProp
           <CertaintyTag result="fail" /> We saw it on your public pages and can show the proof.
         </li>
         <li className="flex flex-wrap items-center gap-2">
-          <CertaintyTag result="needs_review" /> We can&rsquo;t be sure from outside; answer the
-          question on the card.
+          <CertaintyTag result="needs_review" /> We can&rsquo;t be sure from outside; the
+          question on the card tells you how to decide.
         </li>
       </ul>
       <p>Most of these duties apply from {appliesFrom}.</p>

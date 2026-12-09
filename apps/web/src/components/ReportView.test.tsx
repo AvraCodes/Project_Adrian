@@ -4,7 +4,7 @@
  * Big picture: the report is what people read and hand to clients, so these pin down the
  * parts that build trust: the score with its deadline, the incomplete-scan note, the
  * "couldn't check this site" state, the AI draft's "not reviewed by a lawyer" warning, the
- * sections, certainty shown apart from severity, and Download PDF with "Prepared by".
+ * sections, certainty shown apart from severity, and Save as PDF with "Prepared by".
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -54,7 +54,7 @@ describe("ReportView", () => {
     expect(callout.compareDocumentPosition(score) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows a calm 'couldn't check' state, the scanner's name and Scan again for a blocked site", () => {
+  it("shows a calm 'couldn't check' state, the scanner's name and Check again for a blocked site", () => {
     const scanAgain = vi.fn();
     render(<ReportView report={blocked} onScanAgain={scanAgain} onWatch={() => {}} />);
     const heading = screen.getByRole("heading", { name: "We couldn’t check this site" });
@@ -68,9 +68,9 @@ describe("ReportView", () => {
     // No score, no empty sections, nothing to print or watch.
     expect(screen.queryByText("/ 100")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Problems/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save as PDF" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Watch this site/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(scanAgain).toHaveBeenCalledOnce();
   });
 
@@ -115,7 +115,7 @@ describe("ReportView", () => {
   it("shows no warning when there is no draft", () => {
     render(<ReportView report={{ ...report, notice_draft: null }} />);
     expect(screen.queryByText(/not been reviewed by a lawyer/)).not.toBeInTheDocument();
-    expect(screen.getByText(/No draft this time/)).toBeInTheDocument();
+    expect(screen.getByText(/No draft notice for this scan/)).toBeInTheDocument();
   });
 
   it("sorts findings into problems, needs review and passed", () => {
@@ -145,7 +145,7 @@ describe("ReportView", () => {
     render(<ReportView report={report} />);
 
     fireEvent.change(screen.getByLabelText(/Prepared by/), { target: { value: "BrewWeb" } });
-    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save as PDF" }));
 
     expect(print).toHaveBeenCalledOnce();
     expect(window.localStorage.getItem(PREPARED_BY_KEY)).toBe("BrewWeb");

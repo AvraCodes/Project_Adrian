@@ -25,6 +25,14 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 merged (#49); B2–B5 in review; C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **Polish round** (`feat/polish-round`, from a user-advocate review): 404 and error pages;
+  each report's tab title (and saved PDF name) names the site and date; "These checks
+  didn't run" lists check titles, not IDs, and no longer promises a contact that doesn't
+  exist; "Save as PDF", "Add your name to the PDF", "Check again", "Verify now" (one name
+  per action); "Scan now" can't start two scans; watched-site pages say "watched site", not
+  "monitor", load with skeletons, and a missing one says so plainly; screenshots open in a
+  new tab; breadcrumb starts at Adrian; footer links "What Adrian checks"; clearer
+  needs-review and empty-draft wording.
 - **Automation report** (`docs/automation-report`): `docs/06-process/AUTOMATION_REPORT.md`
   walks through how the project is automated: prompting, agents and sub-agents, skills, PRs,
   CI, code review and resolving comments, labels, Dependabot, merging, deploying, the paper

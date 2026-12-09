@@ -97,7 +97,7 @@ function Evidence({ finding, path }: { finding: FindingOut; path: string | null 
           (a full-width card), label and value share a row. */}
       <div className="print-urls space-y-4 @container">
         {finding.screenshot_url ? (
-          <a href={mediaUrl(finding.screenshot_url)} className="block w-fit">
+          <a href={mediaUrl(finding.screenshot_url)} target="_blank" rel="noopener" className="block w-fit">
             {/* eslint-disable-next-line @next/next/no-img-element -- served by our API */}
             <img
               src={mediaUrl(finding.screenshot_url)}

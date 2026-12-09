@@ -62,7 +62,7 @@ export function BlockedReport({ note, onScanAgain, scanningAgain = false, scanAg
       {onScanAgain ? (
         <div className="space-y-2" aria-live="polite">
           <Button type="button" onClick={onScanAgain} disabled={scanningAgain}>
-            {scanningAgain ? "Starting the scan…" : "Scan again"}
+            {scanningAgain ? "Starting…" : "Check again"}
           </Button>
           {scanAgainMessage ? <p className="text-body-sm">{scanAgainMessage}</p> : null}
         </div>
