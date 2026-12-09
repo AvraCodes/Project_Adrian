@@ -4,15 +4,15 @@
  * Big picture: the home page sends people here right after starting a scan. We ask the
  * API for the scan's status every 2 seconds (one request at a time: the next is timed
  * only after the last answer) until it is done or failed. Each answer redraws the stage
- * line and the last pages read (ScanProgress). When done, we load the full report once
- * and stop polling. This page is also the one place that adds scans to Recent scans.
+ * line, the site map and the notes on what we saw (ScanProgress). When done, we load the
+ * full report once and stop polling. This page is also the one place that adds scans to Recent scans.
  */
 "use client";
 
 import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { ReportView } from "@/components/ReportView";
-import { ScanFailed, ScanProgress } from "@/components/ScanProgress";
+import { ScanFailed, ScanMissing, ScanProgress } from "@/components/ScanProgress";
 import { createMonitor, createScan, getReport, getScan, type ReportOut, type ScanOut } from "@/lib/api";
 import { recentScanMessage, recordScan } from "@/lib/recent";
 
@@ -25,7 +25,9 @@ type View =
   | { kind: "loading" }
   | { kind: "scanning"; scan: ScanOut }
   | { kind: "report"; report: ReportOut }
-  | { kind: "failed"; message: string; origin: string | null };
+  | { kind: "failed"; message: string; origin: string | null }
+  // The API has no such scan: the link is incomplete, or the report expired (90 days).
+  | { kind: "missing" };
 
 export default function ScanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -43,7 +45,11 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       if (!active) return;
       if (!result.ok) {
         failedPolls += 1;
-        if (result.status === 404 || failedPolls >= MAX_FAILED_POLLS) {
+        if (result.status === 404) {
+          setView({ kind: "missing" });
+          return;
+        }
+        if (failedPolls >= MAX_FAILED_POLLS) {
           setView({ kind: "failed", message: result.message, origin: null });
         } else {
           timer = setTimeout(poll, POLL_MS);
@@ -134,6 +140,7 @@ export default function ScanPage({ params }: { params: Promise<{ id: string }> }
       />
     );
   }
+  if (view.kind === "missing") return <ScanMissing />;
   if (view.kind === "failed") {
     const { origin } = view;
     return (

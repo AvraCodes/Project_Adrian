@@ -25,6 +25,14 @@ be answered so the score can't move. Earlier: [M7](05-reviews/review-m7-2026-12-
 | M9 Real sites ([plan](02-plan/M9_REAL_SITES_PLAN.md)) | In progress: A, D, E1, E3 and design round 2 merged; B1 merged (#49); B2–B5 in review; C1 (scroll), E2, E4, E5 and the §6 proof open | #38, #39, #40–#46 |
 
 ## Done
+- **Live scan view: a site map that draws itself** (`feat/live-scan-map`, Avra: "use a
+  generative layout"): each page read becomes a page glyph on an SVG map grown from the
+  home page (deterministic seeded layout, sections as branches), marked for forms, trackers
+  before a click, cookie banner, notice link or "couldn't read"; a "What we noticed" feed in
+  plain words (observations, never verdicts), tallies under the progress bar, an idle state
+  while finding pages and a sweep while checking. CSS + SVG only, reduced motion static,
+  only stage changes announced. Old APIs fall back to the ticker. An unknown or expired
+  report link now says "This report is no longer available". First Load JS 129 kB (+6).
 - **Polish round** (`feat/polish-round`, from a user-advocate review): 404 and error pages;
   each report's tab title (and saved PDF name) names the site and date; "These checks
   didn't run" lists check titles, not IDs, and no longer promises a contact that doesn't
